@@ -25,8 +25,25 @@ public sealed partial class HomeCarouselTile : UserControl
     {
         InitializeComponent();
         WinUIMusicPlayer.Services.UiLayoutDiagnostics.Track(this);
-
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
+
+    // 旧 Unloaded 可能晚于重挂时的 Loading，Loaded 再确认一次绑定已启动。
+    private void OnLoaded(object sender, RoutedEventArgs args) => Bindings.Initialize();
+
+    private void OnUnloaded(object sender, RoutedEventArgs args)
+    {
+        if (IsLoaded) DispatcherQueue.TryEnqueue(DetachIfUnloaded);
+        else DetachIfUnloaded();
+    }
+
+    private void DetachIfUnloaded()
+    {
+        if (IsLoaded) return;
+        Bindings.StopTracking();
+    }
+
     private static void SongChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var tile = (HomeCarouselTile)sender;

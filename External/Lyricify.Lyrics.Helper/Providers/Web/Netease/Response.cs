@@ -34,6 +34,13 @@ namespace Lyricify.Lyrics.Providers.Web.Netease
         public SimplePlaylist[] Playlists { get; set; }
 
         public long PlaylistCount { get; set; }
+
+        // Artist search extends the legacy song/album/playlist response contract.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Artist[] Artists { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? ArtistCount { get; set; }
     }
 
     public class EapiSearchResultData : SearchResultData

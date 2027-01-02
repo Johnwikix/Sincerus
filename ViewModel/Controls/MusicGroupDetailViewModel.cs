@@ -9,7 +9,6 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
@@ -32,7 +31,6 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         public AppViewModel AppViewModel { get; }
         public WinUIMusicPlayer.State.AppState State => AppViewModel.State;
         public MusicBrowseViewModel MusicBrowseViewModel { get; }
-        private MusicDatabaseService _db;
         private readonly ApplicationTasks _tasks;
         private readonly ILogger<MusicGroupDetailViewModel> _logger;
 
@@ -46,6 +44,21 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         private readonly List<string> _authorsList = new(8);
 
         public Music? CoverSource { get; set => SetProperty(ref field, value); }
+        public string? CoverArtistName
+        {
+            get;
+            private set
+            {
+                if (SetProperty(ref field, value)) OnPropertyChanged(nameof(ArtistCoverMenuVisibility));
+            }
+        }
+
+        public Visibility ArtistCoverMenuVisibility => ArtistImageService.CanCustomize(CoverArtistName)
+            ? Visibility.Visible : Visibility.Collapsed;
+
+        public IAsyncRelayCommand<string> ChooseArtistCoverCommand { get; }
+        public IAsyncRelayCommand<string> ResetArtistCoverCommand { get; }
+
         public string Title { get; set => SetProperty(ref field, value); } = string.Empty;
         public string SecondTitle { get; set => SetProperty(ref field, value); } = string.Empty;
         public string ThirdTitle { get; set => SetProperty(ref field, value); } = string.Empty;
@@ -77,12 +90,12 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         public MusicGroupDetailViewModel(
             MusicBrowseViewModel musicBrowseViewModel,
             AppViewModel appViewModel,
-            MusicDatabaseService db,
-            ILogger<MusicGroupDetailViewModel> logger, ApplicationTasks tasks)
+            ILogger<MusicGroupDetailViewModel> logger, ApplicationTasks tasks, ArtistCoverCommands covers)
         {
+            ChooseArtistCoverCommand = covers.Choose;
+            ResetArtistCoverCommand = covers.Reset;
             MusicBrowseViewModel = musicBrowseViewModel;
             AppViewModel = appViewModel;
-            _db = db;
             _logger = logger;
             _tasks = tasks;
 
@@ -93,8 +106,8 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             PlayCommand = new AsyncRelayCommand(() => ObserveCommandAsync(OnPlayFromSelectionAsync));
             AddMusicToCurrentPlayListCommand = new RelayCommand(OnAddMusicToCurrentPlayListFromSelection);
             UpdateFavouriteCommand = new RelayCommand<Music>(OnUpdateFavourite);
-            AddToFavourCommand = new RelayCommand(OnAddToFavourFromSelection);
-            AddToPlayListCommand = new RelayCommand<int>(OnAddToPlayList);
+            AddToFavourCommand = new AsyncRelayCommand(OnAddToFavourFromSelection);
+            AddToPlayListCommand = new AsyncRelayCommand(OnAddToPlayList);
             DeleteMenuItemCommand = new AsyncRelayCommand(() => ObserveCommandAsync(OnDeleteAsync));
             ConvertAudioCommand = new AsyncRelayCommand<string>(tag => ObserveCommandAsync(() => OnConvertAudioAsync(tag)));
             // 统一入口：本地曲目在资源管理器定位，远程曲目打开来源浏览器（与列表行按钮同源）。
@@ -140,9 +153,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             AppViewModel.AlbumSongs.CollectionChanged += OnSongsCollectionChanged;
             AppViewModel.ArtistSongs.CollectionChanged += OnSongsCollectionChanged;
             AppViewModel.FolderSongs.CollectionChanged += OnSongsCollectionChanged;
-            AppViewModel.PlaylistMenusChanged += UpdateAlbumMenuOptionsPlayList;
             AppViewModel.UsbMenusChanged += UpDateUsbDeviceMenuflyout;
-            UpdateAlbumMenuOptionsPlayList();
             UpDateUsbDeviceMenuflyout();
         }
 
@@ -172,6 +183,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
                         _kind = GroupKind.Album;
                         _songsBound = true;
                         CoverSource = album;
+                        CoverArtistName = null;
                         Title = album.Album;
                         CoverGlyph = "\uE93C";
                         CoverCornerRadius = new CornerRadius(5);
@@ -187,12 +199,13 @@ namespace WinUIMusicPlayer.ViewModel.Controls
                         _kind = GroupKind.Artist;
                         _songsBound = true;
                         CoverSource = artist.ArtistTileSource ?? artist;
+                        CoverArtistName = artist.Author;
                         Title = artist.Author;
                         CoverGlyph = "\uE77B";
                         CoverCornerRadius = new CornerRadius(75);
                         IsAlbumDetail = false;
                         BindSongs(AppViewModel.ArtistSongs);
-                        RefreshArtistTitles(artist);
+                        RefreshArtistTitles();
                         return;
                     }
                     break;
@@ -204,6 +217,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
                         _kind = GroupKind.Folder;
                         _songsBound = true;
                         CoverSource = null;
+                        CoverArtistName = null;
                         Title = folder.Name;
                         CoverGlyph = "\uE8B7";
                         CoverCornerRadius = new CornerRadius(10);
@@ -219,6 +233,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             _songsBound = false;
             Songs = [];
             CoverSource = null;
+            CoverArtistName = null;
             Title = string.Empty;
             SecondTitle = string.Empty;
             ThirdTitle = string.Empty;
@@ -236,8 +251,8 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         {
             if (AppViewModel.CurrentAlbumObj is { } album && _kind == GroupKind.Album)
                 RefreshAlbumTitles(album);
-            else if (AppViewModel.CurrentArtistObj is { } artist && _kind == GroupKind.Artist)
-                RefreshArtistTitles(artist);
+            else if (AppViewModel.CurrentArtistObj is not null && _kind == GroupKind.Artist)
+                RefreshArtistTitles();
             else if (State.Browse.CurrentFolder is { } folder && _kind == GroupKind.Folder)
                 RefreshFolderTitles(folder);
         }
@@ -250,43 +265,33 @@ namespace WinUIMusicPlayer.ViewModel.Controls
 
         private void RefreshAlbumTitles(Music album)
         {
-            int count = 0;
             _seenAuthors.Clear();
             _authorsList.Clear();
-            var srcSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(AppViewModel.SongsSource);
-            for (int i = 0; i < srcSpan.Length; i++)
+            var songs = Songs;
+            for (int i = 0; i < songs.Count; i++)
             {
-                var music = srcSpan[i];
-                if (music.Album != album.Album || !LibraryQueries.MatchesSource(music, State.Browse.SourceFilterId)) continue;
-                count++;
-                if (!string.IsNullOrEmpty(music.Author) && _seenAuthors.Add(music.Author))
+                var author = songs[i].Author;
+                if (!string.IsNullOrEmpty(author) && _seenAuthors.Add(author))
                 {
-                    _authorsList.Add(music.Author);
+                    _authorsList.Add(author);
                 }
             }
             SecondTitle = string.Join(" · ", _authorsList);
             ThirdTitle = album.Year != 0
-                ? $"{album.Year} · {count} {NumberOfSongsText}"
-                : $"{count} {NumberOfSongsText}";
+                ? $"{album.Year} · {songs.Count} {NumberOfSongsText}"
+                : $"{songs.Count} {NumberOfSongsText}";
         }
 
-        private void RefreshArtistTitles(Music artist)
+        private void RefreshArtistTitles()
         {
-            int count = 0;
-            int albums = 0;
             _seenAlbums.Clear();
-            var srcSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(AppViewModel.SongsSource);
-            for (int i = 0; i < srcSpan.Length; i++)
+            var songs = Songs;
+            for (int i = 0; i < songs.Count; i++)
             {
-                var music = srcSpan[i];
-                if (!ArtistHelper.IsMusicByArtist(music, artist.Author)) continue;
-                count++;
-                if (!string.IsNullOrEmpty(music.Album) && _seenAlbums.Add(music.Album))
-                {
-                    albums++;
-                }
+                var album = songs[i].Album;
+                if (!string.IsNullOrEmpty(album)) _seenAlbums.Add(album);
             }
-            SecondTitle = $"{count} {NumberOfSongsText} · {albums} {NumberOfAlbumsText}";
+            SecondTitle = $"{songs.Count} {NumberOfSongsText} · {_seenAlbums.Count} {NumberOfAlbumsText}";
             ThirdTitle = ArtistText;
         }
 
@@ -428,27 +433,15 @@ namespace WinUIMusicPlayer.ViewModel.Controls
             MusicCommands.UpdateFavouriteCommand.Execute(m);
         }
 
-        private void OnAddToFavourFromSelection()
-        {
-            var targets = SelectedMusics.Count > 0 ? SelectedMusics : (SelectedMusic is null ? [] : [SelectedMusic]);
-            if (targets.Count == 0) return;
-            if (targets.Count == 1)
-            {
-                MusicCommands.AddToFavouriteCommand.Execute(targets[0]);
-                return;
-            }
-            foreach (var m in targets)
-            {
-                if (!m.IsFavorite) MusicCommands.AddToFavouriteCommand.Execute(m);
-            }
-        }
+        private Task OnAddToFavourFromSelection()
+            => MusicCommands.ChangeSelectionFavoritesAsync(SelectedMusics, SelectedMusic);
 
-        private void OnAddToPlayList(int playListId)
-        {
-            var targets = SelectedMusics.Count > 1 ? SelectedMusics : (SelectedMusic is null ? [] : [SelectedMusic]);
-            if (targets.Count == 0) return;
-            _ = _db.AddMusicListToPlayList(targets, playListId);
-        }
+        private Task OnAddToPlayList()
+            => MusicCommands.SaveToPlaylistAsync(MusicCommands.Snapshot(SelectedMusics, SelectedMusic), _kind == GroupKind.Folder);
+
+        [RelayCommand]
+        private Task SaveAllToPlaylistAsync()
+            => MusicCommands.SaveToPlaylistAsync(Songs.ToArray(), _kind == GroupKind.Folder);
 
         private async Task OnDeleteAsync()
         {
@@ -519,7 +512,7 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         {
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutPlayItem"), Tag = "Play", Command = PlayCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutFavoriteItem"), Tag = "AddToFavour", Command = AddToFavourCommand });
-            MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToPlaylistItem"), Tag = "AddToPlayList", Children = [] });
+            MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToPlaylistItem"), Tag = "AddToPlayList", Command = AddToPlayListCommand });
             MenuOptions.Add(new()
             {
                 Title = ToolUtils.GetString("FlyoutConvertItem"),
@@ -540,26 +533,15 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         [RelayCommand]
         private void PrepareMenu()
         {
-            UpdateAlbumMenuOptionsPlayList();
             UpDateUsbDeviceMenuflyout();
             ToolUtils.UpdateMusicMenuAvailability(MenuOptions, SelectedMusics, SelectedMusic);
-        }
-
-        public void UpdateAlbumMenuOptionsPlayList()
-        {
-            var option = MenuOptions.AsValueEnumerable().FirstOrDefault(a => (string)a.Tag == "AddToPlayList");
-            option?.Children.Clear();
-            foreach (var item in AppViewModel.AllPlayList)
-            {
-                option?.Children.Add(new() { Title = item.Name, PlaylistOrigin = item.CreationOrigin, Tag = item.Id, Command = AddToPlayListCommand });
-            }
+            MusicCommands.UpdateSaveOptions(MenuOptions, SelectedMusics, SelectedMusic);
         }
 
         public void Dispose()
         {
             if (!_active) return;
             _active = false;
-            AppViewModel.PlaylistMenusChanged -= UpdateAlbumMenuOptionsPlayList;
             AppViewModel.UsbMenusChanged -= UpDateUsbDeviceMenuflyout;
             AppViewModel.PropertyChanged -= OnAppVmPropertyChanged;
             AppViewModel.AlbumSongs.CollectionChanged -= OnSongsCollectionChanged;

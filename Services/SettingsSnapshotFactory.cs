@@ -17,6 +17,9 @@ public sealed partial class SettingsSnapshotFactory(AppState state)
         if (correctionsMigrated) newSettings.DeviceCorrections = null;
         newSettings.DefaultEntry = state.Preferences.DefaultEntryComboBoxTag;
         newSettings.DefaultPlayList = state.Preferences.DefaultPlayListComboBoxTag;
+        newSettings.PlaylistViewMode = state.Preferences.PlaylistViewMode;
+        newSettings.PlaylistSortMode = state.Preferences.PlaylistSortMode;
+        newSettings.OnlinePlaybackQuality = state.Preferences.OnlinePlaybackQuality;
         newSettings.AppStyle = state.Preferences.BackdropType;
         newSettings.WindowBackgroundImagePath = state.Preferences.WindowBackgroundImagePath;
         newSettings.WindowBackgroundBlurAmount = state.Preferences.WindowBackgroundBlurAmount;
@@ -24,6 +27,7 @@ public sealed partial class SettingsSnapshotFactory(AppState state)
         newSettings.IsRunningBackend = state.Preferences.IsRunningBackend;
         newSettings.LocalLyricsFormatOrder = state.Preferences.LocalLyricsFormatOrder;
         newSettings.LyricsSourceOrder = state.Preferences.LyricsSourceOrder;
+        newSettings.OnlineLyricsProviders = state.Preferences.Lyrics.OnlineLyricsProviders;
         newSettings.PreferDatabaseLyrics = newSettings.LyricsSourceOrder.IndexOf("database", System.StringComparison.Ordinal)
             < newSettings.LyricsSourceOrder.IndexOf("file", System.StringComparison.Ordinal);
         newSettings.IsAutoLyricsEnabled = state.Preferences.IsAutoLyricsEnabled;
@@ -35,6 +39,7 @@ public sealed partial class SettingsSnapshotFactory(AppState state)
         newSettings.IsJapanesePronunciationEnabled = state.Preferences.IsJapanesePronunciationEnabled;
         newSettings.IsKoreanPronunciationEnabled = state.Preferences.IsKoreanPronunciationEnabled;
         newSettings.IsAutoCoverEnabled = state.Preferences.IsAutoCoverEnabled;
+        newSettings.IsAutoArtistImageEnabled = state.Preferences.IsAutoArtistImageEnabled;
         newSettings.CoverSize = state.Preferences.CoverSize;
         newSettings.Win2dTextEffectType = state.Preferences.Win2dTextEffectType.Value;
         newSettings.IsFluidBackgroundEnabled = state.Preferences.IsFluidBackgroundEnabled;

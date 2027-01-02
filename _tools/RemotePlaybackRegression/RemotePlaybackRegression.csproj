@@ -5,7 +5,11 @@
     <DefineConstants>$(DefineConstants);REAL_REMOTE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Model/WebDavSource.cs" />
+    <Compile Include="../../Model/OnlineAudioQuality.cs" />
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
     <Compile Include="../../Services/PlaybackCommands.cs" />
+    <Compile Include="../../Services/Automation/PlaybackProtocol.cs;../../Services/AutomationHost/PlaybackAutomationService.cs" />
     <Compile Include="../../Services/AutoAdvanceGate.cs" />
     <Compile Include="../../Services/PlaybackCoordinator.Gapless.cs" />
     <Compile Include="../../State/PlaybackQueueState.cs" />

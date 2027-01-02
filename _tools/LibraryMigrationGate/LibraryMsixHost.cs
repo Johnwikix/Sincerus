@@ -10,14 +10,43 @@ using WinUIMusicPlayer.ViewModel;
 using WinUIMusicPlayer.Services.Automation;
 using WinUIMusicPlayer.Services.Lyrics;
 using WinUIMusicPlayer.Services.Llm;
+using WinUIMusicPlayer.Services.LastFm;
+using WinUIMusicPlayer.Services.WebDav;
 
 namespace WinUIMusicPlayer.Services;
 
 // 仅测试发布编入。执行别名启动真实播放器入口，跳过 UI、单实例互斥和音频。
 internal static partial class LibraryMsixHost
 {
+    private sealed class FixtureCache(string local, MusicDatabaseService database, RemoteAudioCache cache) : IMaintenanceRuntime, IScanRuntime
+    {
+        internal readonly RemoteAudioCache Cache = cache;
+        public MusicDatabaseService Database => database;
+        internal string Root => Path.Combine(local, "MusicCoverCache");
+        internal string LeasedPath { get; private set; } = "";
+        internal RemoteAudioCache.CacheFile? Lease;
+        public long CacheRevision { get; set; }
+        public string CacheRoot => "";
+        public RemoteSourceBriefInfo WithProgress(RemoteSourceBriefInfo source) => source;
+        public (bool Enabled, long? Limit) Policy => (Cache.Enabled, Cache.Policy?.LimitBytes);
+        public void ClearRemote(string root) => Cache.Clear(root, local);
+        public void Refresh() { }
+        public (string State, Action<bool>? Finish) ReserveAnalysisRetry(DateTime cutoff) => ("no_failures", null);
+
+        internal void Acquire()
+        {
+            Cache.Configure(true, Root, null);
+            var entry = new WebDavEntry("/sample", "sample", false, 3, "tag", null);
+            var directory = Directory.CreateDirectory(WebDavCachePaths.Audio(Root)).FullName;
+            LeasedPath = Path.Combine(directory, RemoteAudioCache.GetKey("fixture", entry) + ".audio");
+            File.WriteAllBytes(LeasedPath, new byte[] { 1, 2, 3 });
+            Lease = Cache.AcquireCompleteRead("fixture", entry) ?? throw new IOException("Audio lease missing");
+        }
+    }
+
     internal static int CrashDuringPreparation;
     internal static int CrashAfterReplace;
+    internal static int CrashCollection;
 
     internal static async Task<int> RunAsync()
     {
@@ -27,37 +56,89 @@ internal static partial class LibraryMsixHost
         string marker = Path.Combine(local, "state.txt");
         try
         {
-            using var fixture = App.UseFixtureServices();
+            using var fixture = App.UseMediaServices();
+            CheckGrantExpiry();
             var location = LibraryLocation.ForUser(local);
             var session = new PlayerLibrarySession();
-            var service = new MusicDatabaseService(NullLogger<MusicDatabaseService>.Instance, new LyricsParser(), null!, null!);
+            var audioCache = new RemoteAudioCache();
+            audioCache.Configure(false, Path.Combine(local, "MusicCoverCache"), null);
+            var service = new MusicDatabaseService(NullLogger<MusicDatabaseService>.Instance, new LyricsParser(), null!, audioCache);
             var db = await session.OpenAsync(location, service.InitializeFixtureSchemaAsync, _ => { }, _ => { }, _ => { }, default);
+            service.CompleteFixtureInitialization();
+            // 只启用隔离包内的空账号，测试过程中不得读取用户凭据或启动网络同步。
+            using var lastFmApi = new LastFmApiClient();
+            await using var lastFmStore = new LastFmStore(null!, Path.Combine(local, "test-lastfm.json"));
+            var lastFm = new LastFmService(lastFmApi, lastFmStore, new LastFmFavoriteStore(() => db));
             var editors = new EditorSessions();
             IDisposable? editor = null;
             int exitAfterCommit = 0;
+            int quit = 0;
+            Task<Reply> RunControl(Query query, Registration grant, CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested();
+                var option = query.Control!;
+                var result = option.Command switch
+                {
+                    "app status" => new Reply("ok", App: new("ready", true, true)),
+                    "app quit" when editors.IsEditing => new Reply("editor_busy"),
+                    "app quit" when option.ExpectedStart == Program.Session?.Start =>
+                        new Reply("ok", App: new("stopping", Accepted: true)),
+                    "dsp presets" or "dsp correction-list" => ControlActions.Snapshot(option, local),
+                    _ => new Reply("not_ready")
+                };
+                return Task.FromResult(result);
+            }
+
+            Task<Reply> RunPlayback(Query query, Registration grant, CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested();
+                if (query.Playback?.Launch != true) return Task.FromResult(new Reply("not_ready"));
+                File.AppendAllText(Path.Combine(local, "launch-count.txt"), "play\r\n");
+                return Task.FromResult(new Reply("queue_empty"));
+            }
+            Task<Reply> ShaderError(Query query, Registration grant, CancellationToken cancellation)
+            {
+                const string plugin = "test.error";
+                const string status = "ManifestInvalid";
+                string message = new IOException(Path.Combine(local, "private-error.hlsl")).Message;
+                var result = new ShadersResult(query.Shaders!.Action, RootDirectory: local,
+                    Shaders: [new(plugin, "Test", false, status, "1", "", false, false, 0, false, ErrorMessage: message)],
+                    Shader: new(plugin, "Test", "", false, status, "1", "", false, false, "default", 1, 0, 0,
+                        false, [], ErrorMessage: message),
+                    Diagnostics: [new(plugin, status, message), new(plugin, "StartupQuarantined", message)]);
+                return Task.FromResult(new Reply("ok", Shaders: result));
+            }
+            var cacheRuntime = new FixtureCache(local, service, audioCache);
             var host = new LibraryAutomationHost(db, location, service, editors, async engine =>
             {
                 // 发布回调已离开提交事务，此时结束宿主使调用者收不到回执。
                 if (Interlocked.Exchange(ref exitAfterCommit, 0) != 0) Environment.Exit(86);
                 await CheckPublicationAsync(db, engine);
-            });
+            }, runPlaylists: new PlaylistAutomationService(service, null!),
+                runFavorites: new FavoritesAutomationService(service, lastFm),
+                runVersions: new VersionsAutomationService(service), runtime: cacheRuntime,
+                runShaders: ShaderError, runControl: RunControl, runPlayback: RunPlayback, quitAccepted: () => Interlocked.Exchange(ref quit, 1));
             try
             {
+                await lastFm.StartAsync();
                 if (await db.ExecuteScalarAsync<int>("SELECT count(*) FROM Music") == 0) await SeedAsync(db, local);
                 await using var scale = new LibraryScaleFixture(db, service);
                 await LibraryChanges.ReadSnapshotAsync(db, includePlaylists: true);
                 var policy = new ReadPolicy("file,database,online,feiniu", "krc,qrc,lrc,ttml", true, "zh", "简体中文");
                 int access = await host.ConfigureAsync(null, policy);
+                Program.Session?.Ready();
                 string command = Path.Combine(local, "request.txt");
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(8));
                 while (true)
                 {
                     await File.WriteAllTextAsync(marker, access.ToString());
-                    while (!File.Exists(command)) await Task.Delay(50, timeout.Token);
+                    while (!File.Exists(command) && Volatile.Read(ref quit) == 0) await Task.Delay(50, timeout.Token);
+                    if (Volatile.Read(ref quit) != 0) break;
                     string request = await File.ReadAllTextAsync(command);
                     File.Delete(command);
                     if (request == "stop") break;
                     if (await scale.HandleAsync(request)) continue;
+                    if (await HandleScanFixtureAsync(request, db, local)) continue;
                     if (await HandleConsistencyCheckAsync(request, db, service)) continue;
                     if (request.Split('|') is ["rebind-track", var rebindMusicText, var rebindSongText])
                     {
@@ -67,6 +148,127 @@ internal static partial class LibraryMsixHost
                     }
                     switch (request)
                     {
+                        case string setup when setup.StartsWith("provider-fixture|", StringComparison.Ordinal):
+                            await ConfigureProvidersAsync(db, setup["provider-fixture|".Length..]);
+                            continue;
+                        case "revoke|multi|undo":
+                            await db.ExecuteAsync("DELETE FROM AutomationApproval WHERE BatchId=? AND Direction=?", "multi", "undo");
+                            continue;
+                        case "collection-crash":
+                            Interlocked.Exchange(ref CrashCollection, 1);
+                            continue;
+                        case "collection-output-fault":
+                            await db.ExecuteAsync("""
+                                CREATE TRIGGER LoseOutputReceipt BEFORE UPDATE ON AutomationReceipt
+                                WHEN NEW.RequestId='collection.lost-output'
+                                BEGIN SELECT RAISE(ABORT,'test'); END
+                                """);
+                            continue;
+                        case "collection-output-recover":
+                            await db.ExecuteAsync("DROP TRIGGER LoseOutputReceipt");
+                            continue;
+                        case "collection-fault":
+                            for (int i = 1; i <= 3; i++)
+                            {
+                                string path = Path.Combine(Path.GetDirectoryName(db.DatabasePath)!, $"track{i}.flac");
+                                File.WriteAllBytes(path, File.ReadAllBytes(Path.Combine(local, $"track{i}.flac")));
+                                await db.ExecuteAsync("UPDATE Music SET Path=?,LocalLocatorKey=? WHERE Id=?", path, Music.GetLocalLocatorKey(path), i);
+                            }
+                            await db.ExecuteAsync("""
+                                CREATE TRIGGER FailCollectionReceipt BEFORE INSERT ON AutomationReceipt
+                                WHEN NEW.RequestId='collection.fault'
+                                BEGIN SELECT RAISE(ABORT,'test'); END
+                                """);
+                            continue;
+                        case "art-remote":
+                            await db.ExecuteAsync("""
+                                UPDATE Music SET SourceId=1, Album=CASE WHEN Id<=5 THEN 'First' ELSE 'Second' END,
+                                    ImageHash=printf('%064X',Id), CoverOverridePath=''
+                                WHERE Id BETWEEN 1 AND 10
+                                """);
+                            continue;
+                        case "art-rescan":
+                            string hash = "1-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                                File.ReadAllBytes(Path.Combine(local, "rescan.png"))));
+                            await db.ExecuteAsync("UPDATE Music SET ImageHash=? WHERE Id=1", hash);
+                            continue;
+                        case "seed-settings":
+                        case "check-settings":
+                        {
+                            string settingsPath = Path.Combine(SavedSettings.DirectoryFor(local), "Settings.json");
+                            var format = WinUIMusicPlayer.Helper.SettingsJsonContext.Default.SaveSettings;
+                            if (request == "seed-settings")
+                            {
+                                Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
+                                File.WriteAllBytes(settingsPath, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                                    SaveSettings.CreateForNewUser(), format));
+                                continue;
+                            }
+                            var saved = System.Text.Json.JsonSerializer.Deserialize(File.ReadAllBytes(settingsPath), format);
+                            if (saved?.DefaultEntry != "Stats" || saved.DefaultPlayList != "album")
+                                throw new InvalidDataException("Startup settings mismatch");
+                            continue;
+                        }
+                        case "seed-remote":
+                            await db.RunInTransactionAsync(c =>
+                            {
+                                c.Execute("""
+                                    INSERT INTO WebDavSource(Id,Name,Kind,Enabled,ConfigurationRevision,BaseUri,UserName)
+                                    VALUES(95,'Isolated',1,1,1,'https://127.0.0.1:1','private-test')
+                                    """);
+                                c.Execute("""
+                                    INSERT INTO RemoteSyncSource(SourceId,AccountKey,FavoritesEnabled,PlaylistsEnabled,Revision)
+                                    VALUES(95,'isolated-secret',1,1,1)
+                                    """);
+                                for (int i = 1; i <= 2; i++)
+                                    c.Execute("""
+                                        INSERT INTO RemoteSyncOperation(AccountKey,Kind,Title,LocalId,Conflict)
+                                        VALUES('95/isolated-secret','Favorite','Visible',?,1)
+                                        """, i);
+                            });
+                            continue;
+                        case "seed-snapshots":
+                            await db.RunInTransactionAsync(c =>
+                            {
+                                c.Execute("INSERT INTO PlayList(Id,Name,SortOrder) VALUES(51,'离线查询',1)");
+                                c.Execute("INSERT INTO PlayListMusic(Id,PlayListId,MusicId,SongId,[Order]) VALUES(510,51,1,101,1)");
+                                c.Execute("UPDATE Song SET IsFavorite=1,FavoriteOrder=1 WHERE Id=101");
+                                var started = new DateTime(2020, 1, 5, 12, 0, 0, DateTimeKind.Utc);
+                                c.Execute("""
+                                    INSERT INTO PlaybackHistory(Id,MusicId,SongIdAtPlay,Title,Author,Album,
+                                        DurationPlayedMs,TotalDurationMs,StartedAt,EndedAt)
+                                    VALUES(1,1,101,'原始标题','Artist','Album',120000,180000,?,?)
+                                    """, started.Ticks, started.AddMinutes(2).Ticks);
+                            });
+                            continue;
+                        case "audio-lease":
+                            cacheRuntime.Acquire();
+                            continue;
+                        case "audio-release":
+                            if (!File.Exists(cacheRuntime.LeasedPath)) throw new IOException("Playing file was removed");
+                            await cacheRuntime.Lease!.DisposeAsync();
+                            cacheRuntime.Lease = null;
+                            if (File.Exists(cacheRuntime.LeasedPath)) throw new IOException("Cache did not release the played file");
+                            continue;
+                        case "audio-move":
+                            cacheRuntime.Cache.Configure(true, Path.Combine(local, "ChangedCache"), null);
+                            continue;
+                        case "job-expire":
+                            await db.ExecuteAsync("UPDATE AutomationJob SET LeaseUntil=0 WHERE State IN ('canceling','running')");
+                            continue;
+                        case "lyric-language":
+                            policy = policy with { PronunciationEnabled = true, PronunciationLanguages = "mandarin,cantonese,japanese,korean" };
+                            access = await host.ConfigureAsync(null, policy);
+                            continue;
+                        case "lyric-manual":
+                            await db.ExecuteAsync("UPDATE VersionLyricsOverride SET Lyrics='[00:01]Manual',SourceKind='User',Revision=Revision+1 WHERE MusicId=5");
+                            continue;
+                        case "lyric-instrumental":
+                            await db.ExecuteAsync("UPDATE SongLyrics SET Lyrics='',SourceKind='Instrumental',Revision=Revision+1 WHERE SongId=106");
+                            continue;
+                        case "seed-discovery": await SeedDiscoveryAsync(db, local); continue;
+                        case "seed-catalog": await SeedCatalogAsync(db, local); continue;
+                        case "seed-missing-files": await SeedMissingFilesAsync(db, local); continue;
                         case "seed-edits": await SeedEditsAsync(db, local); continue;
                         case "crash-prepare": Interlocked.Exchange(ref CrashDuringPreparation, 1); continue;
                         case "crash-replace": Interlocked.Exchange(ref CrashAfterReplace, 1); continue;
@@ -151,8 +353,11 @@ internal static partial class LibraryMsixHost
             }
             finally
             {
+                Program.Session?.Stopping();
                 ReleaseGate();
                 await host.StopAsync();
+                if (cacheRuntime.Lease != null) await cacheRuntime.Lease.DisposeAsync();
+                await lastFm.StopAsync();
                 await session.CloseAsync(true);
             }
             await File.WriteAllTextAsync(marker, "closed");
@@ -163,6 +368,83 @@ internal static partial class LibraryMsixHost
             await File.WriteAllTextAsync(marker, ex.ToString());
             return 1;
         }
+    }
+
+    private static async Task ConfigureProvidersAsync(SQLiteAsyncConnection db, string portText)
+    {
+        // Only this random test package can name its four disposable vault entries.
+        string package = Windows.ApplicationModel.Package.Current.Id.Name;
+        if (!package.StartsWith("Sincerus.LibraryTest.", StringComparison.Ordinal) ||
+            !ushort.TryParse(portText, out var port) || port is > 0 and < 1024)
+            throw new InvalidOperationException("Invalid test endpoint");
+        var vault = new Windows.Security.Credentials.PasswordVault();
+        foreach (var kind in new[] { RemoteSourceKind.WebDav, RemoteSourceKind.Jellyfin, RemoteSourceKind.Navidrome, RemoteSourceKind.FeiNiu })
+        {
+            bool dav = kind == RemoteSourceKind.WebDav;
+            string resource = dav ? "OriginalSoundPlayer.WebDav" : "OriginalSoundPlayer.MediaCatalog";
+            string key = $"{package}.{kind}";
+            if (port == 0)
+            {
+                try { vault.Remove(vault.Retrieve(resource, key)); }
+                catch (Exception ex) when (ex.HResult == unchecked((int)0x80070490)) { }
+                continue;
+            }
+
+            var source = new WebDavSource
+            {
+                Kind = kind, Name = kind.ToString(), BaseUri = $"http://127.0.0.1:{port}/{kind}/",
+                CredentialKey = key, UserName = "listener", ReadMetadata = false
+            };
+            vault.Add(new Windows.Security.Credentials.PasswordCredential(resource, key, dav ? package : "v1:" + package));
+            await db.RunInTransactionAsync(sql =>
+            {
+                sql.Insert(source);
+                if (dav) return;
+                var identity = kind switch
+                {
+                    RemoteSourceKind.Jellyfin => new RemoteSources.RemoteAccountIdentity(kind, 4.ToString("x32"), 1.ToString("x32")),
+                    RemoteSourceKind.Navidrome => new RemoteSources.RemoteAccountIdentity(kind, source.BaseUri.TrimEnd('/'), source.UserName),
+                    _ => new RemoteSources.RemoteAccountIdentity(kind, "fixture-server", source.UserName)
+                };
+                RemoteSyncStore.RegisterNewSource(sql, source);
+                sql.Execute("UPDATE RemoteSyncSource SET AccountKey=?,PlaybackEnabled=0 WHERE SourceId=?", identity.AccountKey, source.Id);
+                sql.Execute("INSERT INTO RemoteSyncScope(AccountKey,SourceId) VALUES(?,?)", identity.AccountKey, source.Id);
+                sql.Execute("INSERT INTO PlayList(Id,Name,SortOrder) VALUES(?,?,1)", 700 + (int)kind, $"Publish {kind}");
+            });
+        }
+    }
+
+    private static void CheckGrantExpiry()
+    {
+        var policy = new ReadPolicy("", "", false, "", "", WriteUntil: 1, AllowFileWrites: true);
+        var expired = new Registration("", "", 1, 1, 2, "", "", policy, Wire.SupportedMain, Wire.SupportedSong, 1);
+        if (AutomationCommands.EffectiveTier(expired) != 1) throw new Exception("Expired grant");
+        foreach (int version in new[] { 27, 28, 29, 30 })
+        {
+            var active = expired with { Policy = policy with { WriteUntil = 1234 } };
+            var earlier = active with { Schema = version };
+            if (!LibraryAutomationHost.CompatibleUpgrade(active, earlier) ||
+                LibraryAutomationHost.CompatibleUpgrade(active, earlier with { GrantRevision = 2 }) ||
+                LibraryAutomationHost.CompatibleUpgrade(active, earlier with { PolicyRevision = 2 }) ||
+                LibraryAutomationHost.CompatibleUpgrade(active, earlier with { PhysicalKey = "moved" }) ||
+                LibraryAutomationHost.ResolveExistingTier(active, true, true, 1233) != 3 ||
+                LibraryAutomationHost.ResolveExistingTier(active, true, true, 1234) != 1)
+                throw new Exception("Incompatible registration upgrade");
+        }
+        Query[] protectedReads =
+        [
+            new("audio_export", MusicId: 1),
+            new("playlists", Playlist: new("export-m3u8", PlaylistId: 1)),
+            new("batch", Batch: new("show", "test")),
+            new("playlists", Playlist: new("list"))
+        ];
+        foreach (var query in protectedReads)
+        {
+            try { AutomationCommands.RecheckRead(AutomationCommands.Describe(query), expired, 3); }
+            catch (UnauthorizedAccessException) { continue; }
+            throw new Exception("Grant expired during " + query.Command);
+        }
+        AutomationCommands.RecheckRead(AutomationCommands.Describe(new("compact", Compact: new(Vacuum: true))), expired, 3);
     }
 
     private static async Task SeedEditsAsync(SQLiteAsyncConnection db, string local)
@@ -241,6 +523,7 @@ internal static partial class LibraryMsixHost
                 INSERT INTO Song(Id,Title,Artist,Album,Revision,PreferredMusicId,LyricsSourceMusicId)
                 VALUES(?,?,'Artist','Album',1,?,?)
                 """, id + 100, $"歌曲 {id}", id, id);
+            if (id != 10) await db.ExecuteAsync("UPDATE Music SET LocalLocatorKey=? WHERE Id=?", Music.GetLocalLocatorKey(path), id);
             string original = words + (id is 7 or 8 ? id.ToString() : "");
             if (id != 5)
                 await db.ExecuteAsync("""
@@ -335,8 +618,14 @@ public partial class MusicDatabaseService
             connection.Execute("UPDATE Music SET Composer='乙',Genre='手动',Year=2009,IsFavorite=1,MetadataRevision=MetadataRevision+1 WHERE Id=1");
             connection.Execute("UPDATE Music SET Genre='Jazz',MetadataRevision=MetadataRevision+1 WHERE Id=1");
             var version = connection.Get<VersionLyricsOverrideRecord>(2);
-            LyricsRepository.SaveInTransaction(connection, 2,
-                new(new(version.Lyrics, version.LyricsFormat), "[00:01.000]手动译文"), version.Revision, "User", true, -2);
+            // v28 将语言译文与原文自带译文分开。两处均由用户接管，撤销不得覆盖其中任何一处。
+            var translation = connection.Query<LyricsTranslationRecord>("SELECT * FROM LyricsTranslation WHERE MusicId=2")[0];
+            const string edited = "[00:01.000]手动译文";
+            LyricsRepository.SaveFieldsInTransaction(connection, 2,
+                new(new(version.Lyrics, version.LyricsFormat), edited), version.Revision, "User",
+                new(OriginalChanged: false, NativeTranslationChanged: true, LanguageTranslationChanged: true, PronunciationChanged: false),
+                expectedOwnerId: -2, languageKey: translation.LanguageKey, originalBindingKey: translation.OriginalBindingKey,
+                originalRevision: version.Revision + 1, languageTranslationLrc: edited, expectedTranslationRevision: translation.Revision);
         });
     }
 
@@ -346,6 +635,7 @@ public partial class MusicDatabaseService
             SELECT COUNT(*) FROM Music WHERE Id=1 AND Composer='乙' AND Lyricist IS NULL AND Genre='Jazz'
                 AND Conductor='指挥' AND Year=2009 AND IsFavorite=1 AND MetadataRevision=12
             """) != 1 || (await Lyrics.GetAsync(2)).Document.TranslationLrc != "[00:01.000]手动译文" ||
+            await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsTranslation WHERE MusicId=2 AND Provenance='User' AND TranslationLrc='[00:01.000]手动译文'") != 1 ||
             await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM LyricsMutationState WHERE CurrentChangeId IS NOT NULL") != 0 ||
             await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM AutomationChange WHERE ReversesChangeId IS NOT NULL") != 3)
             throw new Exception("Undo damaged ownership, NULL, user lyrics, unrelated fields or revisions");
@@ -383,6 +673,8 @@ public partial class MusicDatabaseService
                 throw new Exception("Acknowledgement lost active field or pending write");
         });
     }
+
+    internal void CompleteFixtureInitialization() => _initializedTcs.TrySetResult();
 
     internal Task InitializeFixtureSchemaAsync(SQLiteAsyncConnection db, LibraryDatabaseMigration.DatabaseVersion version)
     {

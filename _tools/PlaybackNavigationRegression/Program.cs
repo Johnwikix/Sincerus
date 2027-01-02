@@ -62,6 +62,319 @@ internal static partial class Regression
         Check(confirmations == 2, "explicit restart publishes a fresh Last.fm occurrence");
     }
 
+    private static async Task DelayedLocalResumeAsync()
+    {
+        // Hold Play until a new Pause is pending. A replacement Play can supersede that Pause before dispatch.
+        foreach (var (pausedFirst, resumeSucceeded) in new[] { (false, false), (true, false), (true, true) })
+        {
+            using var test = new Scenario();
+            test.State.CurrentPlayingList = [new Music(89)];
+            test.Lifecycle.TransitionTo(AppPhase.Initializing);
+            test.Lifecycle.TransitionTo(AppPhase.Ready);
+            using var services = new ServiceCollection().AddSingleton(test.Player).AddSingleton(test.Remote)
+                .AddSingleton(test.Coordinator).BuildServiceProvider();
+            using var commands = new PlaybackCommands(test.Lifecycle, test.State, services);
+            var releasePlay = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int plays = 0;
+            int pauses = 0;
+            test.Player.OnPlayButton = async pause =>
+            {
+                if (pause)
+                {
+                    pauses++;
+                    test.Player.ControlSucceeded = pausedFirst && pauses == 1;
+                    if (test.Player.ControlSucceeded) test.State.IsPlaying = false;
+                    return;
+                }
+                long stop = test.Coordinator.StopIntentVersion;
+                plays++;
+                await releasePlay.Task;
+                test.Player.ControlSucceeded = resumeSucceeded;
+                if (resumeSucceeded)
+                {
+                    test.Coordinator.ResumeAfterStop(stop);
+                    test.State.IsPlaying = true;
+                }
+            };
+
+            await test.Coordinator.PlayAtAsync(0);
+            test.State.IsPlaying = true;
+            if (pausedFirst)
+                Check(await commands.TryControlAsync(false, default), "initial pause succeeds before delayed resume");
+            var pendingPlay = commands.TryControlAsync(true, default);
+            var pendingPause = commands.TryControlAsync(false, default);
+            var replacement = pausedFirst ? null : commands.TryControlAsync(true, default);
+            releasePlay.SetResult();
+            await pendingPlay;
+            Check(!await pendingPause, "rejected or superseded queued pause does not report success");
+            if (replacement != null)
+                Check(!await replacement && plays == 2 && pauses == 0, "neither failed Play dispatched the superseded queued pause");
+
+            long id = test.Player.LastPlaybackId;
+            test.Ipc.Progress = new(1, 25, 10, 60_000, 0, true, PlaybackId: id);
+            bool shouldConfirm = !pausedFirst || resumeSucceeded;
+            if (shouldConfirm) await WaitAsync(() => test.Statistics.Starts == 1);
+            else await Task.Delay(150);
+            Check(test.State.IsPlaying == shouldConfirm && test.Statistics.Starts == (shouldConfirm ? 1 : 0),
+                $"delayed resume preserves the last acknowledged state (pausedFirst={pausedFirst}, resumeSucceeded={resumeSucceeded})");
+        }
+    }
+
+    private static async Task RejectedLocalPauseAsync()
+    {
+        foreach (bool alreadyPaused in new[] { false, true })
+        {
+            using var test = new Scenario();
+            var music = new Music(90);
+            test.State.CurrentPlayingList = [music];
+            test.Lifecycle.TransitionTo(AppPhase.Initializing);
+            test.Lifecycle.TransitionTo(AppPhase.Ready);
+            using var services = new ServiceCollection().AddSingleton(test.Player).AddSingleton(test.Remote)
+                .AddSingleton(test.Coordinator).BuildServiceProvider();
+            using var commands = new PlaybackCommands(test.Lifecycle, test.State, services);
+            test.Player.OnPlayButton = async pause =>
+            {
+                await Task.Yield();
+                if (pause && test.Player.ControlSucceeded) test.State.IsPlaying = false;
+            };
+
+            await test.Coordinator.PlayAtAsync(0);
+            test.State.IsPlaying = true;
+            long id = test.Player.LastPlaybackId;
+            var playing = new ProgressSnapshot(1, 17, 10, 60_000, System.Diagnostics.Stopwatch.GetTimestamp(), true, PlaybackId: id);
+            if (alreadyPaused)
+                Check(await commands.TryControlAsync(false, default) && !test.State.IsPlaying,
+                    "first pause was acknowledged before the delayed playing frame");
+
+            test.Player.ControlSucceeded = false;
+            Check(!await commands.TryControlAsync(false, default), "rejected pause is reported to the caller");
+            test.Ipc.Progress = playing;
+            if (alreadyPaused)
+            {
+                await Task.Delay(150);
+                Check(test.Statistics.Starts == 0 && !test.State.IsPlaying,
+                    "a rejected second pause cannot release a confirmed pause for a stale playing frame");
+            }
+            else
+            {
+                await WaitAsync(() => test.Statistics.Starts == 1);
+                Check(test.State.IsPlaying && test.Player.Played.SequenceEqual([music]) &&
+                    test.Coordinator.IsConfirmedSelection(test.Coordinator.SelectionVersion, test.State.State.Queue.CurrentEntryId),
+                    "a rejected first pause allows the current playing frame to confirm without another Play");
+            }
+        }
+    }
+
+    private static async Task OverlappingLocalPausesAsync()
+    {
+        var saved = AppSettings.Dsp;
+        try
+        {
+            AppSettings.Dsp = saved with { GaplessPlayback = true };
+            using var test = new Scenario();
+            test.State.CurrentPlayingList = [new Music(93), new Music(94)];
+            test.Lifecycle.TransitionTo(AppPhase.Initializing);
+            test.Lifecycle.TransitionTo(AppPhase.Ready);
+            using var services = new ServiceCollection().AddSingleton(test.Player).AddSingleton(test.Remote)
+                .AddSingleton(test.Coordinator).BuildServiceProvider();
+            using var commands = new PlaybackCommands(test.Lifecycle, test.State, services);
+
+            // The outgoing frame can arm the next-track plan without confirming the newly selected occurrence.
+            test.Ipc.Progress = new(1, 20, 500, 60_000, 0, true);
+            await test.Coordinator.PlayAtAsync(0);
+            test.State.IsPlaying = true;
+            await WaitAsync(() => test.Ipc.Queued.Count > 0);
+            var barrier = new TaskCompletionSource<(long, long, long)>(TaskCreationOptions.RunContinuationsAsynchronously);
+            test.Ipc.ScopedCancelReply = (_, _) => barrier.Task;
+            var reply = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int sent = 0;
+            test.Player.OnPlayButton = async pause =>
+            {
+                if (!pause) throw new InvalidOperationException("expected Pause");
+                sent++;
+                await reply.Task;
+                test.State.IsPlaying = false;
+            };
+            var older = commands.TryControlAsync(false, default);
+            var newer = commands.TryControlAsync(false, default);
+            Check(!older.IsCompleted && !newer.IsCompleted && sent == 0,
+                "overlapping local pauses wait on the same gapless cancellation");
+            barrier.SetResult(default);
+            await WaitAsync(() => older.IsCompleted && sent == 1);
+            Check(!await older && !newer.IsCompleted, "only the newer pause reaches the player");
+            test.Ipc.Progress = new(2, 21, 10, 60_000, 0, true, PlaybackId: test.Player.LastPlaybackId);
+            await Task.Delay(150);
+            Check(test.Statistics.Starts == 0, "a superseded older pause cannot release confirmation while the newer pause waits");
+            reply.SetResult();
+            Check(await newer && !test.State.IsPlaying && sent == 1, "the newer pause owns the acknowledgement");
+        }
+        finally { AppSettings.Dsp = saved; }
+    }
+
+    private static async Task PauseBeforeLocalProgressAsync()
+    {
+        var saved = AppSettings.Dsp;
+        string path = Path.GetTempFileName();
+        try
+        {
+            AppSettings.Dsp = saved with { GaplessPlayback = false };
+            using var test = new Scenario();
+            var first = new Music(91) { SongId = 91, Path = path };
+            var second = new Music(92);
+            test.State.CurrentPlayingList = [first, second];
+            test.Lifecycle.TransitionTo(AppPhase.Initializing);
+            test.Lifecycle.TransitionTo(AppPhase.Ready);
+            using var services = new ServiceCollection().AddSingleton(test.Player).AddSingleton(test.Remote)
+                .AddSingleton(test.Coordinator).BuildServiceProvider();
+            using var commands = new PlaybackCommands(test.Lifecycle, test.State, services);
+            test.Player.OnPlayButton = async pause =>
+            {
+                long stop = test.Coordinator.StopIntentVersion;
+                await Task.Yield();
+                if (!test.Player.ControlSucceeded) return;
+                if (!pause) test.Coordinator.ResumeAfterStop(stop);
+                test.State.IsPlaying = !pause;
+            };
+
+            // PlayState can arrive before the first 50 ms progress sample, followed immediately by Pause.
+            await test.Coordinator.PlayAtAsync(0);
+            long occurrence = test.Player.LastPlaybackId;
+            test.State.IsPlaying = true;
+            await commands.PauseCommand.ExecuteAsync(null);
+            test.Ipc.Progress = new(1, 15, 0, 60_000, 0, false, PlaybackId: occurrence);
+            Check(!test.State.IsPlaying && test.State.State.Playback.PendingSelection is null,
+                "pause acknowledged after local commit and before first progress");
+
+            // A real Toggle may pause an already audible decoder before the UI receives PlayState=true.
+            using var toggle = new Scenario();
+            toggle.State.CurrentPlayingList = [first, second];
+            toggle.Lifecycle.TransitionTo(AppPhase.Initializing);
+            toggle.Lifecycle.TransitionTo(AppPhase.Ready);
+            using var toggleServices = new ServiceCollection().AddSingleton(toggle.Player).AddSingleton(toggle.Remote)
+                .AddSingleton(toggle.Coordinator).BuildServiceProvider();
+            using var toggleCommands = new PlaybackCommands(toggle.Lifecycle, toggle.State, toggleServices);
+            bool toggled = false;
+            toggle.Player.OnPlayButton = async pauseOnly =>
+            {
+                await Task.Yield();
+                toggled = !pauseOnly && !toggle.Player.LastPlayOnly;
+                toggle.State.IsPlaying = false;
+            };
+            await toggle.Coordinator.PlayAtAsync(0);
+            await toggleCommands.ToggleCommand.ExecuteAsync(null);
+            toggle.Ipc.Progress = new(1, 20, 0, 60_000, 0, false, PlaybackId: toggle.Player.LastPlaybackId);
+
+            // The state pipe reports a pause, but the acknowledgement on the command pipe never arrives.
+            using var uncertain = new Scenario();
+            uncertain.State.CurrentPlayingList = [first, second];
+            uncertain.Lifecycle.TransitionTo(AppPhase.Initializing);
+            uncertain.Lifecycle.TransitionTo(AppPhase.Ready);
+            using var uncertainServices = new ServiceCollection().AddSingleton(uncertain.Player).AddSingleton(uncertain.Remote)
+                .AddSingleton(uncertain.Coordinator).BuildServiceProvider();
+            using var uncertainCommands = new PlaybackCommands(uncertain.Lifecycle, uncertain.State, uncertainServices);
+            await uncertain.Coordinator.PlayAtAsync(0);
+            long uncertainId = uncertain.Player.LastPlaybackId;
+            uncertain.State.IsPlaying = true;
+            uncertain.Player.OnPlayButton = async pause =>
+            {
+                long stop = uncertain.Coordinator.StopIntentVersion;
+                await Task.Yield();
+                uncertain.State.IsPlaying = !pause;
+                if (!pause) uncertain.Coordinator.ResumeAfterStop(stop);
+                uncertain.Player.ControlSucceeded = !pause;
+            };
+            Check(!await uncertainCommands.TryControlAsync(false, default) && !uncertain.State.IsPlaying,
+                "a lost pause acknowledgement is not reported as success");
+            uncertain.Ipc.Progress = new(1, 30, 0, 60_000, 0, false, PlaybackId: uncertainId);
+
+            // Wait for the real decoder deadline in an independent scenario, without shortening production timeouts.
+            using (var failed = new Scenario())
+            {
+                failed.State.CurrentPlayingList = [first, second];
+                var advanced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                failed.Player.OnPlay = music => { if (music == second) advanced.TrySetResult(); };
+                await failed.Coordinator.PlayAtAsync(0);
+                await advanced.Task.WaitAsync(TimeSpan.FromSeconds(15));
+                Check(failed.Player.Played.SequenceEqual([first, second]), "unpaused local start failure still advances");
+            }
+            Check(test.Player.Played.SequenceEqual([first]) && !test.State.State.Shell.InfoBarIsOpen &&
+                test.Statistics.Starts == 0 && !test.State.IsPlaying,
+                "paused unconfirmed start survives the decoder timeout without fallback or an error");
+
+            Check(toggled && toggle.Player.Played.SequenceEqual([first]) && !toggle.State.State.Shell.InfoBarIsOpen,
+                "a Toggle acknowledgement reporting paused overrides stale UI state before the first progress frame");
+
+            await Task.Delay(100);
+            Check(uncertain.Player.Played.SequenceEqual([first]) && uncertain.Statistics.Starts == 0 &&
+                !uncertain.State.State.Shell.InfoBarIsOpen && !uncertain.State.IsPlaying,
+                "an unacknowledged pause survives the decoder deadline without advancing or counting playback");
+            Check(await uncertainCommands.TryControlAsync(true, default), "explicit Play succeeds after a lost pause acknowledgement");
+            uncertain.Ipc.Progress = new(2, 30, 25, 60_000, 0, true, PlaybackId: uncertainId);
+            await WaitAsync(() => uncertain.Statistics.Starts == 1);
+            uncertain.Ipc.Progress = new(3, 30, 80, 60_000, 0, true, PlaybackId: uncertainId);
+            await Task.Delay(100);
+            Check(uncertain.Player.Played.SequenceEqual([first]) && uncertain.Statistics.Starts == 1 &&
+                uncertain.Coordinator.LocalPlaybackOccurrence == uncertainId,
+                "resume after a lost pause acknowledgement confirms the same occurrence exactly once");
+
+            int confirmedOnDispatcher = 0;
+            test.Coordinator.PlaybackConfirmed += (_, _) =>
+            {
+                if (App.MainWindow.DispatcherQueue.HasThreadAccess) confirmedOnDispatcher++;
+            };
+            test.Player.ControlSucceeded = false;
+            await commands.PlayCommand.ExecuteAsync(null);
+            test.Ipc.Progress = new(2, 15, 10, 60_000, 0, true, PlaybackId: occurrence);
+            await Task.Delay(100);
+            Check(test.Statistics.Starts == 0, "failed resume cannot admit a late playing frame");
+            test.Ipc.Progress = new(3, 15, 10, 60_000, 0, false, PlaybackId: occurrence);
+            test.Player.ControlSucceeded = true;
+            await commands.PlayCommand.ExecuteAsync(null);
+            test.Ipc.Progress = new(4, 15, 20, 60_000, 0, true, PlaybackId: occurrence);
+            await WaitAsync(() => test.Statistics.Starts == 1);
+            Check(test.Player.Played.SequenceEqual([first]) && test.State.IsPlaying,
+                "acknowledged resume confirms the original occurrence without replaying the track");
+
+            // A command can be delivered from the dispatcher before the selection task clears PendingSelection.
+            Task? earlyPause = null;
+            void PauseOnCommit(Music music, long position, CancellationToken token)
+                => earlyPause = commands.PauseCommand.ExecuteAsync(null);
+            test.Coordinator.TrackStarted += PauseOnCommit;
+            await test.Coordinator.PlayAtAsync(0);
+            test.Coordinator.TrackStarted -= PauseOnCommit;
+            await earlyPause!;
+            occurrence = test.Player.LastPlaybackId;
+            await commands.PlayCommand.ExecuteAsync(null);
+            test.Ipc.Progress = new(5, 16, 30, 60_000, 0, true, PlaybackId: occurrence);
+            await WaitAsync(() => test.Statistics.Starts == 2);
+            Check(test.State.IsPlaying && test.State.State.Playback.PendingSelection is null,
+                "pause during commit retains the new occurrence for resume");
+
+            await test.Coordinator.PlayAtAsync(0);
+            await commands.PauseCommand.ExecuteAsync(null);
+            long pausedId = test.Player.LastPlaybackId;
+            await test.Coordinator.PlayAtAsync(1);
+            test.Ipc.Progress = new(6, 17, 40, 60_000, 0, true, PlaybackId: pausedId);
+            await Task.Delay(100);
+            Check(test.Statistics.Starts == 2, "a superseded paused start cannot publish late progress");
+            test.Ipc.Progress = new(7, 18, 50, 60_000, 0, true, PlaybackId: test.Player.LastPlaybackId);
+            await WaitAsync(() => test.Statistics.Starts == 3);
+
+            await test.Coordinator.PlayAtAsync(0);
+            await commands.PauseCommand.ExecuteAsync(null);
+            await Task.Delay(100);
+            test.Lifecycle.TryBeginExit(out _);
+            await test.Tasks.DrainAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Check(confirmedOnDispatcher == 3, "resumed and replacement tracks publish confirmation on the UI dispatcher");
+            Check(test.Statistics.Starts == 3, "shutdown drains suspended local confirmation without another start");
+        }
+        finally
+        {
+            AppSettings.Dsp = saved;
+            File.Delete(path);
+        }
+    }
+
     private static async Task RestoredMqaCoreAsync()
     {
         using var test = new Scenario();
@@ -74,7 +387,7 @@ internal static partial class Regression
         vm.ProgressSlider = 1234;
         await test.Coordinator.PrepareRestoredLocalAsync(new Music(86, 1));
         await test.Coordinator.PrepareRestoredLocalAsync(new Music(87) { IsCueTrack = true });
-        Check(test.Ipc.PreparedOccurrences.Count == 0, "remote and CUE startup keep their original input paths");
+        Check(test.Ipc.PreparedOccurrences.Count == 0, "remote and superseded startup selections do not prepare local inputs");
         await test.Coordinator.PrepareRestoredLocalAsync(music);
         long id = playback.LocalPlaybackId;
         Check(id > 0 && test.Ipc.PreparedOccurrences.Single() == (music.Path, id)
@@ -105,6 +418,95 @@ internal static partial class Regression
         ack.SetResult();
         Check(!await retry && playback.LocalPlaybackId == id && !vm.IsPlaying,
             "explicit stop during retry preparation suppresses the late PlayButton");
+
+        vm.IsPlaybackEngineReady = false;
+        await test.Coordinator.DisconnectPlayerAsync();
+        ack = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var restore = test.Coordinator.PrepareRestoredLocalAsync(music);
+        test.Coordinator.StopPendingSelection();
+        ack.SetResult();
+        await restore;
+        Check(test.Coordinator.IsStopped && playback.LocalPlaybackId == test.Ipc.PreparedOccurrences.Last().Id
+            && playback.LocalPlaybackId > id && !vm.IsPlaying, "stop while reconnecting retains the paused decoder identity");
+    }
+
+    private static async Task RestoredCueAsync()
+    {
+        using var test = new Scenario();
+        var cue = new Music(87) { IsCueTrack = true, StartSample = 48_000, EndSample = 528_000, SampleRate = 48_000 };
+        using (var paused = new Scenario())
+        {
+            paused.State.CurrentPlayingList = [cue, new Music(88)];
+            paused.Lifecycle.TransitionTo(AppPhase.Initializing);
+            paused.Lifecycle.TransitionTo(AppPhase.Ready);
+            using var services = new ServiceCollection().AddSingleton(paused.Player).AddSingleton(paused.Remote)
+                .AddSingleton(paused.Coordinator).BuildServiceProvider();
+            using var commands = new PlaybackCommands(paused.Lifecycle, paused.State, services);
+            await paused.Coordinator.PlayAtAsync(0);
+            long id = paused.Player.LastPlaybackId;
+            paused.Player.ControlSucceeded = false;
+            Check(!await commands.TryControlAsync(false, default), "CUE pause has no acknowledgement before the first frame");
+            paused.Coordinator.LocalPlaybackFailed(id);
+            await Task.Delay(150);
+            Check(paused.Coordinator.IsFailedLocalOccurrence(id) && paused.Player.Played.SequenceEqual([cue]) &&
+                paused.State.CurrentPlayingMusic == cue && !paused.State.IsPlaying,
+                "a CUE failure after an unacknowledged pause cannot advance the queue");
+        }
+        using (var retry = new Scenario())
+        {
+            retry.State.CurrentPlayingList = [cue];
+            await retry.Coordinator.PlayAsync(cue, retry.State.State.Queue.EntryIdAt(0), exactVersion: true);
+            long failed = retry.Player.LastPlaybackId;
+            retry.Coordinator.LocalPlaybackFailed(failed);
+            Check(failed > 0 && retry.Coordinator.IsFailedLocalOccurrence(failed),
+                "the initial CUE decoder failure belongs to the committed occurrence");
+            Check(await retry.Coordinator.PrepareCoreRetryAsync(), "explicit CUE resume can prepare the failed input again");
+            long fresh = retry.Coordinator.LocalPlaybackOccurrence;
+            Check(fresh > failed && retry.State.State.Playback.LocalPlaybackId == fresh &&
+                !retry.Coordinator.IsFailedLocalOccurrence(fresh) && retry.Ipc.PreparedOccurrences.Single() == (cue.Path, fresh) &&
+                retry.Ipc.LastPreparedInput.SampleRange == new AudioSampleRange(48_000, 528_000, 48_000),
+                "CUE retry keeps its sample interval and uses a fresh ID accepted by the playback acknowledgement");
+            retry.State.IsPlaying = true;
+            retry.Coordinator.LocalPlaybackFailed(failed);
+            Check(retry.State.IsPlaying && !retry.Coordinator.IsFailedLocalOccurrence(fresh),
+                "a late CUE failure cannot invalidate the new playback occurrence");
+        }
+
+        var state = test.State;
+        state.CurrentPlayingMusic = cue;
+        state.CurrentPlayingList = [cue];
+        var clock = new PlaybackPresentationClock();
+        long previous = 0;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            await test.Coordinator.PrepareRestoredLocalAsync(cue);
+            long id = state.State.Playback.LocalPlaybackId;
+            Check(id > previous && test.Coordinator.LocalPlaybackOccurrence == id &&
+                test.Ipc.PreparedOccurrences.Last() == (cue.Path, id) && !state.IsPlaying &&
+                test.Ipc.LastPreparedInput.SampleRange == new AudioSampleRange(48_000, 528_000, 48_000),
+                "restored CUE keeps the exact interval and a fresh acknowledged occurrence");
+            if (attempt > 0)
+            {
+                clock.RememberRestoredPosition(id, 1200);
+                Check(clock.GetInterruptedPosition(id) == 1200 && clock.GetInterruptedPosition(previous) == 0,
+                    "a second disconnect before telemetry restores only the new occurrence");
+            }
+            clock.Apply(new(1, 1, 1200, 10_000, 1, false, PlaybackId: id));
+            Check(clock.GetInterruptedPosition(id) == 1200 && clock.GetInterruptedPosition(previous) == 0,
+                "CUE progress after start or reconnection survives interruption");
+            clock.Confirmed.MarkPlaybackEnded(10_000);
+            Check(clock.GetInterruptedPosition(id) == 0, "ended CUE does not restore its last nonzero frame");
+            previous = id;
+            await test.Coordinator.DisconnectPlayerAsync();
+            clock.ResetConnection();
+        }
+        var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        test.Ipc.PrepareOccurrenceReply = () => ack.Task;
+        var pending = test.Coordinator.PrepareRestoredLocalAsync(cue);
+        state.CurrentPlayingMusic = new Music(88);
+        ack.SetResult();
+        await pending;
+        Check(state.State.Playback.LocalPlaybackId == 0, "late CUE preparation cannot adopt another track's identity");
     }
 
     private static async Task MqaCoreFailuresAsync()
@@ -131,6 +533,12 @@ internal static partial class Regression
         Check(test.Coordinator.MqaCoreFailed(id) && !test.Coordinator.MqaCoreFailed(id)
             && !vm.IsPlaying && !current.PlaybackMqa && vm.MqaCoreDescription == "MqaCoreFailed",
             "Core failure before start confirmation stops once and retains the failure explanation");
+        vm.MqaCoreAllowed = false;
+        Check(vm.MqaCoreDescription == "LicenseMqaCoreLocked",
+            "locked license explanation overrides Core failure description");
+        vm.MqaCoreAllowed = true;
+        Check(vm.MqaCoreDescription == "MqaCoreFailed",
+            "restored license restores Core failure explanation");
         test.Ipc.Progress = new(1, 1, 80, 10000, System.Diagnostics.Stopwatch.GetTimestamp(), true, PlaybackId: id);
         await Task.Delay(120);
         Check(test.Player.Played.SequenceEqual([current]) && test.Statistics.Starts == 0,
@@ -139,6 +547,12 @@ internal static partial class Regression
         vm.IsPlaying = true;
         Check(!test.Coordinator.MqaCoreFailed(id) && vm.IsPlaying && vm.MqaCoreDescription == "MqaCoreDescription",
             "same-track retry ignores the previous Core error");
+        vm.MqaCoreAllowed = false;
+        Check(vm.MqaCoreDescription == "LicenseMqaCoreLocked",
+            "locked license explanation overrides normal Core description");
+        vm.MqaCoreAllowed = true;
+        Check(vm.MqaCoreDescription == "MqaCoreDescription",
+            "restored license restores normal Core description");
         vm.ApplyMqaState(new(id, MqaEvidence.ControlPacket, 352800, MqaCoreStatus.Active, 96000));
         Check(!current.PlaybackMqa, "stale Core update cannot mark a new occurrence");
     }
@@ -149,9 +563,15 @@ internal static partial class Regression
         PlaybackPresentationClockTests.Run();
 #endif
         await SongVersionsAsync();
+        await OnlineRecordingsAsync();
         await ConfirmedStartsAsync();
         await MqaCoreFailuresAsync();
         await RestoredMqaCoreAsync();
+        await RestoredCueAsync();
+        await DelayedLocalResumeAsync();
+        await RejectedLocalPauseAsync();
+        await OverlappingLocalPausesAsync();
+        await PauseBeforeLocalProgressAsync();
         await CueRangesAsync();
         await CheckCueTransitionsAsync();
         await CheckHandoffOrderingAsync();
@@ -1876,11 +2296,13 @@ internal static partial class Regression
             stopped.Coordinator.StopPendingSelection();
             stopped.Player.MusicEnd();
             stopped.Coordinator.ResumeAfterStop(staleResume);
+            Check(stopped.Coordinator.IsStopped, "a stale acknowledgement cannot make stopped progress restorable");
             await ReportEndedAsync(stopped);
             Check(stopped.Player.Played.SequenceEqual([from]) && stopped.Remote.Played.Count == 0,
                 $"{style}: late EOF and stale resume acknowledgement cannot restart after explicit stop");
 
             stopped.Coordinator.ResumeAfterStop(stopped.Coordinator.StopIntentVersion);
+            Check(!stopped.Coordinator.IsStopped, "a new acknowledged play makes progress restorable");
             await ReportEndedAsync(stopped);
             Check(stopped.Remote.Played.SequenceEqual([next]), $"{style}: confirmed resume restores ordinary natural advance");
 
@@ -1895,6 +2317,123 @@ internal static partial class Regression
         {
             test.State.IsPlaying = false;
             return test.Coordinator.AdvanceAfterEndAsync();
+        }
+    }
+
+    private sealed class RecordingLookup(Music local) : ILocalRecordingResolver
+    {
+        public long LibraryVersion { get; set; }
+        public bool Enabled = true;
+        public int Reads;
+        public TaskCompletionSource? Delay;
+        public bool CanPrefer(Music music) => Enabled;
+        public async Task<List<Music>?> FindAsync(Music music, bool forPlayback, CancellationToken token)
+        {
+            Reads++;
+            if (Delay != null) await Delay.Task;
+            return [local];
+        }
+    }
+
+    private static async Task OnlineRecordingsAsync()
+    {
+        var saved = AppSettings.Dsp;
+        string path = Path.GetTempFileName();
+        var local = new Music(850) { Path = path, SongId = 95 };
+        var online = new Music(0, 11) { Path = "online://11/source/abc", OnlineTrack = new("abc") };
+        var before = new Music(851);
+        var after = new Music(852);
+        try
+        {
+            AppSettings.Dsp = saved with { GaplessPlayback = false };
+            var lookup = new RecordingLookup(local);
+            using (var restored = new Scenario(lookup))
+            {
+                restored.State.CurrentPlayingList = [online];
+                var queue = restored.State.State.Queue;
+                queue.SelectEntry(queue.EntryIdAt(0), online);
+                restored.State.CurrentPlayingMusic = online;
+                await restored.Coordinator.ResumeCurrentAsync();
+                Check(restored.State.CurrentPlayingMusic == local && restored.State.GetCurrentIndex() == 0,
+                    "first Play after restoring an online selection resolves the recording again");
+                local.IsMissing = true;
+                await restored.Coordinator.PlayAsync(local, queue.CurrentEntryId);
+                Check(restored.State.CurrentPlayingMusic == online, "removed playing file recovers the original online request");
+                local.IsMissing = false;
+            }
+            using (var test = new Scenario(lookup))
+            {
+                test.State.CurrentPlayingList = [local, online, online, after];
+                var queue = test.State.State.Queue;
+                long entry = queue.EntryIdAt(2);
+                await test.Coordinator.PlayAsync(online, entry);
+                Check(test.State.CurrentPlayingMusic == local && test.State.GetCurrentIndex() == 2 &&
+                    queue.CurrentEntryId == entry && queue.CaptureMusicIds().SequenceEqual([850, 0, 0, 852]) &&
+                    queue.Playing[2] == online, "reused local recording preserves duplicate online occurrence and checkpoint identity");
+                test.Coordinator.LocalPlaybackFailed(test.Player.LastPlaybackId);
+                await WaitAsync(() => test.State.CurrentPlayingMusic == online);
+                Check(queue.CurrentEntryId == entry, "failed local opening falls back to original online occurrence");
+                await test.Coordinator.PlayAtAsync(1);
+                Check(test.State.CurrentPlayingMusic == local && test.State.GetCurrentIndex() == 1,
+                    "queue advance can reuse an unseen online item");
+                int reads = lookup.Reads;
+                await test.Coordinator.PlayAsync(online, entry, exactVersion: true);
+                Check(lookup.Reads == reads && test.State.CurrentPlayingMusic == online, "exact play bypasses recording lookup");
+                lookup.Enabled = false;
+                await test.Coordinator.PlayAsync(online, entry);
+                Check(lookup.Reads == reads && test.State.CurrentPlayingMusic == online, "forced quality bypasses local file");
+                lookup.Enabled = true;
+                queue.Replace(new([online]), 11);
+                await test.Coordinator.PlayAtAsync(0);
+                Check(lookup.Reads == reads && test.State.CurrentPlayingMusic == online, "source filter does not borrow a local file");
+            }
+            AppSettings.Dsp = saved with { GaplessPlayback = true, TransitionStyle = TrackTransitionStyle.Smart };
+            using (var test = new Scenario(lookup))
+            {
+                test.State.CurrentPlayingList = [before, online, after];
+                test.Ipc.Progress = new(1, 80, 2500, 3000, 0, true);
+                int reads = lookup.Reads;
+                await test.Coordinator.PlayAtAsync(0);
+                test.State.IsPlaying = true;
+                await WaitAsync(() => test.Ipc.Queued.Count != 0);
+                var plan = test.Ipc.Queued.Last();
+                await Task.Delay(250);
+                Check(plan.Path == local.Path && lookup.Reads == reads + 1,
+                    "smart transition resolves the same local recording once across timer ticks");
+                await Task.Run(() => test.Ipc.Transition(plan.Token, 81));
+                await WaitAsync(() => test.State.CurrentPlayingMusic == local);
+                Check(test.State.GetCurrentIndex() == 1 && test.State.State.Queue.Playing[1] == online,
+                    "smart transition commits the online occurrence with its local file");
+            }
+            using (var test = new Scenario(lookup))
+            {
+                lookup.Delay = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                test.State.CurrentPlayingList = [before, online];
+                test.Ipc.Progress = new(1, 82, 2500, 3000, 0, true);
+                int reads = lookup.Reads;
+                await test.Coordinator.PlayAtAsync(0);
+                test.State.IsPlaying = true;
+                await WaitAsync(() => lookup.Reads > reads);
+                test.State.CurrentPlayingList = [before, after];
+                lookup.Delay.SetResult();
+                await WaitAsync(() => test.Ipc.Queued.Count > 0);
+                await Task.Delay(30);
+                Check(test.Ipc.Queued.All(plan => plan.Path == after.Path), "late recording read cannot replace a new queue");
+                lookup.Delay = null;
+            }
+            File.Delete(path);
+            using (var test = new Scenario(lookup))
+            {
+                test.State.CurrentPlayingList = [online, after];
+                await test.Coordinator.PlayAtAsync(0);
+                Check(test.State.CurrentPlayingMusic == online && test.Player.Played.Count == 0,
+                    "missing recording falls back to the requested online item without skipping");
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+            AppSettings.Dsp = saved;
         }
     }
 
@@ -2002,11 +2541,13 @@ sealed class Scenario : IDisposable
     public IpcService Ipc { get; } = new();
     public PlaybackCoordinator Coordinator { get; }
     public PlaybackStatsService Statistics { get; } = new();
-    public Scenario()
+    public ApplicationTasks Tasks { get; }
+    public Scenario(ILocalRecordingResolver? recordings = null)
     {
         Player.State = State;
-        Coordinator = new(State, Player, Statistics, new ApplicationTasks(Lifecycle),
-            new ShutdownCoordinator(Lifecycle, NullLogger<ShutdownCoordinator>.Instance), NullLogger<PlaybackCoordinator>.Instance, Remote, Library, Ipc);
+        Tasks = new ApplicationTasks(Lifecycle);
+        Coordinator = new(State, Player, Statistics, Tasks,
+            new ShutdownCoordinator(Lifecycle, NullLogger<ShutdownCoordinator>.Instance), NullLogger<PlaybackCoordinator>.Instance, Remote, Library, Ipc, recordings);
         Player.Coordinator = Coordinator;
     }
     public void Dispose() => Coordinator.Dispose();
@@ -2017,7 +2558,7 @@ sealed class UiContext : SynchronizationContext, IDisposable
     public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
     public void Run(Task work)
     {
-        long deadline = Environment.TickCount64 + 30000;
+        long deadline = Environment.TickCount64 + 45000;
         while (!work.IsCompleted)
         {
             if (Environment.TickCount64 > deadline) throw new TimeoutException("UI regression did not settle");

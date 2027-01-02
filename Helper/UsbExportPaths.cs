@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using WinUIMusicPlayer.Model;
-using WinUIMusicPlayer.Utils;
+
 
 namespace WinUIMusicPlayer.Helper;
 
@@ -21,18 +21,21 @@ internal static class UsbExportPaths
     internal static bool IsMusicPathKey(string path)
         => path.StartsWith("MUSIC" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
+#if !SINCERUS_CLI
     internal static string GetSourceIdentity(Music music)
         => music.Id > 0 ? "music:" + music.Id.ToString(CultureInfo.InvariantCulture)
             : music.IsCueTrack ? FormattableString.Invariant($"cue:{Path.GetFullPath(music.CuePath)}:{music.CueTrackNo}")
             : "path:" + Path.GetFullPath(music.Path);
 
+#endif
     internal static string GetFolderName(string? name) => Normalize(name ?? string.Empty);
 
     internal static string GetFileName(string name) => Normalize(name);
 
     private static string Normalize(string name)
     {
-        string sanitized = ToolUtils.SanitizeFileName(name, Path.GetInvalidFileNameChars()).TrimEnd(' ', '.');
+        foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+        string sanitized = name.TrimEnd(' ', '.');
         if (string.IsNullOrWhiteSpace(sanitized)) return "_";
         int dot = sanitized.IndexOf('.');
         ReadOnlySpan<char> stem = dot < 0 ? sanitized.AsSpan() : sanitized.AsSpan(0, dot);
@@ -46,18 +49,25 @@ internal static class UsbExportPaths
         return reserved ? "_" + sanitized : sanitized;
     }
 
-    internal static string GetCueTrackFileStem(Music music)
+    internal static string GetCueTrackFileStem(string cuePath, int trackNumber, string trackTitle)
     {
-        string title = GetFileName(music.Title);
+        string title = GetFileName(trackTitle);
         if (title.Length > 120)
         {
             int length = char.IsHighSurrogate(title[119]) ? 119 : 120;
             title = title[..length].TrimEnd();
         }
-        string path = Path.GetFullPath(music.CuePath).ToUpperInvariant();
+        string path = Path.GetFullPath(cuePath).ToUpperInvariant();
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(path));
-        return FormattableString.Invariant($"{music.CueTrackNo:00} - {title} [{Convert.ToHexString(hash.AsSpan(0, 8))}]");
+        return FormattableString.Invariant($"{trackNumber:00} - {title} [{Convert.ToHexString(hash.AsSpan(0, 8))}]");
     }
+
+    internal static string GetRelativeFileStem(string author, string album, string stem)
+        => Path.Combine("MUSIC", GetFolderName(author), GetFolderName(album), stem);
+
+#if !SINCERUS_CLI
+    internal static string GetCueTrackFileStem(Music music) =>
+        GetCueTrackFileStem(music.CuePath, music.CueTrackNo, music.Title);
 
     internal static string? GetExportFormat(Music music, string? requested)
     {
@@ -75,10 +85,10 @@ internal static class UsbExportPaths
     }
 
     internal static string GetRelativeFileStem(Music music)
-        => Path.Combine("MUSIC", GetFolderName(music.Author), GetFolderName(music.Album), music.IsCueTrack
+        => GetRelativeFileStem(music.Author, music.Album, music.IsCueTrack
             ? GetCueTrackFileStem(music) : Path.GetFileNameWithoutExtension(GetFileName(Path.GetFileName(music.Path))));
 
     internal static string GetRelativeFilePath(Music music, string extension)
         => GetRelativeFileStem(music) + "." + extension;
-
+#endif
 }

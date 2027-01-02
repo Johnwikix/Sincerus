@@ -48,8 +48,9 @@ public partial class MusicDatabaseService
     }
 
     internal async Task<List<Music>> CommitCatalogTracksAsync(WebDavSource source, string run, IReadOnlyList<CatalogTrack> tracks,
-        CancellationToken token, Action? onCommitted = null)
+        CancellationToken token, Action? onCommitted = null, bool usePerTrackCoverKey = false)
     {
+        bool perTrackCover = usePerTrackCoverKey || source.Kind == RemoteSourceKind.Jellyfin;
         var changed = new List<Music>(tracks.Count);
         await _dbConnection.RunInTransactionAsync(db =>
         {
@@ -61,6 +62,9 @@ public partial class MusicDatabaseService
                 token.ThrowIfCancellationRequested();
                 var remote = db.FindWithQuery<RemoteTrack>(
                     "SELECT * FROM RemoteTrack WHERE SourceId=? AND Href=? COLLATE BINARY", source.Id, track.Id);
+                // Reuse the scan marker instead of retaining a second in-memory index of the full catalog.
+                if (source.Kind == RemoteSourceKind.Plugin && remote?.SeenRun == run)
+                    throw new WebDavException("InvalidDirectoryResponse");
                 var music = remote is null ? null : db.Find<Music>(remote.MusicId);
                 string folder = track.AlbumId.Length == 0 ? root : root + Uri.EscapeDataString(track.AlbumId);
                 string folderName = track.AlbumId.Length == 0 ? source.Name : source.Name + " / " + track.Album;
@@ -68,7 +72,7 @@ public partial class MusicDatabaseService
                 if (music is null)
                 {
                     music = new Music { SourceId = source.Id, Path = path, CreateTime = DateTime.Now };
-                    ApplyCatalogTrack(music, track, folder, folderName, CoverHash(source, track));
+                    ApplyCatalogTrack(music, track, folder, folderName, CoverHash(source, track, perTrackCover));
                     db.Insert(music);
                     MusicMetadataStorage.AttachSong(db, music);
                     remote = new RemoteTrack { MusicId = music.Id, SourceId = source.Id, Href = track.Id, ResourcePath = path };
@@ -76,9 +80,11 @@ public partial class MusicDatabaseService
                 }
                 else
                 {
-                    string coverHash = source.Kind == RemoteSourceKind.Jellyfin && !string.IsNullOrEmpty(music.CoverOverridePath)
-                        ? music.ImageHash
-                        : CoverHash(source, track);
+                    // A display-only .manual image must not freeze the underlying server revision.
+                    string coverHash = perTrackCover && !string.IsNullOrEmpty(music.CoverOverridePath) &&
+                        WebDavCachePaths.IsVersionCoverKey(music.ImageHash ?? "")
+                        ? music.ImageHash!
+                        : CoverHash(source, track, perTrackCover);
                     if (CatalogMusicChanged(music, track, folder, folderName, coverHash))
                     {
                         ApplyCatalogTrack(music, track, folder, folderName, coverHash);
@@ -95,6 +101,8 @@ public partial class MusicDatabaseService
                 remote.ParentHref = track.AlbumId;
                 remote.Extension = track.Extension;
                 remote.CoverId = track.CoverId;
+                remote.ETag = track.ETag;
+                remote.Modified = track.ModifiedUtc;
                 remote.MetadataState = "Complete";
                 remote.SeenRun = run;
                 remote.Missing = false;
@@ -108,37 +116,6 @@ public partial class MusicDatabaseService
             await ApplyAutomaticSongLinksAsync(changed).ConfigureAwait(false);
         }
         return changed;
-    }
-
-    internal async Task<int> CompleteCatalogSyncAsync(WebDavSource source, string run, CancellationToken token, Action? onCommitted = null)
-    {
-        int missing = 0;
-        await _dbConnection.RunInTransactionAsync(db =>
-        {
-            token.ThrowIfCancellationRequested();
-            RequireCurrentCatalog(db, source);
-            db.Execute("UPDATE Music SET IsMissing=1 WHERE Id IN (SELECT MusicId FROM RemoteTrack WHERE SourceId=? AND SeenRun<>? AND Missing=0)",
-                source.Id, run);
-            missing = db.Execute("UPDATE RemoteTrack SET Missing=1 WHERE SourceId=? AND SeenRun<>? AND Missing=0", source.Id, run);
-            db.Execute("UPDATE WebDavSource SET LastScanUtc=? WHERE Id=?", DateTime.UtcNow, source.Id);
-            if (source.Kind != RemoteSourceKind.WebDav && missing != 0) AdvanceRemoteSyncCatalogRevision(db);
-        }).ConfigureAwait(false);
-        if (missing != 0)
-        {
-            onCommitted?.Invoke();
-            if (source.Kind != RemoteSourceKind.WebDav) NotifyRemoteSyncCatalogChanged();
-        }
-        return missing;
-    }
-
-    partial void AdvanceRemoteSyncCatalogRevision(SQLiteConnection db);
-    partial void NotifyRemoteSyncCatalogChanged();
-
-    private static void RequireCurrentCatalog(SQLiteConnection db, WebDavSource source)
-    {
-        var current = db.Find<WebDavSource>(source.Id);
-        if (current is null || !current.Enabled || current.Kind != source.Kind || current.ConfigurationRevision != source.ConfigurationRevision)
-            throw new WebDavException("SourceUnavailable");
     }
 
     private static bool CatalogMusicChanged(Music music, CatalogTrack track, string folder, string folderName, string cover) =>
@@ -179,11 +156,11 @@ public partial class MusicDatabaseService
         music.UpdateTime = DateTime.Now;
     }
 
-    private static string CoverHash(WebDavSource source, CatalogTrack track)
+    private static string CoverHash(WebDavSource source, CatalogTrack track, bool perTrackCover)
     {
         string serverKey = track.CoverId.Length == 0 ? "" :
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{source.Id}\n{track.CoverId}\n{track.CoverVersion}")));
-        return source.Kind == RemoteSourceKind.Jellyfin
+        return perTrackCover
             ? WebDavCachePaths.GetJellyfinImageHash(source.Id, track.Id, serverKey, track.Title, track.Artist, track.Album)
             : serverKey;
     }

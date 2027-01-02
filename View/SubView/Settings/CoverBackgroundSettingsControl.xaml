@@ -105,6 +105,13 @@
 
                 <controls:SettingsCard>
                     <controls:SettingsCard.Header>
+                        <TextBlock x:Uid="AutoArtistImageMatching" TextWrapping="Wrap" />
+                    </controls:SettingsCard.Header>
+                    <ToggleSwitch MinWidth="0" IsOn="{x:Bind ViewModel.AppViewModel.IsAutoArtistImageEnabled, Mode=TwoWay}" />
+                </controls:SettingsCard>
+
+                <controls:SettingsCard>
+                    <controls:SettingsCard.Header>
                         <TextBlock x:Uid="PlaybackTitleEffect" TextWrapping="Wrap" />
                     </controls:SettingsCard.Header>
                     <ComboBox

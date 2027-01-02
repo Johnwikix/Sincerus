@@ -40,6 +40,7 @@ namespace WinUIMusicPlayer.View
         void ILibraryTab.Release()
         {
             Bindings.StopTracking();
+            ListTextLayout.Release(MusicListView);
             MusicListView.ItemsSource = null;
         }
 

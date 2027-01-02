@@ -19,7 +19,7 @@ namespace WinUIMusicPlayer.Services.RemoteSources;
 internal sealed record CatalogTrack(string Id, string Title, string Artist, string Album, string AlbumId, string AlbumArtist,
     string Genre, int TrackNumber, int DiscNumber, int Year, TimeSpan Duration, string Extension, long Length,
     string CoverId, string CoverVersion, int BitRate = 0, int SampleRate = 0, int Channels = 0, int BitDepth = 0,
-    string CodecId = "")
+    string CodecId = "", string ETag = "", string ModifiedUtc = "")
 {
     internal int EncodingKind => CatalogAudioEncoding.GetCodecEncodingKind(CodecId);
 }
@@ -57,12 +57,14 @@ internal static class CatalogAudioEncoding
 
 internal record CatalogSession(Uri Root, string UserName, string Secret, string AccountId = "", string Authorization = "")
 {
+    public virtual DateTimeOffset? ExpiresAtUtc => null;
     public override string ToString() => "Music catalog connection";
 }
 
 internal interface IRemoteMediaProvider
 {
     RemoteSourceKind Kind { get; }
+    string ProviderId => BuiltInSourceProviderIds.FromKind(Kind);
     Task<CatalogSession> AuthenticateAsync(Uri root, string userName, string password, CancellationToken token, string? deviceId = null);
     Task ProbeAsync(CatalogSession session, CancellationToken token);
     IAsyncEnumerable<CatalogTrack> EnumerateAsync(CatalogSession session, CancellationToken token);

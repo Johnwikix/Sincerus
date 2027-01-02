@@ -1,0 +1,12 @@
+<Project>
+  <Import Project="../../External/Sincerus.Cli/Sincerus.Cli.csproj" />
+  <PropertyGroup>
+    <StartupObject>DiscoveryRegression</StartupObject>
+    <PublishAot>false</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../External/Sincerus.Cli/*.cs" />
+    <ProjectReference Remove="../Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
+    <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />
+  </ItemGroup>
+</Project>

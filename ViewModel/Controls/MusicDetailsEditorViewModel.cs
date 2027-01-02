@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System;
 using System.ComponentModel;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
@@ -75,6 +76,8 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
     public IAsyncRelayCommand FindCoverCommand { get; }
     /// <summary>获取本地替换封面命令。</summary>
     public IAsyncRelayCommand ChooseCoverCommand { get; }
+    public IAsyncRelayCommand SetManualCoverCommand { get; }
+    public IAsyncRelayCommand ResetManualCoverCommand { get; }
     /// <summary>获取导出封面命令。</summary>
     public IAsyncRelayCommand ExportCoverCommand { get; }
     /// <summary>获取读取文件歌词的命令。</summary>
@@ -102,6 +105,8 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
         SaveFileCommand = new AsyncRelayCommand(SaveFileAsync, () => CanSave && Music.CanEditFile);
         FindCoverCommand = new AsyncRelayCommand(() => ChangeCoverAsync(true), () => CanOperate);
         ChooseCoverCommand = new AsyncRelayCommand(() => ChangeCoverAsync(false), () => CanOperate && Music.IsLocal);
+        SetManualCoverCommand = new AsyncRelayCommand(() => SetManualCoverAsync(false), () => CanSetManualCover(false));
+        ResetManualCoverCommand = new AsyncRelayCommand(() => SetManualCoverAsync(true), () => CanSetManualCover(true));
         ExportCoverCommand = new AsyncRelayCommand(ExportCoverAsync, () => CanOperate && _cover is not null);
         ReadEmbeddedCommand = new AsyncRelayCommand(ReadEmbeddedAsync, () => CanOperate && Music.CanEditFile);
         OpenLocationCommand = new RelayCommand(OpenLocation, () => !_stopped && Music.IsLocal);
@@ -128,6 +133,8 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
         SaveFileCommand.NotifyCanExecuteChanged();
         FindCoverCommand.NotifyCanExecuteChanged();
         ChooseCoverCommand.NotifyCanExecuteChanged();
+        SetManualCoverCommand.NotifyCanExecuteChanged();
+        ResetManualCoverCommand.NotifyCanExecuteChanged();
         ExportCoverCommand.NotifyCanExecuteChanged();
         ReadEmbeddedCommand.NotifyCanExecuteChanged();
         OpenLocationCommand.NotifyCanExecuteChanged();
@@ -248,6 +255,50 @@ public sealed class MusicDetailsEditorViewModel : ObservableObject
         catch (Exception ex) { ReportError(ex); }
         finally { IsCoverBusy = false; }
     }
+
+    private bool CanSetManualCover(bool reset) => CanOperate && Music.Id > 0 &&
+        (!reset || Music.CoverOverridePath?.EndsWith(".manual", StringComparison.OrdinalIgnoreCase) == true);
+
+    private Task SetManualCoverAsync(bool reset) => CanSetManualCover(reset)
+        ? _operationTask = SetManualCoverCoreAsync(reset) : Task.CompletedTask;
+
+    private async Task SetManualCoverCoreAsync(bool reset)
+    {
+        IsCoverBusy = true;
+        Error = "";
+        long revision = Metadata.Draft.MetadataRevision;
+        var token = _closed.Token;
+        try
+        {
+            byte[]? bytes = reset ? null : await _host.ChooseCoverAsync(token);
+            if (!reset && bytes is null) return;
+            token.ThrowIfCancellationRequested();
+            string path = await _database.SetManualSongCoverAsync(Music, revision, bytes, token);
+            if (Music.MetadataRevision > revision + 1) return;
+            Music.CoverOverridePath = path;
+            Music.MetadataRevision = revision + 1;
+            Metadata.Draft.CoverOverridePath = path;
+            Metadata.Draft.MetadataRevision = Music.MetadataRevision;
+            // The selection has already committed locally. Never queue it as an embedded tag.
+            _coverDirty = false;
+            OnPropertyChanged(nameof(HasChanges));
+            if (_stopped) return;
+            _host.MetadataChanged();
+            CoverPreview = null;
+            _cover = null;
+            if (reset) bytes = await _host.ReadCoverAsync(Music, token);
+            if (bytes is { Length: > 0 }) await ApplyCoverAsync(bytes);
+        }
+        catch (OperationCanceledException) when (_stopped) { }
+        catch (InvalidOperationException ex) when (ex.Message == "MusicMetadataConflict")
+        {
+            if (!_stopped) Error = ToolUtils.GetString("MusicMetadataConflict");
+        }
+        catch (InvalidDataException) { if (!_stopped) Error = ToolUtils.GetString("FailedObtainCover"); }
+        catch (Exception ex) { ReportError(ex); }
+        finally { IsCoverBusy = false; }
+    }
+
     private Task ExportCoverAsync()
         => CanOperate && _cover is { } cover ? _operationTask = ExportCoverCoreAsync(cover) : Task.CompletedTask;
     private async Task ExportCoverCoreAsync(byte[] cover)

@@ -13,7 +13,7 @@ using WinUIMusicPlayer.Utils;
 namespace WinUIMusicPlayer.Services;
 
 /// <summary>设置页面的平台操作；共享偏好通过 AppState 发布。</summary>
-public sealed partial class SettingsActions(AppState state, MusicDatabaseService database, WebDavLibraryService webDav, ILogger<SettingsActions> logger)
+public sealed partial class SettingsActions(AppState state, MusicDatabaseService database, WebDavLibraryService webDav, ArtistImageService artistImages, ILogger<SettingsActions> logger)
 {
     [RelayCommand]
     private void OnBackdropTypeChanged(string type)
@@ -133,6 +133,7 @@ public sealed partial class SettingsActions(AppState state, MusicDatabaseService
     private async Task ClearCoverCache()
     {
         using var clearing = PlaybackCoverCache.BeginClear();
+        artistImages.Configure(state.Preferences.MusicCoverCache, state.Preferences.IsAutoArtistImageEnabled, clear: true);
         CoverLoadQueue.ClearMemoryCache();
         LocalCoverSource.ClearCache();
         ToolUtils.CancelRemoteCoverMatch();

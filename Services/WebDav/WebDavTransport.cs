@@ -22,6 +22,11 @@ public sealed record WebDavConnection(Uri Root, string UserName, string Password
 public sealed record WebDavEntry(string Href, string Name, bool IsDirectory, long Length, string ETag, DateTimeOffset? Modified)
 {
     public string DisplayName => IsDirectory ? Name + "/" : Name;
+
+    // 仅插件目录允许通过播放的 206 响应补齐版本。DAV 的 ETag 始终来自 PROPFIND。
+    internal const string MediaVersionPrefix = "media-v1:";
+    internal bool IsPluginFile { get; init; }
+    internal bool HasMediaVersion => IsPluginFile && ETag.StartsWith(MediaVersionPrefix, StringComparison.Ordinal);
 }
 
 /// <summary>对用户报告固定错误类型，避免异常消息泄漏重定向签名和认证信息。</summary>
@@ -208,7 +213,7 @@ public sealed class WebDavTransport : IDisposable
 }
 
 /// <summary>响应与并发名额具有相同生命周期；调用者必须等待读取退出后再释放。</summary>
-public sealed class WebDavResponse(HttpResponseMessage message, Stream stream, SemaphoreSlim all, SemaphoreSlim? background,
+public sealed class WebDavResponse(HttpResponseMessage message, Stream stream, SemaphoreSlim? all, SemaphoreSlim? background,
     IDisposable? clientLease = null, bool isRedirected = false) : IAsyncDisposable
 {
     private int _disposed;
@@ -222,7 +227,7 @@ public sealed class WebDavResponse(HttpResponseMessage message, Stream stream, S
         {
             Message.Dispose();
             clientLease?.Dispose();
-            all.Release();
+            all?.Release();
             background?.Release();
         }
         return ValueTask.CompletedTask;

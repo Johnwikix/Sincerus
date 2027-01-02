@@ -9,6 +9,45 @@ using Windows.Foundation;
 using WinUIMusicPlayer.View;
 using WinUIMusicPlayer.View.Controls;
 
+internal static class PreviewFrames
+{
+    internal static AnimationController?[] Controllers(HomeSongPreview preview)
+    {
+        Visual Part(string name) => ElementCompositionPreview.GetElementVisual((UIElement)preview.FindName(name));
+        var panel = ElementCompositionPreview.GetElementVisual(preview);
+        var title = Part("PreviewTitle");
+        return [
+            panel.TryGetAnimationController("Scale"), panel.TryGetAnimationController("Translation"),
+            Part("PanelRoot").TryGetAnimationController("Scale"),
+            Part("PanelContent").Clip.TryGetAnimationController("BottomInset"),
+            Part("CoverHost").Clip?.TryGetAnimationController("BottomInset"),
+            Part("Artwork").TryGetAnimationController("Translation"),
+            title.TryGetAnimationController("Scale"), title.TryGetAnimationController("Translation"),
+            Part("Details").TryGetAnimationController("Translation")
+        ];
+    }
+
+    // The fixture's gradient is colored, while the stroke, shadow and light background are neutral.
+    // Include a few extra pixels so an oversized or shifted cover also fails the comparison.
+    internal static (int Left, int Top, int Right, int Bottom) CoverEdges(WindowCapture.Frame frame,
+        int left, int top, int size)
+    {
+        int x0 = frame.Width, y0 = frame.Height, x1 = -1, y1 = -1;
+        for (int y = top - 4; y < top + size + 4; y++)
+            for (int x = left - 4; x < left + size + 4; x++)
+            {
+                int p = 4 * (y * frame.Width + x);
+                int b = frame.Pixels[p], g = frame.Pixels[p + 1], r = frame.Pixels[p + 2];
+                if (Math.Max(Math.Abs(b - g), Math.Abs(r - g)) < 16) continue;
+                x0 = Math.Min(x0, x);
+                y0 = Math.Min(y0, y);
+                x1 = Math.Max(x1, x);
+                y1 = Math.Max(y1, y);
+            }
+        return (x0, y0, x1 + 1, y1 + 1);
+    }
+}
+
 internal sealed partial class HomePolishWindow
 {
     private async Task CheckHoverFrames()
@@ -32,14 +71,12 @@ internal sealed partial class HomePolishWindow
         var frames = new List<(double Time, bool Closed, WindowCapture.Frame Frame)>();
         var watch = Stopwatch.StartNew();
         typeof(HomePage).GetMethod("BeginPreviewClose", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(_page, null);
-        var visual = ElementCompositionPreview.GetElementVisual(preview);
-        var clip = (InsetClip)visual.Clip;
-        var controllers = new[] { visual.TryGetAnimationController("Scale"), visual.TryGetAnimationController("Translation"),
-            visual.TryGetAnimationController("Opacity"), clip.TryGetAnimationController("BottomInset") };
+        var controllers = PreviewFrames.Controllers(preview);
         // Slow only this native animation instance for frame capture, without changing product timing or its curve.
-        foreach (var controller in controllers) if (controller is not null) controller.PlaybackRate = .2f;
         try
         {
+            foreach (var controller in controllers)
+                if (controller is not null) controller.PlaybackRate = .2f;
             int closedFrames = 0;
             for (int i = 0; i < 90; i++)
             {
@@ -88,12 +125,23 @@ internal sealed partial class HomePolishWindow
             File.WriteAllText(Path.Combine(_output, "hover-frames.json"), JsonSerializer.Serialize(metrics, new JsonSerializerOptions { WriteIndented = true }));
             Assert(frames.Count > 8 && frames.Any(frame => frame.Closed), "native composition frames capture the hover exit and completed handoff");
             int firstClosed = frames.FindIndex(frame => frame.Closed);
-            double latePeak = interiorSteps.Skip(Math.Max(1, firstClosed - 4)).Take(5).Max();
+            // The native frame with the source restored may arrive one commit after the close callback.
+            double latePeak = interiorSteps.Skip(Math.Max(1, firstClosed - 4)).Max();
             Assert(latePeak < 1.5, $"cover interior has no late brightness pulse through the completed handoff (peak mean RGB step={latePeak:F3}/255)");
+            var end = PreviewFrames.CoverEdges(frames[firstClosed].Frame, 10, 10, final.Width - 20);
+            var restored = PreviewFrames.CoverEdges(final, 10, 10, final.Width - 20);
+            Assert(end == restored && restored == (10, 10, final.Width - 10, final.Height - 10),
+                $"cover edges at close {end} match the restored thumbnail {restored}");
         }
         finally
         {
-            foreach (var controller in controllers) controller?.Dispose();
+            // A failed capture may leave the animations running. Restore their normal speed
+            // without closing the controllers borrowed from the compositor.
+            if (_home.PreviewSong is not null)
+            {
+                foreach (var controller in controllers)
+                    if (controller is not null) controller.PlaybackRate = 1;
+            }
         }
     }
 }

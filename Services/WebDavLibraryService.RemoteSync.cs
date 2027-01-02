@@ -14,7 +14,12 @@ public sealed partial class WebDavLibraryService
     private readonly Dictionary<int, HashSet<CancellationTokenSource>> _syncRequests = [];
 
     internal RemoteSyncCapabilities? GetSyncCapabilities(RemoteSourceKind kind) =>
-        kind == RemoteSourceKind.WebDav ? null : (_catalog.Get(kind) as IRemoteSyncProvider)?.Capabilities;
+        kind is RemoteSourceKind.WebDav or RemoteSourceKind.Plugin ? null : (_catalog.Get(kind) as IRemoteSyncProvider)?.Capabilities;
+
+    internal RemoteSyncCapabilities? GetSyncCapabilities(WebDavSource source) =>
+        source.Kind == RemoteSourceKind.Plugin
+            ? (MusicSourceProviderRegistry.Default.TryGetPluginProvider(source.EffectiveProviderId) as IRemoteSyncProvider)?.Capabilities
+            : GetSyncCapabilities(source.Kind);
 
     internal async Task<T> UseSyncAccountAsync<T>(WebDavSource source,
         Func<IRemoteSyncProvider, CatalogSession, CancellationToken, Task<T>> operation, CancellationToken token)
@@ -25,7 +30,7 @@ public sealed partial class WebDavLibraryService
             using var request = CancellationTokenSource.CreateLinkedTokenSource(token, _stop.Token);
             request.Token.ThrowIfCancellationRequested();
             var current = await database.GetRemoteSourceAsync(source.Id).ConfigureAwait(false);
-            if (source.Kind == RemoteSourceKind.WebDav || _catalog.Get(source.Kind) is not IRemoteSyncProvider provider)
+            if (source.Kind is RemoteSourceKind.WebDav or RemoteSourceKind.Plugin || _catalog.Get(source.Kind) is not IRemoteSyncProvider provider)
                 throw new RemoteSyncException(RemoteSyncFailure.Rejected);
             lock (_gate)
             {

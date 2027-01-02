@@ -130,17 +130,32 @@ internal sealed partial class TestWindow
 
     private static readonly TimeSpan LibraryExpiryWait = MusicBrowsePage.IdleTimeout + TimeSpan.FromMilliseconds(600);
 
+#if LIBRARY_COVER_CHECK
+    private static TextBlock SongTitle(Page song, int index)
+    {
+        var item = (ListViewItem)Songs(song).ContainerFromIndex(index);
+        var row = (WinUIMusicPlayer.View.Controls.MusicListRowControl)item.ContentTemplateRoot;
+        return (TextBlock)row.TitleElement;
+    }
+#endif
+
     private async Task CheckWarmReturn()
     {
         var browser = _shell.CurrentLibraryPage!;
         var song = await Open("song");
         double songTop = await Position(Songs(song), 520);
+#if LIBRARY_COVER_CHECK
+        var title = SongTitle(song, 520);
+#endif
         var album = await Open("album");
         double gridTop = await Position(((ILibraryTab)album).Views.List, 636);
         _shell.NavigateToFoldersPage();
         await Task.Delay(3000);
         Check(!album.IsLoaded && browser.ActiveTabPage is null && album.Content is not null,
             "the detached library survives the ordinary browser timeout without an active tab");
+#if LIBRARY_COVER_CHECK
+        Check(title.Text == _all[520].Title, "temporary unload keeps the song title");
+#endif
 
         var host = _shell.ShellFrame;
         var folder = host.Content;
@@ -154,6 +169,16 @@ internal sealed partial class TestWindow
             "returning through multiple pages reuses the library and selected grid");
         await CheckRestoredFrames("song", 520, songTop, () => browser.SelectBarItem("song"), reused: true);
         Check(ReferenceEquals(song, ActiveTab), "the detached song list is reused too");
+#if LIBRARY_COVER_CHECK
+        var music = _all[520];
+        string original = music.Title;
+        try
+        {
+            music.Title = original + " updated";
+            Check(SongTitle(song, 520).Text == music.Title, "the reattached row follows title changes");
+        }
+        finally { music.Title = original; }
+#endif
     }
 
     private void CheckLibraryShutdown()
@@ -177,9 +202,17 @@ internal sealed partial class TestWindow
         await CheckWarmReturn();
         var song = await Open("song");
         double top = await Position(Songs(song), 520);
+#if LIBRARY_COVER_CHECK
+        var title = SongTitle(song, 520);
+        Check(title.Text == _all[520].Title, "the realized row has its title before eviction");
+#endif
         await Open("album");
         await Task.Delay(LibraryExpiryWait);
         Check(song.Content is null, "inactive song tab is released while the library stays open");
+#if LIBRARY_COVER_CHECK
+        Check(title.Text.Length == 0 && _all[520].Title.Length != 0,
+            "eviction clears the old row title without changing its song");
+#endif
         await CheckRestoredFrames("song", 520, top, () => _shell.CurrentLibraryPage!.SelectBarItem("song"));
         var replacement = (SongListPage)ActiveTab!;
         Check(!ReferenceEquals(song, replacement), "return after idle creates a fresh tab");
@@ -197,9 +230,18 @@ internal sealed partial class TestWindow
         double favoriteTop = await Position(((ILibraryTab)await Open("favourite")).Views.List, 760);
         double artistTop = await Position(((ILibraryTab)await Open("artist")).Views.List, 612);
         double gridTop = await Position(((ILibraryTab)await Open("album")).Views.List, 636);
+#if LIBRARY_COVER_CHECK
+        var grid = (GridView)((ILibraryTab)ActiveTab!).Views.List;
+        var tile = CoverTile(grid, 636) ?? throw new InvalidOperationException("No realized album card");
+        var albumTitle = (TextBlock)tile.Card.FindName("TitleText");
+        Check(albumTitle.Text.Length != 0, "the realized album card has its title before eviction");
+#endif
         await Open("song");
         _shell.NavigateToFoldersPage();
         await Task.Delay(LibraryExpiryWait);
+#if LIBRARY_COVER_CHECK
+        Check(albumTitle.Text.Length == 0, "eviction clears the album card inside its template grid");
+#endif
         _shell.NavigateToMusicBrowsePage();
         await Wait(() => ActiveTab is SongListPage { IsLoaded: true });
         await CheckRestoredFrames("album", 636, gridTop, () => _shell.CurrentLibraryPage!.SelectBarItem("album"));

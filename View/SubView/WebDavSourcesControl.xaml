@@ -38,6 +38,15 @@
             IsOpen="{x:Bind tools:BindUtils.IsNotEmptyString(ViewModel.SourceSaveError), Mode=OneWay}"
             Message="{x:Bind ViewModel.SourceSaveError, Mode=OneWay}"
             Severity="Error" />
+        <InfoBar
+            IsClosable="False"
+            IsOpen="{x:Bind tools:BindUtils.IsNotEmptyString(ViewModel.PluginDiagnosticMessage), Mode=OneWay}"
+            Message="{x:Bind ViewModel.PluginDiagnosticMessage, Mode=OneWay}"
+            Severity="Warning">
+            <InfoBar.ActionButton>
+                <Button Click="OpenSourcePluginsFolder_Click" Content="{x:Bind tools:ToolUtils.GetString('SourcePluginOpenFolder')}" />
+            </InfoBar.ActionButton>
+        </InfoBar>
         <Border
             Padding="16"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -88,7 +97,7 @@
                                     AutomationProperties.AccessibilityView="Raw"
                                     FontSize="18"
                                     Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                    Glyph="&#xE753;" />
+                                    Glyph="{x:Bind IconGlyph, Mode=OneWay}" />
                             </Border>
                             <StackPanel
                                 Grid.Column="1"
@@ -119,7 +128,8 @@
                                     Margin="0,0,8,0"
                                     VerticalAlignment="Center"
                                     Opacity="0.7"
-                                    Orientation="Horizontal">
+                                    Orientation="Horizontal"
+                                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ShowSongCount), Mode=OneWay}">
                                     <TextBlock
                                         FontSize="12"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -143,7 +153,8 @@
                                     AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('WebDavScanAction')}"
                                     Command="{x:Bind ScanCommand}"
                                     Style="{StaticResource SubtleButtonStyle}"
-                                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('WebDavScanAction')}">
+                                    ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('WebDavScanAction')}"
+                                    Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(CanScan)}">
                                     <FontIcon FontSize="16" Glyph="&#xE72C;" />
                                 </Button>
                                 <Button

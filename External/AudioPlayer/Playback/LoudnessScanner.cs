@@ -26,11 +26,11 @@ internal static class LoudnessScanner
 
     internal static Task<LoudnessMeasurement?> ScanAsync(string path, int rate, int channels,
         int dsdRate, int dsdGain, CancellationToken token, string? cacheDirectory = null, PlaybackSource? source = null,
-        uint channelMask = 0, AudioSampleRange? sampleRange = null)
-        => Task.Run(() => ScanCoreAsync(path, rate, channels, dsdRate, dsdGain, token, cacheDirectory, source, channelMask, sampleRange), token);
+        uint channelMask = 0, AudioSampleRange? sampleRange = null, LocalReadAhead? readAhead = null)
+        => Task.Run(() => ScanCoreAsync(path, rate, channels, dsdRate, dsdGain, token, cacheDirectory, source, channelMask, sampleRange, readAhead), token);
 
     private static async Task<LoudnessMeasurement?> ScanCoreAsync(string path, int rate, int channels, int dsdRate, int dsdGain,
-        CancellationToken token, string? cacheDirectory, PlaybackSource? source, uint channelMask, AudioSampleRange? sampleRange)
+        CancellationToken token, string? cacheDirectory, PlaybackSource? source, uint channelMask, AudioSampleRange? sampleRange, LocalReadAhead? readAhead)
     {
         token.ThrowIfCancellationRequested();
         bool remote = source?.Kind == PlaybackSourceKind.Http;
@@ -51,6 +51,9 @@ internal static class LoudnessScanner
             ? $"http|{source!.ResourceId}|{remoteVersion}"
             : $"file|{file!.FullName.ToUpperInvariant()}|{length}|{modified}";
         string key = $"v3|{identity}|{rate}|{channels}|{channelMask}|{dsdRate}|{dsdGain}";
+        // 旧版扫描可能把末块填充算进峰值，只使 DSF 的旧分析失效。
+        if (Path.GetExtension(source?.FileExtension ?? path).Equals(".dsf", StringComparison.OrdinalIgnoreCase))
+            key += "|dsf-tail-1";
         if (sampleRange is { } range)
             key += $"|{range.StartSample}|{range.EndSample}|{range.SampleRate}";
         var location = Volatile.Read(ref _location);
@@ -74,6 +77,7 @@ internal static class LoudnessScanner
         await Gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            while (readAhead?.NeedsData == true) await Task.Delay(40, token).ConfigureAwait(false);
             using var decoder = new PcmDecoder();
             if (!decoder.Open(path, dsdRate, dsdGain, rate, channels, source: source, cancellationToken: token, sampleRange: sampleRange)) return null;
             var meter = new LoudnessMeter(rate, channels, channelMask: channelMask);
@@ -84,6 +88,7 @@ internal static class LoudnessScanner
                 while (true)
                 {
                     token.ThrowIfCancellationRequested();
+                    while (readAhead?.NeedsData == true) await Task.Delay(40, token).ConfigureAwait(false);
                     int count = decoder.Read(scratch.AsSpan(0, 16384 * channels));
                     if (count <= 0) break;
                     frames += count;

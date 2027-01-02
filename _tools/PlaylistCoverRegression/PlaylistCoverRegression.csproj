@@ -11,9 +11,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-    <PlaylistPageXaml Condition="'$(PlaylistPageXaml)' == ''">../../View/PlayListPage.xaml</PlaylistPageXaml>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../SourceFixtures/PresentationRegistry.cs" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.2-prerelease.261026.1-nogcpressure" />
     <PackageReference Include="Microsoft.Xaml.Behaviors.WinUI.Managed" Version="3.0.1" />
@@ -23,21 +23,41 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.12" />
     <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <PackageReference Include="ZLinq" Version="1.5.6" />
+    <PRIResource Include="../../Strings/**/Resources.resw" Link="Strings/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../View/PlayListPage.xaml.cs;../../View/BrowseHost.cs" />
+    <Compile Include="../../View/Controls/PlaylistOverviewItem.cs;../../View/Controls/ListTextLayout.cs" />
+    <Compile Include="../../ViewModel/Pages/PlayListViewModel*.cs" />
+    <Compile Include="../../Model/BulkObservableCollection.cs;../../Model/M3u8Import.cs" />
+    <Compile Include="../../Utils/CjkStringComparer.cs;../../Services/PlaylistOverviewProjection.cs;../../Services/PlaylistOrderStore.cs" />
+    <Compile Include="../../Services/AppLifecycle.cs;../../Services/ApplicationTasks.cs" />
+    <Compile Include="../../Behaviors/ListViewCentering.cs;../../Helper/ConnectedAnimationScope.cs;../../Helper/TransitionCache.cs;../../Constants/Time.cs" />
     <Compile Include="../../Model/PlayList.cs" Link="PlayList.cs" />
     <Compile Include="../../Utils/PlaylistPresentation.cs" Link="PlaylistPresentation.cs" />
     <Compile Include="../../Model/PlayListMusic.cs" Link="PlayListMusic.cs" />
     <Compile Include="../../Services/PlaylistSummaryProjection.cs" Link="PlaylistSummaryProjection.cs" />
-    <Compile Include="../../Utils/MusicPlaylistFile.cs;../../Model/PlayListMusicItem.cs" />
+    <Compile Include="../../Utils/MusicPlaylistFile.cs;../../Utils/MusicPlaylistFile.Shared.cs;../../Utils/MusicPlaylistEntry.cs;../../Model/PlayListMusicItem.cs" />
     <Compile Include="../../Services/PlaylistCollectionChanges.cs" Link="PlaylistCollectionChanges.cs" />
     <Compile Include="../../Services/LibraryQueries.cs" Link="LibraryQueries.cs" />
     <Compile Include="../../Services/SongVersionPolicy.cs" />
     <Compile Include="../../State/LibraryState.cs" Link="LibraryState.cs" />
-    <Compile Include="../../Behaviors/AlbumCoverBehavior.cs;../../Utils/CoverLoadQueue.cs;../../Utils/CoverRequest.cs;../../Utils/VisibleCoverLoader.cs;../../Utils/CoverScrollViewport.cs;../../Utils/LibraryCoverScope.cs;../../Utils/LocalCoverSource.cs;../../Helper/PlaybackCoverCache.cs;../../Services/WebDav/WebDavCachePaths.cs" />
+    <Compile Include="../../Behaviors/AlbumCoverBehavior.cs;../../Utils/CoverLoadQueue.cs;../../Utils/CoverRequest.cs;../../Utils/VisibleCoverLoader.cs;../../Utils/ArtistImageSource.cs;../../Helper/CoverEncodedData.cs;../../Utils/CoverScrollViewport.cs;../../Utils/LibraryCoverScope.cs;../../Utils/LocalCoverSource.cs;../../Helper/PlaybackCoverCache.cs;../../Services/WebDav/WebDavCachePaths.cs" />
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverThumbnail.cs;../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverImageLimits.cs" />
     <Compile Include="../../Behaviors/CoverGridItemHover.cs" Link="CoverGridItemHover.cs" />
+    <Compile Include="../../Behaviors/CoverGridMotion.cs" Link="CoverGridMotion.cs" />
+    <Compile Include="../../Helper/Animations/*.cs" />
+    <Page Include="../../Style/BtnStyle.xaml" Link="Style/BtnStyle.xaml" />
+    <Page Include="../../Style/ColorStyle.xaml" Link="Style/ColorStyle.xaml" />
     <Page Include="../../Style/CoverGridItemHover.xaml" Link="Style/CoverGridItemHover.xaml" />
     <Compile Include="../../View/Controls/TrackListAdaptiveColumns.cs;../../View/Controls/MusicLibraryHeaderPanel.cs;../../Services/UiLayoutDiagnostics.cs" />
-    <Page Include="$(PlaylistPageXaml)" Link="View/PlayListPage.xaml" />
+    <Page Include="../../View/PlayListPage.xaml" Link="View/PlayListPage.xaml" />
     <Page Include="../../View/Controls/PlaylistDetailControl.xaml" Link="View/Controls/PlaylistDetailControl.xaml" />
   </ItemGroup>
+  <!-- The unpackaged WinUI publish target leaves the host PRI and compiled XAML in TargetDir. -->
+  <Target Name="PublishPlaylistFixtureResources" AfterTargets="Publish">
+    <ItemGroup>
+      <FixtureResource Include="$(TargetDir)$(AssemblyName).pri;$(TargetDir)**/*.xbf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(FixtureResource)" DestinationFiles="@(FixtureResource->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

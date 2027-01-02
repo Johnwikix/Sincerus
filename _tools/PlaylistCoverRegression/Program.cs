@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -20,6 +21,7 @@ using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.State;
 using WinUIMusicPlayer.View;
+using WinUIMusicPlayer.ViewModel;
 using WinUIMusicPlayer.View.Controls;
 
 namespace WinUIMusicPlayer;
@@ -40,9 +42,14 @@ internal static class Program
 
 public sealed partial class App : Application
 {
-    public static IServiceProvider Services { get; } = new ServiceCollection().BuildServiceProvider();
+    public static IServiceProvider Services { get; } = new ServiceCollection()
+        .AddSingleton<AppViewModel>()
+        .AddSingleton<MusicDatabaseService>()
+        .AddSingleton(provider => new ApplicationTasks(provider.GetRequiredService<AppViewModel>().State.Lifecycle))
+        .AddSingleton<ILogger<PlayListViewModel>>(NullLogger<PlayListViewModel>.Instance)
+        .AddSingleton<PlayListViewModel>()
+        .BuildServiceProvider();
     public static ILogger<T> GetLogger<T>() => NullLogger<T>.Instance;
-    internal static Func<int, Music?>? LegacyCoverLookup;
     public static Window MainWindow { get; private set; } = null!;
     private readonly string _resultPath = Path.Combine(AppContext.BaseDirectory, "result.txt");
 
@@ -74,15 +81,22 @@ public sealed partial class App : Application
             playlists.Add(playlist);
             playlists.Add(empty);
             playlists.Add(imported);
-            LegacyCoverLookup = id => playlists.FirstOrDefault(p => p.Id == id)?.CoverMusic;
+            ((IBrowsePage)page).Enter(new BrowseHost(), returning: false);
             var host = new Grid();
             host.Children.Add(page);
             MainWindow = new Window { Content = host, Title = "Playlist cover regression" };
             MainWindow.AppWindow.Resize(new Windows.Graphics.SizeInt32(700, 500));
             MainWindow.AppWindow.Move(new Windows.Graphics.PointInt32(-10000, -10000));
-            MainWindow.Activate();
+            MainWindow.AppWindow.Show(false);
             await Until(() => CoverImage(page.TestGrid, playlist) != null, "card renders before library and mappings");
             Check(CoverImage(page.TestGrid, playlist)!.Source == null, "initial placeholder is empty");
+            var firstItem = (GridViewItem)page.TestGrid.ContainerFromItem(playlist);
+            var firstVisual = ElementCompositionPreview.GetElementVisual(firstItem.ContentTemplateRoot);
+            if (new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+            {
+                await Until(() => firstVisual.TryGetAnimationController("Scale") is not null,
+                    "first screen starts a native card animation before cover data arrives");
+            }
 
             // Prime the empty index, then deliver the library/mapping asynchronously like startup.
             queries.FindById(1);
@@ -134,7 +148,7 @@ public sealed partial class App : Application
             bool PlayEnabled() => ImportedCard()?.FindName("PlayBtn") is Button { IsEnabled: true };
             await Until(() => ImportedCard()?.FindName("PlayBtn") is Button { IsEnabled: false } &&
                 imported.SongCount == 1 && imported.CoverMusic is null, "offline-only imported playlist keeps its count and disables the card's play button");
-            Check(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(ImportedCard()!).Contains("Imported from an M3U8 file"),
+            Check(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(ImportedCard()!).Contains(ToolUtils.GetString("PlaylistOriginM3u8")),
                 "M3U8 source is visible to assistive technology");
 
             offline.RequestedMusicId = second.Id;
@@ -143,12 +157,11 @@ public sealed partial class App : Application
             await Until(() => PlayEnabled() && imported.SongCount == 1,
                 "recovered media re-enables the card's play button without changing occurrence count");
 
-            page.ViewModel.PlaylistNoticeTitle = "M3U8 import results";
-            page.ViewModel.PlaylistNoticeMessage = "2 imported";
-            page.ViewModel.IsPlaylistNoticeOpen = true;
+            await page.ViewModel.ImportM3u8Async((_, _) => Task.FromResult(true));
+            string expectedMessage = string.Format(ToolUtils.GetString("M3u8ImportResultCounts"), 1, 0, 0, 0, 0, 0);
             var pageGrid = (Grid)page.Content;
             var notice = pageGrid.Children.OfType<InfoBar>().Single();
-            await Until(() => notice.IsOpen && notice.Message == "2 imported", "import results reach the actual page InfoBar");
+            await Until(() => notice.IsOpen && notice.Message == expectedMessage, "import results reach the actual page InfoBar");
             notice.IsOpen = false;
             await Until(() => !page.ViewModel.IsPlaylistNoticeOpen, "closing results resets the ViewModel notification state");
             File.AppendAllText(_resultPath, "PASS: M3U8 card plays only after recovery, source accessibility and the import results InfoBar.\n");
@@ -160,9 +173,12 @@ public sealed partial class App : Application
             var table = new SQLite.TableMapping(typeof(PlayList));
             Check(table.Columns.All(c => c.Name != nameof(PlayList.CoverMusic)), "cover projection is not a database column");
             await CheckHoverLifecycleAsync(host, page, playlist);
+            PlaylistStoreChecks.Run();
+            File.AppendAllText(_resultPath, "PASS: SQLite order guard, changed rows only, transaction rollback and retry.\n");
             await PlaylistOrderChecks.RunAsync(page, _resultPath);
+            await CheckOverviewAsync(host, page, first, second);
             File.AppendAllText(_resultPath, "PASS: real card XAML, image behavior, late data, reorder, library removal, new/empty playlists, notifications and SQLite Ignore.\n");
-            File.AppendAllText(_resultPath, "PASS: hover survives rapid reentry and resets on actual unload and container recycle.\n");
+            File.AppendAllText(_resultPath, "PASS: card motion, rapid reentry, actual unload and container recycling.\n");
         }
         catch (Exception ex)
         {
@@ -214,22 +230,40 @@ public sealed partial class App : Application
         var grid = page.TestGrid;
         var tracker = CoverGridItemHover.For(grid);
         GridViewItem? Item() => grid.ContainerFromItem(playlist) as GridViewItem;
-        Border Background(GridViewItem item) => (Border)((Grid)item.ContentTemplateRoot).FindName("CoverGridHoverBackground");
+        static Grid Content(GridViewItem item) => (Grid)((Grid)item.ContentTemplateRoot).FindName("CardContent");
+        static Grid Overlay(GridViewItem item) => (Grid)((Grid)item.ContentTemplateRoot).FindName("ActionOverlay");
 
         var first = Item()!;
         Check(CoverGridItemHover.GetIsEnabled(first), "the native item style installs the shared pointer handlers");
-        var card = (Grid)first.ContentTemplateRoot;
-        Check(Background(first).OpacityTransition is null
-            && card.FindName("CoverHoverTint") is Border { OpacityTransition: null }
-            && card.FindName("ActionOverlay") is Grid { OpacityTransition: null },
-            "the hover background, cover tint and playlist actions change without a fade");
+        var template = (Grid)first.ContentTemplateRoot;
+        var card = Content(first);
+        var overlay = Overlay(first);
+        var cover = (Border)template.FindName("CoverBorder");
+        var contentVisual = ElementCompositionPreview.GetElementVisual(card);
+        Check(template.FindName("CoverGridHoverBackground") is null && ReferenceEquals(cover.Parent, card) &&
+            card.Children.OfType<Grid>().Any(row => Grid.GetRow(row) == 1 && row.Children.OfType<TextBlock>().Any()),
+            "one frameless surface contains both artwork and caption");
+        bool animations = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+        // Drive the production helper on the actual template before dispatching native hover events.
+        tracker.Motion.SetActions(card, overlay, null, true);
+        Check((contentVisual.TryGetAnimationController("Scale") is not null) == animations &&
+            ElementCompositionPreview.GetElementVisual(cover.Child).TryGetAnimationController("Scale") is null,
+            "playlist motion scales the whole item and respects system motion settings");
+        await Until(() => overlay.Opacity >= .99f && (!animations || contentVisual.Scale.X > 1.01f),
+            "the playlist action layer is visible while zoomed");
+        tracker.Motion.SetActions(card, overlay, null, false);
+        tracker.Motion.SetActions(card, overlay, null, true);
+        tracker.Motion.SetActions(card, overlay, null, false, animate: false);
+        Check(overlay.Opacity == 0 && contentVisual.Scale == System.Numerics.Vector3.One &&
+            contentVisual.TryGetAnimationController("Scale") is null && overlay.OpacityTransition is null,
+            "an immediate reset cancels both scale and opacity without leaving stale actions");
         tracker.Enter(first);
-        Check(Background(first).Opacity == 1, "a realized card highlights");
+        Check(ReferenceEquals(tracker.Card, template), "a realized card receives hover");
 
         var next = (GridViewItem)grid.ContainerFromIndex(1);
         tracker.Enter(next);
         tracker.Leave(first);
-        Check(Background(first).Opacity == 0 && Background(next).Opacity == 1, "hover switches cards in the same UI turn");
+        Check(ReferenceEquals(tracker.Card, next.ContentTemplateRoot), "a late exit leaves the new card active");
         tracker.Enter(first);
 
         // Reattach the same visual before Windows dispatches all pending load notifications.
@@ -242,18 +276,23 @@ public sealed partial class App : Application
         var current = Item()!;
         tracker.Enter(current);
         await Task.Delay(150);
-        Check(CoverGridItemHover.GetIsEnabled(current) && ReferenceEquals(tracker.Card, current.ContentTemplateRoot)
-            && Background(current).Opacity == 1, "a queued unload cannot clear the card highlighted after rapid A to B to A");
+        Check(CoverGridItemHover.GetIsEnabled(current) && ReferenceEquals(tracker.Card, current.ContentTemplateRoot),
+            "a queued unload cannot clear the card highlighted after rapid A to B to A");
 
+        var departing = Content(current);
+        var actions = Overlay(current);
+        tracker.Motion.SetActions(departing, actions, null, true);
         host.Children.Remove(page);
         await Until(() => !grid.IsLoaded && tracker.Card is null, "detaching the grid releases its active card");
-        Check(Background(current).Opacity == 0, "the departing template no longer carries hover opacity");
+        Check(ElementCompositionPreview.GetElementVisual(departing).Scale == System.Numerics.Vector3.One &&
+            actions.Opacity == 0 && actions.OpacityTransition is null,
+            "unloading during hover clears both the playlist scale and action fade");
 
         host.Children.Add(page);
         await Until(() => Item() is { IsLoaded: true, ContentTemplateRoot: Grid }, "fresh attachment restores the item container");
         current = Item()!;
         tracker.Enter(current);
-        Check(Background(current).Opacity == 1, "hover recovers after a full detach and reattach");
+        Check(ReferenceEquals(tracker.Card, current.ContentTemplateRoot), "hover recovers after a full detach and reattach");
         page.ViewModel.AppViewModel.AllPlayList.Remove(playlist);
         await Until(() => tracker.Card is null, "native container recycling clears the hovered item");
     }
@@ -331,7 +370,7 @@ public sealed partial class App : Application
         image is { ActualWidth: > 0, ActualHeight: > 0, Source: WriteableBitmap bitmap } &&
         bitmap.PixelWidth == size && bitmap.PixelHeight == size;
 
-    private static Image? CoverImage(GridView grid, PlayList playlist)
+    private static Image? CoverImage(ListViewBase grid, PlayList playlist)
         => grid.ContainerFromItem(playlist) is DependencyObject container ? FindImage(container) : null;
 
     private static Image? FindImage(DependencyObject node)

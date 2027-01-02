@@ -49,8 +49,10 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
     private int _layoutTiles = -1;
     private bool _layoutStacked;
     private bool _slideFromRight = true;
-    private bool _pointerInside;
-    private bool _focusInside;
+    private enum InteractionRegion { Outside, Hero, Other }
+    private InteractionRegion _pointerRegion;
+    private InteractionRegion _keyboardRegion;
+    private bool _thumbnailPreviewOpen;
     private readonly CarouselLighting _lighting;
     private readonly CarouselArtworkShadow[] _thumbnailShadows;
     /// <summary>获取或设置主轮播数据，支持整体替换与集合通知。</summary>
@@ -96,7 +98,8 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
     /// <summary>获取箭头容器可见性；有多页时保留容器以完成淡出。</summary>
     public Visibility NavigationVisibility => CanNavigate ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>获取箭头是否接受输入，鼠标焦点不会使箭头在移出后常驻。</summary>
-    public bool NavigationActive => IsLoaded && CanNavigate && (_pointerInside || _focusInside);
+    public bool NavigationActive => IsLoaded && CanNavigate &&
+        (_pointerRegion == InteractionRegion.Hero || _keyboardRegion == InteractionRegion.Hero);
     /// <summary>获取箭头目标透明度，由 XAML 原生过渡完成淡入淡出。</summary>
     public double NavigationOpacity => NavigationActive ? 1 : 0;
     /// <summary>获取自动轮播倒计时圆盘的可见性。</summary>
@@ -152,7 +155,10 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
         control.ObserveCollections();
         control.NotifyThumbnails();
     }
-    private void ShuffleTimer_Tick(DispatcherQueueTimer sender, object args) => Move(1);
+    private void ShuffleTimer_Tick(DispatcherQueueTimer sender, object args)
+    {
+        if (ShouldShuffle) Move(1);
+    }
 
     private void OnLoaded(object sender, RoutedEventArgs args)
     {
@@ -167,9 +173,11 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
     }
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        if (IsLoaded) return;
         UnobserveCollections();
-        _pointerInside = false;
-        _focusInside = false;
+        _pointerRegion = InteractionRegion.Outside;
+        _keyboardRegion = InteractionRegion.Outside;
+        _thumbnailPreviewOpen = false;
         _shuffleTimer.Stop();
         _shuffleTimer.Tick -= ShuffleTimer_Tick;
         Countdown.StopAt(0);
@@ -177,6 +185,12 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
         Notify(nameof(CountdownVisibility));
         _lighting.Detach();
         foreach (var shadow in _thumbnailShadows) shadow.Dispose();
+    }
+    internal void ReleaseSongTemplates()
+    {
+        HomeSongItem.RecycleTemplates(PrimaryThumbnail);
+        HomeSongItem.RecycleTemplates(SecondaryThumbnail);
+        HomeSongItem.RecycleTemplates(TertiaryThumbnail);
     }
     private void UnobserveCollections()
     {
@@ -226,7 +240,7 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
         if (LayoutGrid is not null && double.IsFinite(availableSize.Width))
         {
             // 使用父级分配的测量宽度；ActualWidth 已经经过 DPI 舍入，反写行列会形成一像素的布局循环。
-            double width = Math.Max(0, availableSize.Width - LayoutGrid.Margin.Left - LayoutGrid.Margin.Right);
+            double width = Math.Max(0, availableSize.Width - LayoutGrid.Padding.Left - LayoutGrid.Padding.Right);
             UpdateLayoutMode(width);
         }
         return base.MeasureOverride(availableSize);
@@ -415,11 +429,47 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
         if (sender.SelectedPageIndex < 0 || sender.SelectedPageIndex >= PageCount || sender.SelectedPageIndex == _index) return;
         Select(sender.SelectedPageIndex);
     }
-    private void Carousel_PointerEntered(object sender, PointerRoutedEventArgs args)
+    // 主图和箭头是相邻的命中区域。仅在离开整组时清空指针，避免从主图移到外伸按钮时先关闭命中。
+    private void Region_PointerEntered(object sender, PointerRoutedEventArgs args)
     {
-        _pointerInside = true;
-        PauseShuffle();
-        NotifyNavigation();
+        var region = ReferenceEquals(sender, SliderGrid) || ReferenceEquals(sender, NavigationOverlay)
+            ? InteractionRegion.Hero : InteractionRegion.Other;
+        UpdateInteraction(region, _keyboardRegion);
+    }
+    private void Carousel_PointerExited(object sender, PointerRoutedEventArgs args)
+        => UpdateInteraction(InteractionRegion.Outside, KeyboardRegion());
+    private void Carousel_FocusChanged(object sender, RoutedEventArgs args)
+        => UpdateInteraction(_pointerRegion, KeyboardRegion());
+    private InteractionRegion KeyboardRegion()
+    {
+        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not Control { FocusState: FocusState.Keyboard } control)
+            return InteractionRegion.Outside;
+        for (DependencyObject? node = control; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(node, SliderGrid) || ReferenceEquals(node, NavigationOverlay)) return InteractionRegion.Hero;
+            if (ReferenceEquals(node, OverflowRoot)) return InteractionRegion.Other;
+        }
+        return InteractionRegion.Outside;
+    }
+    private void UpdateInteraction(InteractionRegion pointer, InteractionRegion keyboard)
+    {
+        if (_pointerRegion == pointer && _keyboardRegion == keyboard) return;
+        bool wasActive = NavigationActive;
+        _pointerRegion = pointer;
+        _keyboardRegion = keyboard;
+        UpdateShufflePause();
+        if (wasActive != NavigationActive) NotifyNavigation();
+    }
+    internal void SetThumbnailPreviewOpen(bool open)
+    {
+        if (_thumbnailPreviewOpen == open) return;
+        _thumbnailPreviewOpen = open;
+        UpdateShufflePause();
+    }
+    private void UpdateShufflePause()
+    {
+        if (!ShouldShuffle) PauseShuffle();
+        else if (!_shuffleTimer.IsRunning) ResumeShuffle();
     }
     private void PauseShuffle()
     {
@@ -432,38 +482,13 @@ public sealed partial class FeaturedCarousel : UserControl, INotifyPropertyChang
             Countdown.StopAt(_countdownFraction);
         }
     }
-    private void Carousel_PointerExited(object sender, PointerRoutedEventArgs args)
-    {
-        _pointerInside = false;
-        _focusInside = KeyboardFocusInside();
-        ResumeShuffle();
-        NotifyNavigation();
-    }
-    private void Carousel_GotFocus(object sender, RoutedEventArgs args)
-    {
-        _focusInside = KeyboardFocusInside();
-        if (_focusInside) PauseShuffle();
-        NotifyNavigation();
-    }
-    private void Carousel_LostFocus(object sender, RoutedEventArgs args)
-    {
-        _focusInside = KeyboardFocusInside();
-        if (!_focusInside) ResumeShuffle();
-        NotifyNavigation();
-    }
-    private bool KeyboardFocusInside()
-    {
-        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not Control { FocusState: FocusState.Keyboard } control) return false;
-        DependencyObject? focused = control;
-        while (focused is not null && !ReferenceEquals(focused, this)) focused = VisualTreeHelper.GetParent(focused);
-        return focused is not null;
-    }
     private static void ShuffleSettingChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var control = (FeaturedCarousel)sender;
         control.RestartShuffle();
     }
-    private bool ShouldShuffle => AutoShuffle && !_pointerInside && !_focusInside && IsLoaded && PageCount > 1;
+    private bool ShouldShuffle => AutoShuffle && IsLoaded && CanNavigate && !_thumbnailPreviewOpen &&
+        _pointerRegion == InteractionRegion.Outside && _keyboardRegion == InteractionRegion.Outside;
     /// <summary>对齐原版 StartTransition：每次换项或设置变化都重置完整间隔；悬停、卸载或不足两页时完全停住。</summary>
     private void RestartShuffle()
     {

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "target",
+  "targets": [
+    {
+      "id": "warm",
+      "name": "Warm Reference",
+      "group": "over-ear",
+      "source": "Synthetic example",
+      "samples": [[20, 5], [80, 4], [250, 0], [1000, 0], [3000, 7], [6000, 3], [10000, -3], [20000, -15]]
+    }
+  ]
+}

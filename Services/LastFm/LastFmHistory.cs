@@ -30,11 +30,7 @@ internal static class LastFmHistory
     internal const int ReceiptLimit = 500000;
     internal static long OldestTimestamp => DateTimeOffset.UtcNow.AddDays(-LookbackDays).ToUnixTimeSeconds();
 
-    internal static string TrackKey(string title, string artist)
-    {
-        string normalized = title.Trim().Normalize().ToUpperInvariant() + "\0" + artist.Trim().Normalize().ToUpperInvariant();
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
-    }
+    internal static string TrackKey(string title, string artist) => LastFmTrackIdentity.TrackKey(title, artist);
 
     internal static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
 

@@ -110,7 +110,7 @@ public sealed partial class SongVersionStore
                         }
                         foreach (var group in groups)
                         {
-                            if (group.Count < 2 || HasCueAlternatives(db, group)) continue;
+                            if (group.Count < 2 || HasCueAlternatives(db, group) || HasRecordingConflict(db, group)) continue;
                             if (hasAutomation.Value && HasOwnedMatchTags(db, group)) continue;
                             group.Sort(static (left, right) => left.Id.CompareTo(right.Id));
                             MergeAutomaticBucket(db, group, token);
@@ -122,6 +122,29 @@ public sealed partial class SongVersionStore
             }
         }
         finally { _automaticGate.Release(); }
+    }
+
+    // An explicit add can reach the automatic linker after the preview rejected a match.
+    // Keep the existing grouping rules for local editions, while respecting recording IDs.
+    private static bool HasRecordingConflict(SQLiteConnection db, List<SongRecord> group)
+    {
+        string ids = string.Join(',', group.Select(song => song.Id));
+        int result = db.ExecuteScalar<int>($"""
+            SELECT CASE
+                WHEN COUNT(DISTINCT NULLIF(Isrc,''))>1 OR
+                    (MAX(SourceId)>0 AND MAX(Duration)-MIN(NULLIF(Duration,0))>{2 * TimeSpan.TicksPerSecond}) THEN 1
+                WHEN COUNT(DISTINCT NULLIF(SourceId,0))>1 THEN 2
+                ELSE 0 END
+            FROM Music WHERE SongId IN ({ids}) AND IsDetached=0
+            """);
+        if (result != 2) return result == 1;
+
+        // Do not join two independent accounts of one provider merely because both saved the track.
+        return db.ExecuteScalar<int>($"""
+            SELECT EXISTS(SELECT 1 FROM WebDavSource
+                WHERE Kind={(int)RemoteSourceKind.Plugin} AND Id IN (SELECT SourceId FROM Music WHERE SongId IN ({ids}) AND IsDetached=0)
+                GROUP BY ProviderId COLLATE NOCASE HAVING COUNT(*)>1)
+            """) != 0;
     }
 
     private static bool HasCueAlternatives(SQLiteConnection db, List<SongRecord> group)

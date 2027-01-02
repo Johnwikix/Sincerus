@@ -250,11 +250,147 @@ internal sealed partial class RegressionApplication
         await Wait(() => VisibleCovers().Any() && VisibleCovers().All(Ready));
         Check(ReferenceEquals(((MusicCoverControl)((HomeSongItem)items.TryGetElement(0)).FindName("ShelfCover")).Music, home.Songs[0].Music),
             "Re-preparing the shelf uses the newest cover binding");
+
         var detaching = VisibleCovers().First();
         detaching.Music = home.Songs.First(song => !ReferenceEquals(song.Music, detaching.Music)).Music;
         window.Content = new Grid();
         await Wait(() => !detaching.IsLoaded && Cleared(detaching));
         Check(true, "Unloading with a pending request releases both images");
+
+        await CheckFirstLoadFadeInAsync(window, home.Songs[0].Music, animationsEnabled);
+    }
+
+    private async Task CheckFirstLoadFadeInAsync(Window window, Music song, bool animationsEnabled)
+    {
+        var cover = new MusicCoverControl
+        {
+            Width = 160,
+            Height = 160,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            EnableFadeTransition = true
+        };
+        var image = (Image)cover.FindName("CoverImage");
+        var placeholder = (FontIcon)cover.FindName("CoverPlaceholder");
+        var host = new Grid();
+        var originalContent = window.Content;
+        var cache = AppSettings.MusicCoverCache;
+        var gate = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool sawFadeAnimation = false;
+        long token = image.RegisterPropertyChangedCallback(Image.SourceProperty, (_, _) =>
+        {
+            if (image.Source is null) return;
+            // FadingCoverPresenter starts the composition batch immediately after assigning image.Source.
+            cover.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
+            {
+                var fade = typeof(MusicCoverControl).GetField("_fade", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(cover);
+                var motion = fade?.GetType().GetField("_motion", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(fade);
+                var batch = motion?.GetType().GetField("_batch", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(motion);
+                if (batch is not null && placeholder.Visibility == Visibility.Visible)
+                    sawFadeAnimation = true;
+            });
+        });
+        try
+        {
+            var raw = await ToolUtils.GetRawImage(song);
+            AppSettings.MusicCoverCache = Path.Combine(cache, "first-fade-" + Guid.NewGuid().ToString("N"));
+            ToolUtils.EditorCoverTarget = song;
+            ToolUtils.EditorCoverRead = ct => gate.Task.WaitAsync(ct);
+            host.Children.Add(cover);
+            window.Content = host;
+            await Wait(() => cover.IsLoaded && cover.ActualWidth >= 159 && cover.ActualHeight >= 159);
+            Check(image.Source is null && placeholder.Visibility == Visibility.Visible,
+                "Empty MusicCoverControl shows placeholder with non-zero parent bounds before first image load");
+            cover.Music = song;
+            await Task.Delay(50);
+            gate.SetResult(raw);
+            await Wait(() => image.Source is WriteableBitmap);
+            if (animationsEnabled)
+            {
+                Check(sawFadeAnimation, "First cover load starts a composition fade-in from placeholder");
+                await Wait(() => placeholder.Visibility == Visibility.Collapsed);
+            }
+            else
+            {
+                Check(!sawFadeAnimation && placeholder.Visibility == Visibility.Collapsed,
+                    "First cover load respects disabled system animations");
+            }
+        }
+        finally
+        {
+            gate.TrySetCanceled();
+            image.UnregisterPropertyChangedCallback(Image.SourceProperty, token);
+            ToolUtils.EditorCoverTarget = null;
+            ToolUtils.EditorCoverRead = null;
+            AppSettings.MusicCoverCache = cache;
+            window.Content = originalContent;
+        }
+    }
+
+    private async Task CheckPreviewArtworkAsync(HomeSongPreview preview, HomeSongItem source,
+        Action<HomeSongItem> schedule, Action dismiss)
+    {
+        var small = (MusicCoverControl)source.FindName("ShelfCover");
+        var large = (MusicCoverControl)preview.FindName("Artwork");
+        var thumbnail = (Image)small.FindName("CoverImage");
+        var image = (Image)large.FindName("CoverImage");
+        var placeholder = (FontIcon)large.FindName("CoverPlaceholder");
+        await Wait(() => thumbnail.Source is WriteableBitmap);
+        var original = thumbnail.Source;
+        var raw = await ToolUtils.GetRawImage(small.Music!);
+        var cache = AppSettings.MusicCoverCache;
+        var pending = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads = 0;
+        bool ShowingThumbnail() => ReferenceEquals(image.Source, original) && placeholder.Visibility == Visibility.Collapsed;
+        try
+        {
+            // Isolate the new decode from disk and memory caches without removing the visible thumbnail.
+            AppSettings.MusicCoverCache = Path.Combine(cache, Guid.NewGuid().ToString("N"));
+            ToolUtils.EditorCoverTarget = small.Music;
+            ToolUtils.EditorCoverRead = token =>
+            {
+                Interlocked.Increment(ref reads);
+                return pending.Task.WaitAsync(token);
+            };
+            schedule(source);
+            await Wait(() => preview.Visibility == Visibility.Visible && Volatile.Read(ref reads) > 0);
+            Check(ShowingThumbnail(), "the opening frame uses the current thumbnail while the larger decode is pending");
+            pending.SetResult(null);
+            var loader = Field<VisibleCoverLoader>(large, "_coverLoader");
+            await Wait(() => Field<object?>(loader, "_load") is null);
+            Check(reads == 2 && ShowingThumbnail(), "a persistent miss retries once and leaves the thumbnail visible");
+            dismiss();
+            Check(image.Source is null && ReferenceEquals(thumbnail.Source, original) && source.Opacity == 1,
+                "dismissing releases the borrowed image and restores the original card");
+
+            reads = 0;
+            schedule(source);
+            await Wait(() => Volatile.Read(ref reads) == 1);
+            dismiss();
+            await Task.Delay(400);
+            Check(reads == 1 && image.Source is null && source.Opacity == 1,
+                "dismissing during a miss cancels the pending upgrade and cannot restart a hidden preview");
+
+            var recovered = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            reads = 0;
+            ToolUtils.EditorCoverRead = token => Interlocked.Increment(ref reads) == 1
+                ? Task.FromResult<byte[]?>(null) : recovered.Task.WaitAsync(token);
+            schedule(source);
+            await Wait(() => Volatile.Read(ref reads) == 2);
+            Check(ShowingThumbnail(), "a transient miss keeps the same artwork until recovery");
+            recovered.SetResult(raw);
+            await Wait(() => image.Source is WriteableBitmap && !ReferenceEquals(image.Source, original));
+            Check(placeholder.Visibility == Visibility.Collapsed && source.Opacity == 0 && reads == 2,
+                "the retry upgrades the same preview without another pointer entry");
+        }
+        finally
+        {
+            dismiss();
+            pending.TrySetCanceled();
+            ToolUtils.EditorCoverTarget = null;
+            ToolUtils.EditorCoverRead = null;
+            AppSettings.MusicCoverCache = cache;
+        }
     }
 
     private async Task CheckHoverHandoffAsync(HomePage page, WinUIMusicPlayer.ViewModel.HomeViewModel home)
@@ -279,6 +415,8 @@ internal sealed partial class RegressionApplication
             await Task.Delay(260);
         }
 
+        await CheckPreviewArtworkAsync(preview, sources[0], Schedule, home.DismissPreview);
+
         // 重复移动应继续第一次悬停的倒计时，而不是不断把 400ms 推迟。
         Schedule(sources[0]);
         await Task.Delay(300);
@@ -288,6 +426,8 @@ internal sealed partial class RegressionApplication
         await WaitOpen(first);
         Check(preview.ActualWidth == 280 && ((TextBlock)preview.FindName("RecommendationReason")).Text == first.Reason,
             "small shelf preview uses 280px and retains the fourth recommendation reason row");
+        Check(preview.TransformToVisual(scroll).TransformPoint(default).X >= 19,
+            "the leftmost shelf preview reserves space for the side shadow");
 
         if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
         {
@@ -301,21 +441,22 @@ internal sealed partial class RegressionApplication
         // 原面板真实收起动画期间，重放旧面板进入与新卡片被短暂遮住的离开事件。
         Schedule(sources[1]);
         Check(!preview.IsHitTestVisible, "outgoing preview stops intercepting the target card's pointer input");
-        Call("Preview_PointerEntered", preview, null);
-        Call("LeavePreviewSource", sources[1], new Point(10, 10));
+        Call("UpdatePreviewPointer", preview, true);
+        Call("UpdatePreviewPointer", shelf, true);
         Check(Field<bool>(page, "_collapsingPreview")
-            && ReferenceEquals(Field<FrameworkElement>(page, "_pendingPreviewSource"), sources[1]),
+            && ReferenceEquals(Field<FrameworkElement>(page, "_hoverTarget"), sources[1]),
             "animation-induced pointer transitions preserve the pending target instead of restoring the old preview");
         await WaitOpen(second);
-        Check(preview.IsHitTestVisible && ReferenceEquals(preview.Song, second),
-            "native close completion opens the target and restores its action hit testing");
+        Check(preview.IsHitTestVisible && ReferenceEquals(preview.Song, second)
+            && sources[0].Opacity == 1 && sources[1].Opacity == 0,
+            "native close completion restores the old card and hides only the new source");
 
         // 真正离开目标必须取消请求，不能在已离开后弹出过期面板。
         Schedule(sources[0]);
-        Call("LeavePreviewSource", sources[0], new Point(-1, -1));
+        Call("UpdatePreviewPointer", shelf, false);
         await Wait(() => home.PreviewSong is null);
         await Task.Delay(450);
-        Check(preview.Visibility == Visibility.Collapsed,
+        Check(preview.Visibility == Visibility.Collapsed && sources[0].Opacity == 1 && sources[1].Opacity == 1,
             "leaving the pending card cancels its delayed preview");
 
         // 收起时返回原卡片应取消切换；旧 batch 的迟到完成不得清掉恢复后的面板。
@@ -324,9 +465,63 @@ internal sealed partial class RegressionApplication
         Schedule(sources[1]);
         Schedule(sources[0]);
         await Task.Delay(250);
-        Check(ReferenceEquals(home.PreviewSong, first) && preview.IsHitTestVisible
+        Check(ReferenceEquals(home.PreviewSong, first) && preview.IsHitTestVisible && sources[0].Opacity == 0
             && !Field<bool>(page, "_collapsingPreview"),
             "returning to the original card restores it and rejects stale close completion");
+        home.DismissPreview();
+
+        scroll.ChangeView(null, 0, null, true);
+        await Task.Delay(150);
+        var familiar = (RecommendationShelf)page.FindName("FamiliarShelf");
+        var edge = Descendants<HomeSongItem>(familiar)
+            .Last(card => card.TransformToVisual(scroll).TransformPoint(default).X < scroll.ViewportWidth - 24);
+        double y = edge.TransformToVisual(scroll).TransformPoint(default).Y;
+        var layer = (Canvas)page.FindName("PreviewLayer");
+        // 统一底色，直接比较视口最后两行的投影与远处背景，避免被下层封面颜色干扰。
+        layer.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White);
+        Schedule(edge);
+        await WaitOpen((WinUIMusicPlayer.ViewModel.HomeSong)edge.Tag);
+        double bottom = Canvas.GetTop(preview) + preview.ActualHeight;
+        Check(y < scroll.ViewportHeight && y + edge.ActualHeight > bottom && edge.Opacity == 0,
+            "a partially visible card below a bottom-clamped preview is fully hidden");
+        var position = preview.TransformToVisual(scroll).TransformPoint(default);
+        Check(scroll.ViewportHeight - position.Y - preview.ActualHeight >= 31
+            && scroll.ViewportWidth - position.X - preview.ActualWidth >= 19,
+            "the bottom-right preview reserves both the side and the longer downward shadow");
+        var frame = WindowCapture.ReadFrame(WinUIMusicPlayer.App.MainWindow);
+        var origin = scroll.TransformToVisual(null).TransformPoint(default);
+        double scale = page.XamlRoot.RasterizationScale;
+        int x = (int)Math.Round((origin.X + position.X + preview.ActualWidth / 2) * scale);
+        int reference = (int)Math.Round((origin.X + 40) * scale);
+        int row = (int)Math.Round((origin.Y + scroll.ViewportHeight) * scale) - 2;
+        int Pixel(int column) => frame.Pixels[4 * (row * frame.Width + column)];
+        Check(Pixel(reference) > 240 && Math.Abs(Pixel(x) - Pixel(reference)) <= 1,
+            "the shadow fades back to the background before the scroll viewport clips it");
+        Call("BeginPreviewClose");
+        await Wait(() => home.PreviewSong is null);
+        Check(edge.Opacity == 1, "closing at the viewport edge restores the full source card");
+        layer.Background = null;
+
+        Schedule(edge);
+        await WaitOpen((WinUIMusicPlayer.ViewModel.HomeSong)edge.Tag);
+        scroll.Height = 420;
+        await Wait(() => home.PreviewSong is null);
+        Check(edge.Opacity == 1 && edge.IsHitTestVisible, "a height-only viewport resize releases the old preview");
+        scroll.Width = 220;
+        await Task.Delay(250);
+        var narrowSource = Descendants<HomeSongItem>(shelf).First();
+        double narrowTop = narrowSource.TransformToVisual(scroll).TransformPoint(default).Y + scroll.VerticalOffset;
+        scroll.ChangeView(null, Math.Max(0, narrowTop - 80), null, true);
+        await Task.Delay(200);
+        Schedule(narrowSource);
+        await WaitOpen((WinUIMusicPlayer.ViewModel.HomeSong)narrowSource.Tag);
+        var actions = (StackPanel)preview.FindName("Actions");
+        var start = actions.TransformToVisual(preview).TransformPoint(default);
+        var narrow = preview.TransformToVisual(scroll).TransformPoint(default);
+        Check(narrow.X >= 11 && narrow.Y >= 11 && narrow.Y + preview.ActualHeight <= scroll.ViewportHeight - 31
+            && start.X >= 0 && start.X + actions.ActualWidth <= preview.ActualWidth + 1
+            && ((Border)preview.FindName("PanelRoot")).Translation.Z == 24,
+            "the smallest hover viewport keeps the full action row inside a lower-elevation card");
         home.DismissPreview();
     }
 }

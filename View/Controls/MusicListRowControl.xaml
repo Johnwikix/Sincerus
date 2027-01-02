@@ -42,6 +42,7 @@
                         <behaviors:AlbumCoverBehavior Music="{x:Bind Music, Mode=OneWay}" />
                     </interactivity:Interaction.Behaviors>
                 </Image>
+                <local:DownloadBadge x:Name="RowDownloadBadge" x:Load="{x:Bind Music.IsRemote, Mode=OneWay}" Margin="2" VerticalAlignment="Bottom" HorizontalAlignment="Left" Background="{ThemeResource ControlSolidFillColorDefaultBrush}" CornerRadius="9" Padding="2" Music="{x:Bind Music, Mode=OneWay}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
                 <Border
                     x:Name="DevicePresenceBadge"
                     Width="14"
@@ -73,12 +74,15 @@
             BorderBrush="Transparent"
             BorderThickness="0"
             CornerRadius="5"
+            Style="{StaticResource MusicRowButtonStyle}"
+            AutomationProperties.Name="{x:Bind tools:BindUtils.FavoriteActionName(Music, Music.IsFavorite), Mode=OneWay}"
+            ToolTipService.ToolTip="{x:Bind tools:BindUtils.FavoriteActionName(Music, Music.IsFavorite), Mode=OneWay}"
             Command="{x:Bind Music.UpdateFavouriteCommand, Mode=OneWay}"
             CommandParameter="{x:Bind Music, Mode=OneWay}">
             <FontIcon
                 x:Name="IsFavouriteIcon"
                 Foreground="Red"
-                Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(Music.IsFavorite), Mode=OneWay}" />
+                Glyph="{x:Bind tools:BindUtils.FavoriteStateGlyph(Music, Music.IsFavorite), Mode=OneWay}" />
         </Button>
         <StackPanel
             local:MusicRowPanel.ColumnKind="Title"
@@ -86,6 +90,7 @@
             Spacing="0">
             <Button x:Name="MusicTitleButton" MinHeight="{x:Bind TitleButtonMinHeight(ColumnTier), Mode=OneWay}" Margin="{x:Bind TitleButtonMargin(ColumnTier), Mode=OneWay}" Padding="{x:Bind TitleButtonPadding(ColumnTier), Mode=OneWay}"
                 HorizontalAlignment="Left" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" CornerRadius="5"
+                Style="{StaticResource MusicRowButtonStyle}"
                 Click="TitleButton_Click" AutomationProperties.Name="{x:Bind Music.Title, Mode=OneWay}"
                 ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('MusicDetailTitle')}">
                 <localControls:AutoScrollView x:Name="TitleScroll" Style="{StaticResource MusicRowAutoScrollStyle}"
@@ -116,6 +121,7 @@
             Background="Transparent"
             BorderThickness="0"
             CornerRadius="5"
+            Style="{StaticResource MusicRowButtonStyle}"
             Click="AuthorButton_Click">
             <Button.Content>
                 <localControls:AutoScrollView x:Name="AuthorScroll"
@@ -144,6 +150,7 @@
             Background="Transparent"
             BorderThickness="0"
             CornerRadius="5"
+            Style="{StaticResource MusicRowButtonStyle}"
             Click="AlbumButton_Click">
             <Button.Content>
                 <localControls:AutoScrollView x:Name="AlbumScroll"
@@ -202,6 +209,7 @@
             BorderBrush="Transparent"
             BorderThickness="0"
             CornerRadius="5"
+            Style="{StaticResource MusicRowButtonStyle}"
             Command="{x:Bind Music.AddMusicToCurrentPlayListCommand, Mode=OneWay}"
             CommandParameter="{x:Bind Music, Mode=OneWay}">
             <FontIcon FontSize="16" Glyph="&#xE710;" />
@@ -221,7 +229,7 @@
             Command="{x:Bind Music.OpenSourceCommand, Mode=OneWay}"
             CommandParameter="{x:Bind Music, Mode=OneWay}"
             IsEnabled="{x:Bind Music.IsLocal, Mode=OneWay}"
-            Style="{StaticResource MenuButtonStyle}"
+            Style="{StaticResource MusicRowMenuButtonStyle}"
             AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('FlyoutOpenLocationItem')}"
             ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('FlyoutOpenLocationItem')}">
             <FontIcon

@@ -3,8 +3,13 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using Windows.ApplicationModel.DataTransfer;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services.RemoteSources;
+using WinUIMusicPlayer.Services.SourcePlugins;
+using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.ViewModel;
 using ZLinq;
 
@@ -19,6 +24,7 @@ namespace WinUIMusicPlayer.View
     public sealed partial class AddFolderPage : Page, IBrowsePage
     {
         private static ILogger<AddFolderPage> _logger = App.GetLogger<AddFolderPage>();
+        private readonly List<MenuFlyoutItemBase> _dynamicSourceMenuItems = [];
         public AddFolderViewModel ViewModel { get; }
 
         public AddFolderPage()
@@ -30,6 +36,56 @@ namespace WinUIMusicPlayer.View
         }
 
         void IBrowsePage.Release() => Bindings.StopTracking();
+
+        private void AddSourceFlyout_Opening(object sender, object e)
+        {
+            foreach (var existing in _dynamicSourceMenuItems)
+                AddSourceFlyout.Items.Remove(existing);
+            _dynamicSourceMenuItems.Clear();
+
+            var plugins = MusicSourceProviderRegistry.Default.GetReadyPluginDescriptors();
+            string culture = AppData.SystemLanguage ?? CultureInfo.CurrentUICulture.Name;
+            if (plugins.Count > 0)
+            {
+                AddDynamicItem(new MenuFlyoutSeparator());
+                foreach (var plugin in plugins)
+                {
+                    string providerId = plugin.Id;
+                    var item = new MenuFlyoutItem
+                    {
+                        Text = plugin.ResolveLocalizedName(culture),
+                        Icon = new FontIcon { Glyph = plugin.IconGlyph }
+                    };
+                    item.Click += async (_, _) => await RemoteSources.ShowAddPluginAsync(providerId);
+                    AddDynamicItem(item);
+                }
+            }
+
+            AddDynamicItem(new MenuFlyoutSeparator());
+            var openFolderItem = new MenuFlyoutItem
+            {
+                Text = ToolUtils.GetString("SourcePluginOpenFolder"),
+                Icon = new FontIcon { Glyph = "\uE8B7" }
+            };
+            openFolderItem.Click += async (_, _) =>
+                await App.Services.GetRequiredService<MusicSourcePluginService>().OpenPluginsFolderAsync();
+            AddDynamicItem(openFolderItem);
+
+            var refreshItem = new MenuFlyoutItem
+            {
+                Text = ToolUtils.GetString("SourcePluginRefresh"),
+                Icon = new FontIcon { Glyph = "\uE72C" }
+            };
+            refreshItem.Click += async (_, _) =>
+                await App.Services.GetRequiredService<MusicSourcePluginService>().RefreshAsync();
+            AddDynamicItem(refreshItem);
+        }
+
+        private void AddDynamicItem(MenuFlyoutItemBase item)
+        {
+            _dynamicSourceMenuItems.Add(item);
+            AddSourceFlyout.Items.Add(item);
+        }
 
         private async void AddWebDav_Click(object sender, RoutedEventArgs e) => await RemoteSources.ShowAddAsync(RemoteSourceKind.WebDav);
         private async void AddJellyfin_Click(object sender, RoutedEventArgs e) => await RemoteSources.ShowAddAsync(RemoteSourceKind.Jellyfin);

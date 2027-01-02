@@ -26,7 +26,19 @@
                 <TextBlock x:Name="ImportButtonText" VerticalAlignment="Center" TextWrapping="Wrap" />
             </StackPanel>
         </Button>
+        <StackPanel x:Name="PickerPanel" Visibility="Collapsed" Spacing="12">
+            <TextBlock x:Name="SelectionSummary" TextWrapping="Wrap" />
+            <Button x:Name="OnlinePlaylistButton" Visibility="Collapsed" HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left" Click="OnlinePlaylistButton_Click">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <FontIcon Glyph="&#xE753;" FontSize="16" />
+                    <TextBlock x:Name="OnlinePlaylistText" Grid.Column="1" TextWrapping="Wrap" />
+                </Grid>
+            </Button>
+            <ComboBox x:Name="PlaylistDestinationBox" HorizontalAlignment="Stretch" MaxDropDownHeight="300" />
+        </StackPanel>
         <TextBox x:Name="NameTextBox" />
+        <TextBlock x:Name="PickerStatus" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
         <Grid Margin="0,8,0,0" ColumnSpacing="8" ColumnDefinitions="*,*">
             <Button
                 x:Name="ConfirmButton"

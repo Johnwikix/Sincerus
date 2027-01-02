@@ -25,6 +25,11 @@ RecommendationTrack Track(int id, string artist = "", string genre = "", string 
 var library = new List<RecommendationTrack>();
 for (int i = 1; i <= 80; i++) library.Add(Track(i, "Artist " + i % 20, i <= 60 ? "Pop" : "Jazz", "Album " + i % 25));
 var cold = service.Build(library, [], now, 0, default);
+var single = service.Build(library, [], now, 0, default, null, null, RecommendationSources.All, singleListLimit: 80);
+Check(single.IsColdStart && single.Songs.Count == 80 && single.Songs.DistinctBy(x => x.MusicId).Count() == 80,
+    "single-list discovery continues through the shared pool without reserving secondary shelves");
+Check(service.Build(library, [], now, 0, default, null, null, RecommendationSources.All, singleListLimit: 20)
+    .Songs.SequenceEqual(single.Songs.Take(20)), "single-list limit preserves ranking prefix");
 Check(cold.IsColdStart && cold.Songs.Count == 20 && cold.Familiar.Count == 0, "cold start fills a useful shelf without pretending to have history");
 Check(cold.Songs.Select(x => x.MusicId).Distinct().Count() == 20, "recommendations never repeat a song");
 Check(cold.Songs.Select(x => library[x.MusicId - 1].Genre).Distinct().Count() == 2, "minority genres survive a dominant genre");

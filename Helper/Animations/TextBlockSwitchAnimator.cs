@@ -1,4 +1,5 @@
 using Microsoft.UI.Composition;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
@@ -42,7 +43,11 @@ public sealed class TextBlockSwitchAnimator
     private static readonly ConditionalWeakTable<TextBlock, TextBlockSwitchAnimator> Attached = [];
 
     private readonly FrameworkElement[] _targets;
-    private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
+    private readonly DispatcherQueue? _dispatcher;
+    private readonly List<CompositionScopedBatch> _batches = [];
+    private List<(int Index, Visual Visual)>? _fadingOut;
+    private Action? _pendingText;
+    private int _pendingGeneration;
     private int _generation;
 
     /// <summary>旧文本退场淡出时长。</summary>
@@ -61,6 +66,7 @@ public sealed class TextBlockSwitchAnimator
     {
         ArgumentNullException.ThrowIfNull(targets);
         _targets = targets.Where(static t => t is not null).Distinct().ToArray();
+        _dispatcher = _targets.Length == 0 ? null : _targets[0].DispatcherQueue;
     }
 
     public TextBlockSwitchAnimator(params FrameworkElement[] targets)
@@ -91,67 +97,143 @@ public sealed class TextBlockSwitchAnimator
     {
         ArgumentNullException.ThrowIfNull(applyText);
 
-        if (!IsEnabled || _targets.Length == 0)
+        // The batch and its targets must be updated on the same XAML thread.
+        int generation = Interlocked.Increment(ref _generation);
+        if (_dispatcher is { HasThreadAccess: false })
+        {
+            EnqueueSwitch(generation, applyText, fadeOutFirst);
+            return;
+        }
+        SwitchCore(generation, applyText, fadeOutFirst);
+    }
+
+    private void SwitchCore(int generation, Action applyText, bool fadeOutFirst)
+    {
+        if (!fadeOutFirst || !IsEnabled || _targets.Length == 0)
+        {
+            ReleaseFadeOut();
+            ApplyAndFadeIn(generation, applyText);
+            return;
+        }
+
+        var active = CollectActive();
+        // A replacement fade can start at the current opacity. Restore any
+        // retiring targets that the new sequence will no longer animate.
+        ReleaseFadeOut(active);
+        if (active.Count == 0)
         {
             applyText();
             return;
         }
 
-        if (!fadeOutFirst)
+        // One batch per compositor. Only the current switch may own the
+        // callback, even if a previous batch has not been committed yet.
+        var groups = new Dictionary<Compositor, List<Visual>>();
+        foreach (var (_, visual) in active)
         {
-            applyText();
-            StartFadeIn(CollectActive());
-            return;
+            if (!groups.TryGetValue(visual.Compositor, out var group))
+                groups[visual.Compositor] = group = [];
+            group.Add(visual);
         }
 
-        int generation = ++_generation;
-        var actives = CollectActive();
-        if (actives.Count == 0)
+        _pendingGeneration = generation;
+        _pendingText = applyText;
+        _fadingOut = active;
+        try
         {
-            applyText();
-            return;
-        }
+            foreach (var (index, _) in active)
+                _targets[index].Unloaded += OnTargetUnloaded;
 
-        // 按合成器分组建作用域批次（同窗口目标共享一个合成器，通常只有一组）；
-        // 全部组完成后才换文本，保证跨窗口组合同样帧对齐。
-        var groups = new Dictionary<Compositor, List<(int Index, Visual Visual)>>();
-        foreach (var active in actives)
-        {
-            if (!groups.TryGetValue(active.Visual.Compositor, out var group))
-                groups[active.Visual.Compositor] = group = [];
-            group.Add(active);
-        }
-
-        int pending = groups.Count;
-        foreach (var (compositor, indexes) in groups)
-        {
-            var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
-            batch.Completed += (_, _) =>
+            foreach (var (compositor, visuals) in groups)
             {
-                batch.Dispose();
-                if (Interlocked.Decrement(ref pending) != 0 || generation != _generation)
-                    return; // 还有别的组未完成 / 序列已被新的 Switch 作废
-
-                applyText();
-                StartFadeIn(CollectActive());
-            };
-
-            foreach (var (_, visual) in indexes)
-                StartFadeOut(visual);
-
-            batch.End();
+                var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+                _batches.Add(batch);
+                try
+                {
+                    batch.Completed += OnFadeOutCompleted;
+                    foreach (var visual in visuals)
+                        StartFadeOut(visual);
+                }
+                finally { batch.End(); }
+            }
         }
+        catch
+        {
+            ReleaseFadeOut();
+            throw;
+        }
+    }
+
+    private void EnqueueSwitch(int generation, Action applyText, bool fadeOutFirst)
+    {
+        // A closed dispatcher cannot publish any more UI updates.
+        _dispatcher!.TryEnqueue(() =>
+        {
+            if (generation == Volatile.Read(ref _generation))
+                SwitchCore(generation, applyText, fadeOutFirst);
+        });
+    }
+
+    // During a temporary unload the text must still be applied, even if
+    // this compositor will no longer submit frames for the old window.
+    private void OnTargetUnloaded(object sender, RoutedEventArgs args) => CompletePending();
+
+    internal void CompletePending()
+    {
+        var applyText = ReleaseFadeOut();
+        if (_pendingGeneration == Volatile.Read(ref _generation)) applyText?.Invoke();
+    }
+
+    internal void Cancel()
+    {
+        Interlocked.Increment(ref _generation);
+        ReleaseFadeOut();
+    }
+
+    private void OnFadeOutCompleted(object sender, CompositionBatchCompletedEventArgs args)
+    {
+        if (sender is not CompositionScopedBatch batch || !_batches.Remove(batch)) return;
+        batch.Completed -= OnFadeOutCompleted;
+        batch.Dispose();
+        if (_batches.Count == 0 && ReleaseFadeOut() is { } applyText &&
+            _pendingGeneration == Volatile.Read(ref _generation))
+            ApplyAndFadeIn(_pendingGeneration, applyText);
+    }
+
+    private Action? ReleaseFadeOut(List<(int Index, Visual Visual)>? replacing = null)
+    {
+        var applyText = _pendingText;
+        if (applyText is null) return null;
+        _pendingText = null;
+        foreach (var batch in _batches)
+        {
+            batch.Completed -= OnFadeOutCompleted;
+            batch.Dispose();
+        }
+        _batches.Clear();
+        foreach (var (index, visual) in _fadingOut!)
+        {
+            var target = _targets[index];
+            target.Unloaded -= OnTargetUnloaded;
+            if (replacing?.Contains((index, visual)) == true) continue;
+            visual.StopAnimation(nameof(Visual.Opacity));
+            visual.Opacity = (float)target.Opacity;
+        }
+        _fadingOut = null;
+        return applyText;
+    }
+
+    private void ApplyAndFadeIn(int generation, Action applyText)
+    {
+        applyText();
+        if (generation == Volatile.Read(ref _generation) && IsEnabled)
+            StartFadeIn(CollectActive());
     }
 
     // 收集本轮可动画目标：已加载且可见；拿不到元素视觉（未布局完成等）的静默跳过，
     // 其内容仍由 applyText 统一写入，不参与动画而已。
     private List<(int Index, Visual Visual)> CollectActive()
     {
-        // 防御：非创建线程（后台事件总线直达等）访问元素状态会 RPC_E_WRONG_THREAD，
-        // 返回空集让 Switch 走"直接落地文本"路径，等下一次 UI 线程切换再恢复动画。
-        if (Environment.CurrentManagedThreadId != _ownerThreadId)
-            return [];
-
         List<(int, Visual)>? actives = null;
         for (int i = 0; i < _targets.Length; i++)
         {

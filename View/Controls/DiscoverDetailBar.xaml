@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="WinUIMusicPlayer.View.Controls.DiscoverDetailBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:WinUIMusicPlayer.View.Controls">
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" SizeChanged="HeaderSizeChanged">
+        <controls:MusicCoverControl x:Name="EntityCover" Grid.RowSpan="2" Width="120" Height="120"
+            Margin="0,0,20,0" VerticalAlignment="Center" CornerRadius="8" EnableFadeTransition="True" Visibility="Collapsed" />
+        <StackPanel x:Name="Identity" Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+            <TextBlock x:Name="EntityTitle" FontSize="28" FontWeight="SemiBold"
+                AutomationProperties.HeadingLevel="Level2" IsTextSelectionEnabled="True"
+                MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+            <controls:MusicLibraryFilterPanel x:Name="Metadata" Visibility="Collapsed">
+                <Button x:Name="ArtistLink" Style="{StaticResource SubtleButtonStyle}"
+                    Padding="0,2" MinHeight="24" Visibility="Collapsed">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                        <TextBlock x:Name="ArtistName" MaxWidth="320" FontWeight="SemiBold"
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <FontIcon Grid.Column="1" FontSize="10" Glyph="&#xE76C;"
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                    </Grid>
+                </Button>
+                <TextBlock x:Name="EntitySubtitle" IsTextSelectionEnabled="True"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" Visibility="Collapsed" />
+            </controls:MusicLibraryFilterPanel>
+        </StackPanel>
+        <controls:MusicLibraryFilterPanel x:Name="DetailActions" Grid.Column="1" Grid.Row="1"
+            VerticalAlignment="Top" Margin="0,12,0,0" Visibility="Collapsed" />
+    </Grid>
+</UserControl>

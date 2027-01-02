@@ -33,7 +33,8 @@
     <Page Include="../../View/Controls/OutputDeviceControl.xaml" Link="View/Controls/OutputDeviceControl.xaml" />
     <Compile Include="../../View/Controls/OutputDeviceControl.xaml.cs" />
     <Page Include="../../View/Controls/TrackBadges.xaml" Link="View/Controls/TrackBadges.xaml" />
-    <Compile Include="../../View/Controls/TrackBadges.xaml.cs;../../Utils/SourceAudioFormat.cs;../../Utils/WaveSourceFormat.cs" />
+    <Compile Include="../../View/Controls/TrackBadges.xaml.cs;../../Utils/SourceAudioFormat*.cs;../../Utils/WaveSourceFormat.cs" />
+    <Compile Include="../../View/Controls/ListTextLayout.cs" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.2-prerelease.261026.1-nogcpressure" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
@@ -49,8 +50,8 @@
     <Compile Include="../../ViewModel/Controls/MusicMetadataEditorViewModel.cs;../../ViewModel/Controls/LyricsEditorViewModel.cs;../../ViewModel/Controls/MusicDetailsEditorViewModel.cs;../../ViewModel/Controls/AlbumDetailsViewModel.cs" />
     <Compile Include="../../Model/Recommendations/*.cs;../../Services/Recommendations/*.cs;../../Services/MusicDatabaseService.Recommendations.cs;../../Services/SettingsSaveQueue.cs" />
     <Compile Include="../../ViewModel/Pages/HomeViewModel.cs;../../Services/AppLifecycle.cs;../../Model/Music.cs;../../Model/LocalMusicLocator.cs;../../Model/BulkObservableCollection.cs;../../State/LibraryState.cs;../../Utils/ArtistHelper.cs" />
-    <Compile Include="../../View/HomePage.xaml.cs;../../View/Controls/FeaturedCarousel.xaml.cs;../../View/Controls/HomeHeroCard.xaml.cs;../../View/Controls/MusicCoverControl.xaml.cs" />
-    <Compile Include="../../Utils/CoverLoadQueue.cs;../../Utils/CoverRequest.cs;../../Utils/VisibleCoverLoader.cs;../../Utils/CoverScrollViewport.cs;../../Utils/LibraryCoverScope.cs;../../Helper/PlaybackCoverCache.cs;../../Helper/PlaybackCoverImage.cs" />
+    <Compile Include="../../View/BrowseHost.cs;../../View/HomePage.xaml.cs;../../View/Controls/FeaturedCarousel.xaml.cs;../../View/Controls/HomeHeroCard.xaml.cs;../../View/Controls/MusicCoverControl.xaml.cs" />
+    <Compile Include="../../Utils/CoverLoadQueue.cs;../../Utils/CoverRequest.cs;../../Utils/VisibleCoverLoader.cs;../../Utils/ArtistImageSource.cs;../../Helper/CoverEncodedData.cs;../../Utils/CoverScrollViewport.cs;../../Utils/LibraryCoverScope.cs;../../Helper/PlaybackCoverCache.cs;../../Helper/PlaybackCoverImage.cs" />
     <Compile Include="../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverThumbnail.cs;../../External/AnimatedWin2dControls/AnimatedWin2dControls/Impressionist/CoverImageLimits.cs" />
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
     <Compile Include="../../View/Controls/CarouselArtworkShadow.cs;../../View/Controls/HomeCarouselTile.xaml.cs;../../View/Controls/RecommendationShelf.xaml.cs;../../View/Controls/HomeSongPreview.xaml.cs" />
@@ -89,4 +90,8 @@
     <Copy SourceFiles="@(FixtureXaml)" DestinationFiles="@(FixtureXaml->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
   <ItemGroup><Compile Include="../../Utils/LocalCoverSource.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Helper/ManualCoverStore.cs" />
+    <Compile Include="../../Services/MusicDatabaseService.ManualCovers.cs" />
+  </ItemGroup>
 </Project>

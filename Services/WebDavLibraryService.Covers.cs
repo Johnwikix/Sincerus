@@ -13,20 +13,23 @@ namespace WinUIMusicPlayer.Services;
 
 public sealed partial class WebDavLibraryService
 {
-    private const int CatalogCoverLimit = 8 * 1024 * 1024;
+    private const int CatalogCoverLimit = CoverEncodedData.OnlineCatalogCoverLimit;
 
     private async Task<(byte[] Bytes, bool CanMatch)> ReadJellyfinCoverAsync(CoverRequest request, WebDavSource source, RemoteTrack track, CancellationToken token, int generation)
     {
         string key = JellyfinCoverKey(request, track);
         string root = AppSettings.MusicCoverCache;
         string raw = WebDavCachePaths.Cover(root, key);
-        if (await CoverEncodedData.ReadFileAsync(raw, token).ConfigureAwait(false) is { Length: <= CatalogCoverLimit } cached)
+        if (WebDavCachePaths.IsOwnedCacheFile(root, raw) &&
+            await CoverEncodedData.ReadFileAsync(raw, token, maxBytes: CatalogCoverLimit).ConfigureAwait(false) is { } cached)
             return (cached, false);
 
         string missing = WebDavCachePaths.MissingCover(root, key);
         if (string.IsNullOrEmpty(track.CoverId) || File.Exists(missing))
             return await ReadJellyfinMatchedCoverAsync(root, key, source.Id, track.Missing, token).ConfigureAwait(false);
         if (track.Missing || IsSourceOffline(source.Id)) return ([], false);
+        if (source.Kind == RemoteSourceKind.Plugin && GetSourceHealth(source) != SourcePluginHealthState.Ready)
+            return ([], false);
 
         var (bytes, notFound) = await ReadCatalogCoverAsync(source, track, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
@@ -68,7 +71,9 @@ public sealed partial class WebDavLibraryService
         {
             if (!request.IsCurrent() || request.CoverOverridePath.Length > 0) return false;
             var (source, track) = await ResolveCoverAsync(request).ConfigureAwait(false);
-            if (source is not { Kind: RemoteSourceKind.Jellyfin } || track is null || track.Missing || IsSourceOffline(source.Id)) return false;
+            bool supportsOnlineFallback = source is { Kind: RemoteSourceKind.Jellyfin } ||
+                (source is { Kind: RemoteSourceKind.Plugin } && GetProviderDescriptor(source)?.Capabilities.CoverFallbackToOnlineMatch == true);
+            if (!supportsOnlineFallback || track is null || track.Missing || IsSourceOffline(source!.Id)) return false;
             string root = AppSettings.MusicCoverCache;
             string key = JellyfinCoverKey(request, track);
             string rawPath = WebDavCachePaths.Cover(root, key);

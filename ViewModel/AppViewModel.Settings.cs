@@ -76,6 +76,7 @@ namespace WinUIMusicPlayer.ViewModel
         public string ArtistSplitSymbols { get => State.Preferences.ArtistSplitSymbols; set => State.Preferences.ArtistSplitSymbols = value; }
 
         public bool IsAutoCoverEnabled { get => State.Preferences.IsAutoCoverEnabled; set => State.Preferences.IsAutoCoverEnabled = value; }
+        public bool IsAutoArtistImageEnabled { get => State.Preferences.IsAutoArtistImageEnabled; set => State.Preferences.IsAutoArtistImageEnabled = value; }
 
         public bool IsRunningBackend { get => State.Preferences.IsRunningBackend; set => State.Preferences.IsRunningBackend = value; }
 

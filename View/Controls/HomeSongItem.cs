@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
 using System;
 using Windows.System;
 
@@ -13,6 +15,17 @@ public sealed partial class HomeSongItem : ContentControl
 {
     /// <summary>在用户请求打开歌曲详情时通知宿主，不触发播放。</summary>
     public event EventHandler? Invoked;
+
+    // 页面最终释放时，宿主不一定再回收已实现的模板。只解绑宿主直接承载的歌曲项。
+    internal static void RecycleTemplates(DependencyObject host)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(host);
+        for (int i = 0; i < count; i++)
+        {
+            if (VisualTreeHelper.GetChild(host, i) is HomeSongItem item)
+                XamlBindingHelper.GetDataTemplateComponent(item)?.Recycle();
+        }
+    }
 
     /// <inheritdoc/>
     protected override void OnTapped(TappedRoutedEventArgs args)

@@ -13,6 +13,8 @@
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Services/RemoteSources/MusicSourceModels.cs;../SourceFixtures/SourceRegistry.cs;../SourceFixtures/ConnectionPluginAdapters.cs;../../View/SubView/SourceConfigFieldTemplateSelector.cs" />
+    <PackageReference Include="QRCoder" Version="1.8.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.2-prerelease.261026.1-nogcpressure" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
@@ -26,6 +28,7 @@
     <Compile Include="../../Services/MusicDatabaseService.WebDav.cs" />
     <Compile Include="../../ViewModel/Pages/WebDavSourcesViewModel.cs" />
     <Compile Include="../../Helper/CacheSizeCalculator.cs" />
+    <Compile Include="../../Services/Automation/AutomationAudioCache.Store.cs" />
     <Compile Include="../../Model/Music.cs;../../Model/LocalMusicLocator.cs;../../Model/MusicLyrics.cs;../../Model/PlayListMusic.cs;../../Model/LyricsDocument.cs;../../Model/MusicLyricsRecord.cs" />
     <Compile Include="../../Services/Lyrics/LyricsParser*.cs;../../Services/Lyrics/LyricsLegacyMigration.cs;../../Services/Lyrics/LyricsDocumentPolicy.cs;../../Services/Lyrics/LyricsTranslationRebind.cs;../../Services/Lyrics/LyricsRepository.cs" />
     <ProjectReference Include="../../External/Lyricify.Lyrics.Helper/Lyricify.Lyrics.Helper.csproj" />

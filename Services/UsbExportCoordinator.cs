@@ -20,6 +20,41 @@ public sealed class UsbExportCoordinator(AppState state, ApplicationTasks tasks,
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    internal async Task<IAsyncDisposable> HoldAutomationAsync(CancellationToken token)
+    {
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var dispatcher = App.MainWindow.DispatcherQueue;
+            var pause = await dispatcher.EnqueueAsync(devices.PauseScanForExport).ConfigureAwait(false);
+            try
+            {
+                await devices.WaitForScanAsync(token).ConfigureAwait(false);
+                return new AutomationPause(_gate, dispatcher, pause);
+            }
+            catch
+            {
+                await dispatcher.EnqueueAsync(pause.Dispose).ConfigureAwait(false);
+                throw;
+            }
+        }
+        catch
+        {
+            _gate.Release();
+            throw;
+        }
+    }
+
+    private sealed class AutomationPause(SemaphoreSlim gate, Microsoft.UI.Dispatching.DispatcherQueue dispatcher,
+        IDisposable pause) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            try { await dispatcher.EnqueueAsync(pause.Dispose).ConfigureAwait(false); }
+            finally { gate.Release(); }
+        }
+    }
+
     public Task ExportAsync(IEnumerable<Music> selected, UsbStorageDevice device, string? format, int bitRateKbps)
     {
         if (!state.Lifecycle.IsReady) return Task.CompletedTask;

@@ -93,7 +93,7 @@ public sealed partial class BrowseHost : ContentControl
                 _retained.Store(current, lifetime);
             else if (current is not null)
                 _previous.Store(current, PreviousPageLifetime);
-            try { AnimateEntry(parent is not null ? 1 : returning ? -1 : 0); }
+            try { AnimateEntry(this, _motion, parent is not null ? 1 : returning ? -1 : 0); }
             catch (Exception error) when (error is not OutOfMemoryException) { ReportError?.Invoke(error); }
             Navigated?.Invoke();
             return true;
@@ -101,12 +101,12 @@ public sealed partial class BrowseHost : ContentControl
         finally { _switching = false; }
     }
 
-    private void AnimateEntry(int direction)
+    internal static void AnimateEntry(FrameworkElement target, UISettings motion, int direction)
     {
-        if (!IsLoaded || !_motion.AnimationsEnabled) return;
+        if (!target.IsLoaded || !motion.AnimationsEnabled) return;
         // Animate the stable host. No animation or completion callback roots a page.
-        ElementCompositionPreview.SetIsTranslationEnabled(this, true);
-        var visual = ElementCompositionPreview.GetElementVisual(this);
+        ElementCompositionPreview.SetIsTranslationEnabled(target, true);
+        var visual = ElementCompositionPreview.GetElementVisual(target);
         var compositor = visual.Compositor;
         var duration = TimeSpan.FromMilliseconds(450);
         using var easing = compositor.CreateCubicBezierEasingFunction(new(.1f, .85f), new(.25f, 1));

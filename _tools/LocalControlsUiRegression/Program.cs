@@ -138,6 +138,9 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         info.SetAttributeValue(XNamespace.Xmlns + "x", x.NamespaceName);
         info.SetAttributeValue(XNamespace.Xmlns + "localControls", "using:WinUIMusicPlayer.Controls");
         info.Descendants().Where(e => e.Name.LocalName == "Interaction.Behaviors").Remove();
+        info.Descendants().Single(e => e.Name.LocalName == "DownloadBadge").ReplaceWith(
+            new XElement(info.Name.Namespace + "FontIcon", new XAttribute("Grid.Column", "3"),
+                new XAttribute("FontSize", 14), new XAttribute("Glyph", "\uE930"), new XAttribute("Margin", "6,0,0,0")));
         var badge = info.Descendants().Single(e => e.Name.LocalName == "TrackBadges");
         var control = XElement.Load(Path.Combine(AppContext.BaseDirectory, "TrackBadges.source.xml"));
         control.Attribute(x + "Class")!.Remove();
@@ -160,7 +163,11 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         // MainPage applies these margins in CompactModeChanged.
         foreach (string name in new[] { "MusicTitleScroll", "MusicAlbumButton", "MusicAuthorButton" })
             ((FrameworkElement)grid.FindName(name)).Margin = new Thickness(8, 0, 4, 0);
-        ((TextBlock)grid.FindName("MusicInfoTextBlock")).Margin = new Thickness(9, 0, 6, 0);
+        ((Grid)grid.FindName("MusicInfoRow")).Margin = new Thickness(9, 0, 0, 0);
+        ((TextBlock)grid.FindName("MusicInfoTextBlock")).Margin = new Thickness(0, 0, 6, 0);
+        var cloud = (FontIcon)grid.FindName("RemoteSourceIcon");
+        cloud.Glyph = "\uE753";
+        cloud.Margin = new Thickness(8, 0, 0, 0);
         host.Children.Add(grid);
         await Wait(() => grid.IsLoaded && grid.ActualHeight > 0, "playback information layout");
         grid.UpdateLayout();
@@ -189,6 +196,16 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
                 && VisibleWidth(text) > 0 && text.ActualHeight <= button.ActualHeight,
                 $"{name} uses fixed-size text inside the button ({VisibleWidth(text):F2} × {text.ActualHeight:F2} DIP)");
         }
+        // XamlReader strips the compiled bindings. Apply their empty remote state to the same layout.
+        double formatLeft = format.TransformToVisual(grid).TransformPoint(default).X;
+        format.Text = "";
+        format.Visibility = Visibility.Collapsed;
+        ((Border)badges.Content).Visibility = Visibility.Collapsed;
+        cloud.Margin = default;
+        grid.UpdateLayout();
+        double cloudLeft = cloud.TransformToVisual(grid).TransformPoint(default).X;
+        Check(cloud.ActualWidth > 0 && Math.Abs(cloudLeft - formatLeft) < 0.5,
+            $"Cloud without audio metadata uses the format column's left edge ({cloudLeft:F2} DIP)");
         await RemoveAsync(host, grid);
     }
 
@@ -282,7 +299,11 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         Check(!before.Pixels.SequenceEqual(after.Pixels), "Actual composition frames move");
         scroll.Spacing = 45;
         scroll.ScrollingPixelsPreSecond = 90;
-        Check(scroll.ScrollingVisual.TryGetAnimationController("Offset.X") is not null, "Spacing and speed can change during scrolling");
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        await scroll.ScrollingVisual.Compositor.RequestCommitAsync();
+        Check(scroll.ScrollingVisual.TryGetAnimationController("Offset.X") is not null, "A scrolling speed change survives GC before the next commit");
         scroll.IsPlaying = false;
         await Wait(() => !scroll.Attached, "scroll stop");
         Check(scroll.Source?.SourceVisual is null && scroll.ScrollingVisual.Offset == Vector3.Zero, "Stop releases the source and resets the offset");
@@ -392,16 +413,27 @@ internal sealed partial class RegressionApplication : Application, IXamlMetadata
         await RemoveAsync(panel, shadow);
         Check(Field<ScalarKeyFrameAnimation>(shadow, "_breathAnimation") is null && Field<CompositionGeometry>(shadow, "_maskGeometry") is null, "Unload stops breathing and releases geometry resources");
         Check(ElementCompositionPreview.GetElementVisual(content).Clip == originalClip, "Unload restores the caller-owned clip");
-        panel.Children.Add(shadow);
+        // Clearing multiple children can deliver the last child's Unloaded after its next Loaded.
+        var container = new Grid { Children = { new Border(), new Border(), shadow } };
+        panel.Children.Add(container);
         await Wait(() => shadow.IsLoaded, "rounded shadow reload");
         Check(Field<ScalarKeyFrameAnimation>(shadow, "_breathAnimation") is not null, "Reload resumes breathing");
+        container.Children.Clear();
+        container.Children.Add(shadow);
+        await Task.Delay(100);
+        await shadow.compositor.RequestCommitAsync();
+        Check(shadow.IsLoaded && shadow.DropShadow.Mask is not null
+            && ElementCompositionPreview.GetElementVisual(content).Clip is CompositionGeometricClip
+            && shadow.DropShadow.TryGetAnimationController("BlurRadius") is not null,
+            "Same-turn reattachment preserves the active shadow mask, clip and breathing animation");
         shadow.IsBreathing = false;
         Check(Field<ScalarKeyFrameAnimation>(shadow, "_breathAnimation") is null && shadow.DropShadow.BlurRadius == shadow.BlurRadius, "Stopping breathing restores the configured radius");
         shadow.StartBreath(breathDuration: TimeSpan.FromMilliseconds(800));
         Check(Field<ScalarKeyFrameAnimation>(shadow, "_breathAnimation")!.Duration == TimeSpan.FromMilliseconds(800), "Direct breathing API accepts an explicit duration");
         shadow.StopBreath();
         await WindowCapture.CaptureAsync(window, "rounded-shadow.png");
-        await RemoveAsync(panel, shadow);
+        await RemoveAsync(panel, container, shadow);
+        ElementCompositionPreview.GetElementVisual(content).Clip = null;
         originalClip.Dispose();
     }
 

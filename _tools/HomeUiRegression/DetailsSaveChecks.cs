@@ -117,6 +117,30 @@ internal sealed partial class RegressionApplication
             await CheckDetachedSongArtworkAsync(songs[1]);
             await CheckDetachedAlbumArtworkAsync(songs[0]);
             var editor = model.Editor;
+            var menu = (MenuFlyout)control.FindName("CoverMenu");
+            var set = (MenuFlyoutItem)menu.Items[0];
+            var restore = (MenuFlyoutItem)menu.Items[1];
+            Check(ReferenceEquals(set.Command, editor.SetManualCoverCommand) &&
+                ReferenceEquals(restore.Command, editor.ResetManualCoverCommand) &&
+                !restore.Command.CanExecute(null), "manual cover menu binds to the selected version");
+            long originalRevision = songs[0].MetadataRevision;
+            var photo = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+            factory.PickedCover = photo;
+            await editor.SetManualCoverCommand.ExecuteAsync(null);
+            var local = await database.GetAsync<Music>(songs[0].Id);
+            string manual = local.CoverOverridePath;
+            Check(local.MetadataRevision == originalRevision + 1 && File.Exists(manual) &&
+                File.ReadAllBytes(manual).SequenceEqual(photo) && local.ImageHash == songs[0].ImageHash &&
+                WinUIMusicPlayer.Utils.CoverRequest.Capture(songs[0]).ImageHash == Path.GetFileNameWithoutExtension(manual) &&
+                !editor.HasChanges && editor.ResetManualCoverCommand.CanExecute(null),
+                "manual cover changes the display key without staging an audio write: " + editor.Error);
+            factory.PickedCover = null;
+            await editor.SetManualCoverCommand.ExecuteAsync(null);
+            Check(File.Exists(manual) && songs[0].MetadataRevision == local.MetadataRevision, "cancel keeps manual cover");
+            await editor.ResetManualCoverCommand.ExecuteAsync(null);
+            local = await database.GetAsync<Music>(songs[0].Id);
+            Check(local.CoverOverridePath == "" && !File.Exists(manual) && !editor.HasChanges &&
+                !editor.ResetManualCoverCommand.CanExecute(null), "reset releases only the selected manual cover");
             string originalTitle = songs[0].Title;
             ((TextBox)control.FindName("TitleInput")).Text = "Saved through nested library";
             editor.Lyrics.OriginalText = "[00:01.00]Clicked lyric snapshot";

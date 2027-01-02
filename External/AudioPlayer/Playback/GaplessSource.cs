@@ -368,8 +368,9 @@ internal sealed class GaplessSource(Session current) : IRenderSource
         _manualRequested = false;
         _overlapRemaining = _recoveryRemaining = 0;
         _incomingWeight = 0;
-        Volatile.Write(ref _overlapActive, false);
+        // A reader observing the end of overlap must also observe the new render session.
         Volatile.Write(ref _current, next);
+        Volatile.Write(ref _overlapActive, false);
         Volatile.Write(ref _completedToken, _token);
     }
 

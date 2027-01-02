@@ -36,7 +36,7 @@ public sealed partial class CurveEditor : UserControl
     {
         bool narrow = args.NewSize.Width < 540;
         var orientation = narrow ? Orientation.Vertical : Orientation.Horizontal;
-        PresetActions.Orientation = orientation;
+        TrimInput.Width = System.Math.Min(260, args.NewSize.Width);
         PointActions.Orientation = orientation;
         PointSummary.Orientation = orientation;
         PointSummary.Spacing = narrow ? 0 : 12;

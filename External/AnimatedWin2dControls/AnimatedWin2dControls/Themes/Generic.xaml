@@ -71,11 +71,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="local:NowPlayingCanvas">
                     <Grid>
-                        <canvas:CanvasAnimatedControl
-                            x:Name="PART_Canvas"
-                            ClearColor="Transparent"
-                            HorizontalAlignment="Stretch"
-                            IsHitTestVisible="True" />
+                        <Border x:Name="PART_CanvasHost" Background="Transparent" />
                         <canvas:CanvasSwapChainPanel
                             x:Name="PART_HdrPanel"
                             IsHitTestVisible="False"

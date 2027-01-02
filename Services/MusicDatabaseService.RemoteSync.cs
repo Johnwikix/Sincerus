@@ -25,6 +25,8 @@ public partial class MusicDatabaseService
     {
         if (!connection.Query<TableColumnInfo>("PRAGMA table_info(PlayList)").Any(column => column.Name == nameof(PlayList.CreationOrigin)))
             connection.Execute("ALTER TABLE PlayList ADD COLUMN CreationOrigin INTEGER NOT NULL DEFAULT 0");
+        if (!connection.Query<TableColumnInfo>("PRAGMA table_info(PlayList)").Any(column => column.Name == nameof(PlayList.OriginProviderId)))
+            connection.Execute("ALTER TABLE PlayList ADD COLUMN OriginProviderId TEXT NOT NULL DEFAULT ''");
         if (!connection.Query<TableColumnInfo>("PRAGMA table_info(PlayListMusic)").Any(column => column.Name == nameof(PlayListMusic.RemoteTrackGuid)))
             connection.Execute("ALTER TABLE PlayListMusic ADD COLUMN RemoteTrackGuid TEXT");
         if (!connection.Query<TableColumnInfo>("PRAGMA table_info(PlayListMusic)").Any(column => column.Name == nameof(PlayListMusic.RemoteSourceId)))

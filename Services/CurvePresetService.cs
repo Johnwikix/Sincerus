@@ -1,10 +1,13 @@
 using BassPlayerIpc.Shared;
+using Microsoft.Windows.Storage.Pickers;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
+using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.Model;
 
 namespace WinUIMusicPlayer.Services;
@@ -31,6 +34,28 @@ public sealed class CurvePresetService
             }
         }
     }
+
+    internal async Task<string?> PickImportAsync(CancellationToken token)
+    {
+        var picker = new FileOpenPicker(App.MainWindow.AppWindow.Id);
+        picker.FileTypeFilter.Add(".json");
+        return (await picker.PickSingleFileAsync().AsTask(token))?.Path;
+    }
+
+    internal async Task<string?> PickExportAsync(string name, CancellationToken token)
+    {
+        var picker = new FileSavePicker(App.MainWindow.AppWindow.Id)
+        {
+            SuggestedFileName = ToolUtils.SanitizeFileName(name, Path.GetInvalidFileNameChars())
+        };
+        picker.FileTypeChoices.Add("JSON", new[] { ".json" });
+        var file = await picker.PickSaveFileAsync().AsTask(token);
+        if (file is null) return null;
+        // A single exported preset must never replace the local collection.
+        if (string.Equals(file.Path, PathName, StringComparison.OrdinalIgnoreCase)) throw new IOException();
+        return file.Path;
+    }
+
     public async Task<List<CurvePreset>> LoadAsync()
     {
         if (!File.Exists(PathName)) return [];

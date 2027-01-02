@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "headphone",
+  "measurements": [
+    {
+      "id": "h1",
+      "name": "Demo H1",
+      "group": "over-ear",
+      "source": "Synthetic example",
+      "samples": [[20, 2], [80, 3], [250, -1], [1000, 0], [3000, 7], [6000, 5], [10000, -1], [20000, -15]]
+    }
+  ]
+}

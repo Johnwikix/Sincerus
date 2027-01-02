@@ -51,7 +51,9 @@ internal sealed partial class CatalogServiceApp : Application
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         try
         {
-            if (Environment.GetEnvironmentVariable("REMOTE_CATALOG_LIBRARY_PUBLICATION") == "1")
+            if (Environment.GetEnvironmentVariable("REMOTE_CATALOG_PLUGIN_FORM") == "1")
+                await VerifyPluginFormAsync(window.DispatcherQueue, directory.FullName, deadline.Token);
+            else if (Environment.GetEnvironmentVariable("REMOTE_CATALOG_LIBRARY_PUBLICATION") == "1")
                 await VerifyLibraryPublicationAsync((Grid)window.Content, window.DispatcherQueue, directory.FullName);
             else if (Environment.GetEnvironmentVariable("REMOTE_CATALOG_LOCAL_SAVE_AND_SCAN") == "1")
                 await VerifyLocalSaveAndScanAsync(window.DispatcherQueue, directory.FullName, deadline.Token);
@@ -84,6 +86,109 @@ internal sealed partial class CatalogServiceApp : Application
             window.Close();
             Exit();
         }
+    }
+
+    private static async Task VerifyPluginFormAsync(DispatcherQueue dispatcher, string directory, CancellationToken token)
+    {
+        var sqlite = await OpenAsync(directory, mustBeFresh: true);
+        try
+        {
+            using var transport = new WebDavTransport();
+            var database = await InitializeAsync(sqlite);
+            var registry = new MusicSourceProviderRegistry();
+            var provider = new FolderProvider();
+            string id = provider.Descriptor.Id;
+            registry.ReplacePlugins([provider.Descriptor], new Dictionary<string, IMusicSourceProvider> { [id] = provider },
+                new HashSet<string> { id });
+            var service = new WebDavLibraryService(database, transport, new RemoteAudioCache(),
+                NullLogger<WebDavLibraryService>.Instance, registry);
+            try
+            {
+                using var form = new WebDavConnectionViewModel(transport, service, null, RemoteSourceKind.Plugin, id) { Name = "Folders" };
+                bool offThread = false;
+                form.Folders.CollectionChanged += (_, _) => offThread |= !dispatcher.HasThreadAccess;
+                var url = form.PluginFields.Single();
+                url.TextValue = "http://fixture";
+                await form.ConnectCommand.ExecuteAsync(null).WaitAsync(token);
+                var branch = form.Folders.Single().Children.Single();
+                await form.LoadChildrenAsync(branch).WaitAsync(token);
+                Check(!offThread && branch.Children.Count == 1 && provider.Authentications == 1, "folder login or UI dispatch");
+                Check(form.TryPreparePluginSave(out var source, out _) && source.BaseUri == "http://fixture/" &&
+                    SourceConfigJson.ParseStringMap(source.ProviderConfigJson)["baseUri"] == source.BaseUri, "noncanonical draft");
+                source.ProviderConfigJson = """{"baseUri":"http://fixture"}""";
+                await database.SaveWebDavSourceAsync(source);
+                using var edit = new WebDavConnectionViewModel(transport, service, source) { Enabled = false };
+                Check(edit.TryPreparePluginSave(out var disabled, out _) && !disabled.Enabled && disabled.Roots == source.Roots,
+                    "existing noncanonical JSON forced login");
+                edit.PluginFields.Single().TextValue = "http://changed";
+                Check(!edit.TryPreparePluginSave(out _, out _), "new endpoint reused old authentication");
+
+                var pending = form.LoadChildrenAsync(branch.Children.Single());
+                await provider.Started.Task.WaitAsync(token);
+                url.TextValue = "http://changed";
+                await pending.WaitAsync(token);
+                Check(form.Folders.Count == 0 && provider.Cancelled && !form.TryPreparePluginSave(out _, out _),
+                    "edited draft retained an earlier request");
+                await form.ConnectCommand.ExecuteAsync(null).WaitAsync(token);
+                Check(provider.Authentications == 2 && form.Folders.Count == 1, "reconnect after cancellation");
+                var next = form.Folders.Single().Children.Single();
+                await form.LoadChildrenAsync(next);
+                provider.Reset();
+                var closing = form.LoadChildrenAsync(next.Children.Single());
+                await provider.Started.Task.WaitAsync(token);
+                form.Dispose();
+                await closing.WaitAsync(token);
+                Check(provider.Cancelled && !form.CanSubmit, "closing retained a live folder read");
+                Log("PASS plugin form authentication, folder filtering, canonical URI, edit and close cancellation");
+            }
+            finally { await service.StopAsync(); }
+        }
+        finally { await sqlite.CloseAsync(); }
+    }
+
+    private sealed class FolderProvider : ITreeSourceProvider
+    {
+        public int Authentications;
+        public bool Cancelled;
+        public TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public MusicSourceProviderDescriptor Descriptor { get; } = new("test.tree", false, MusicSourceProviderStatus.Ready,
+            "1", "test", "", SourceCatalogMode.Tree, new Dictionary<string, string>(), new Dictionary<string, string>(),
+            MusicSourcePermissions.UserServerDefault, new MusicSourceProviderCapabilities(),
+            [new SourceConfigFieldDefinition("baseUri", SourceConfigFieldType.Url, new Dictionary<string, string>(), Required: true)]);
+
+        public void Reset()
+        {
+            Cancelled = false;
+            Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        public Task<CatalogSession> AuthenticateAsync(SourceConnectionContext context, CancellationToken token)
+        {
+            Interlocked.Increment(ref Authentications);
+            return Task.FromResult(new CatalogSession(new Uri(context.Source.BaseUri), "", ""));
+        }
+
+        public Task ProbeAsync(CatalogSession session, CancellationToken token) => Task.CompletedTask;
+        public string NormalizeRootPath(string path) => path;
+        public async IAsyncEnumerable<RemoteTreeEntry> ListDirectoryAsync(CatalogSession session, string path,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
+        {
+            await Task.Yield();
+            if (path == "/folder/folder/")
+            {
+                Started.TrySetResult();
+                try { await Task.Delay(Timeout.Infinite, token); }
+                finally { Cancelled = token.IsCancellationRequested; }
+            }
+            for (int i = 0; i < 500; i++) yield return new("file", path + i, "sample", false, 0, "", null);
+            yield return new("folder", path + "folder/", "folder", true, 0, "", null);
+        }
+
+        public Task<WebDavResponse> OpenAudioAsync(CatalogSession session, string trackId, long? start, long? end,
+            bool foreground, CancellationToken token) => throw new NotSupportedException();
+        public Task<WebDavResponse> OpenFileAsync(CatalogSession session, string path, long? start, long? end,
+            bool foreground, CancellationToken token) => throw new NotSupportedException();
     }
 
     private static async Task VerifyLibraryPublicationAsync(Grid host, DispatcherQueue dispatcher, string directory)
@@ -250,6 +355,7 @@ internal sealed partial class CatalogServiceApp : Application
                     "a new remote version did not replace just the row with the stale cover");
                 Log("PASS: three startup sources, one incremental final publication, unchanged retry, live duration change, and cover row replacement");
 
+                var lastScan = (await sqlite.GetAsync<WebDavSource>(tagged.SourceId)).LastScanUtc;
                 var manualSource = new WebDavSource { Name = "Manual source", BaseUri = manual.Root, ReadMetadata = false };
                 await database.SaveWebDavSourceAsync(manualSource);
                 var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -268,6 +374,11 @@ internal sealed partial class CatalogServiceApp : Application
                     var configured = service.GetConfiguredScansForFixture();
                     await entered.Task.WaitAsync(token);
                     Check(!configured.IsCompleted, "startup scan did not wait for the blocked child directory");
+                    await CheckPreservedAsync("before the final directory completed");
+                    var different = await sqlite.GetAsync<WebDavSource>(tagged.SourceId);
+                    different.ConfigurationRevision++;
+                    Check(await service.ScanAutomationAsync(different, token).WaitAsync(TimeSpan.FromSeconds(3)) is null,
+                        "an automation request joined a scan with a different configuration");
                     var local = new Music { Title = "New local song", Path = "fixture.flac" };
                     await sqlite.InsertAsync(local);
                     projection.AppendSongsBatch([local]);
@@ -276,25 +387,76 @@ internal sealed partial class CatalogServiceApp : Application
                         "manual scan failed to publish while a startup source was still running");
                     await service.CancelScanAsync(sources[0].Id).WaitAsync(token);
                     await configured.WaitAsync(token);
-                    // The independent manual scan already published the earlier committed directory change.
                     Check(projection.SnapshotPublications == 4 && service.GetStatus(sources[0].Id) is { Phase: "Cancelled" }
-                        && projection.FindById(tagged.Id) is { IsMissing: true } && projection.FindById(local.Id) == local
+                        && projection.FindById(tagged.Id) is { IsMissing: false } && projection.FindById(local.Id) == local
                         && projection.SongsSource.Count == 5 && !projection.PublishedOffUiThread,
-                        "cancel did not preserve a committed missing flag, the local row, and the independent manual scan");
+                        "cancel changed availability or lost an independent manual scan or local row");
+                    await CheckPreservedAsync("canceled request");
                 }
                 finally { release.TrySetResult(); }
 
                 first.DirectoryListingOverride = null;
                 await service.ScanAsync(sources[0]).WaitAsync(token);
-                Check(projection.FindById(tagged.Id) is { IsMissing: false }, "retry did not restore the missing track with its original ID");
+                Check(projection.FindById(tagged.Id) is { IsMissing: false }, "retry changed the track ID");
+                lastScan = (await sqlite.GetAsync<WebDavSource>(tagged.SourceId)).LastScanUtc;
+                int beforeFailure = projection.SnapshotPublications;
                 listings = 0;
                 first.DirectoryListingOverride = _ => Task.FromResult(Interlocked.Increment(ref listings) == 1
                     ? ChildDirectoryListing() : "<d:multistatus xmlns:d=\"DAV:\"><d:response>");
                 await service.StartConfiguredScansAsync();
                 await service.GetConfiguredScansForFixture().WaitAsync(token);
-                Check(service.GetStatus(sources[0].Id) is { Phase: "Failed" } && projection.FindById(tagged.Id) is { IsMissing: true }
-                    && projection.SnapshotPublications == 6, "failed startup source did not publish its committed directory changes once");
-                Log("PASS: startup cancellation and failure, committed missing tracks, retry, and concurrent manual and local changes");
+                Check(service.GetStatus(sources[0].Id) is { Phase: "Failed" } && projection.SnapshotPublications == beforeFailure,
+                    "a failed child listing published a partial deletion");
+                await CheckPreservedAsync("truncated child listing");
+
+                first.DirectoryListingOverride = _ =>
+                {
+                    first.DirectoryListingOverride = null;
+                    first.DirectoryFailureStatus = 403;
+                    first.FailDirectoryListings = true;
+                    return Task.FromResult(ChildDirectoryListing());
+                };
+                Check(await service.ScanAutomationAsync(sources[0], token) is { Phase: "Failed", Error: "AuthenticationFailed" },
+                    "a forbidden child did not fail the current scan");
+                first.FailDirectoryListings = false;
+                await CheckPreservedAsync("forbidden child");
+                Log("PASS: canceled, truncated and forbidden child listings preserve SQLite and UI availability and the last scan time");
+
+                // Change the saved configuration after enumeration started, before the final transaction.
+                first.DirectoryListingOverride = async _ =>
+                {
+                    await sqlite.ExecuteAsync("UPDATE WebDavSource SET ConfigurationRevision=ConfigurationRevision+1 WHERE Id=?", tagged.SourceId);
+                    return Listing("");
+                };
+                Check(await service.ScanAutomationAsync(sources[0], token) is { Phase: "Failed", Error: "SourceUnavailable" },
+                    "a stale source finalized after a configuration change");
+                await CheckPreservedAsync("changed configuration");
+
+                first.DirectoryListingOverride = _ => Task.FromResult(Listing(""));
+                var current = await sqlite.GetAsync<WebDavSource>(tagged.SourceId);
+                await sqlite.ExecuteAsync("CREATE TRIGGER FailScan BEFORE UPDATE OF LastScanUtc ON WebDavSource BEGIN SELECT RAISE(ABORT,'test'); END");
+                try
+                {
+                    Check(await service.ScanAutomationAsync(current, token) is { Phase: "Failed" },
+                        "scan claimed success after the final transaction failed");
+                }
+                finally { await sqlite.ExecuteAsync("DROP TRIGGER FailScan"); }
+                await CheckPreservedAsync("failed timestamp write");
+
+                Check(await service.ScanAutomationAsync(current, token) is { Phase: "Completed", Found: 0 } &&
+                    (await sqlite.GetAsync<WebDavSource>(tagged.SourceId)).LastScanUtc > lastScan &&
+                    (await sqlite.GetAsync<RemoteTrack>(tagged.Id)).Missing && (await sqlite.GetAsync<Music>(tagged.Id)).IsMissing &&
+                    projection.FindById(tagged.Id) is { IsMissing: true }, "successful scan did not publish confirmed absence");
+                Check(await service.ScanAutomationAsync(sources[0], token) is null &&
+                    service.GetStatus(tagged.SourceId) is { Phase: "Completed" }, "a skipped old generation reused cached success");
+                Log("PASS: revision and final-transaction failures roll back, complete scans mark missing and stale requests cannot reuse success");
+
+                async Task CheckPreservedAsync(string scenario)
+                {
+                    Check(!(await sqlite.GetAsync<Music>(tagged.Id)).IsMissing && !(await sqlite.GetAsync<RemoteTrack>(tagged.Id)).Missing &&
+                        (await sqlite.GetAsync<WebDavSource>(tagged.SourceId)).LastScanUtc == lastScan &&
+                        projection.FindById(tagged.Id) is { IsMissing: false }, $"{scenario} changed source availability or timestamp");
+                }
 
                 async Task ScanAsync()
                 {

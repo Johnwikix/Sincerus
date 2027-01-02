@@ -4,6 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Services/RemoteSources/MusicSourceModels.cs;../SourceFixtures/SourceRegistry.cs;../SourceFixtures/ConnectionPluginAdapters.cs" />
     <Compile Include="../../Services/WebDav/*.cs" Link="WebDav/%(Filename)%(Extension)" />
     <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
     <Compile Include="../../Reader/AudioCoverReader.cs" Link="AudioCoverReader.cs" />

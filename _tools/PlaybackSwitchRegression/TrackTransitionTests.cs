@@ -262,7 +262,7 @@ internal static unsafe partial class Program
     {
         string path = Path.Combine(AppContext.BaseDirectory, "track-transition-intro.wav");
         WriteLoudnessTone(path, 0.2f, frequency: 4000); // Exact multiples of 4 kHz expose stride aliasing.
-        foreach (bool preserveAlbum in new[] { true, false })
+        foreach (var (preserveAlbum, captureDuringHandoff) in new[] { (true, false), (false, false), (false, true) })
         {
             var engine = Engine("WasapiShared");
             Set(engine, "_streamLock", new object());
@@ -272,7 +272,8 @@ internal static unsafe partial class Program
             var source = new GaplessSource(first);
             Set(engine, "_session", first);
             Set(engine, "_gaplessSource", source);
-            Set(engine, "_output", new CorrectionOutput("natural-transition"));
+            var device = new CorrectionOutput("natural-transition");
+            Set(engine, "_output", device);
             engine.IsPlaying = true;
             try
             {
@@ -298,6 +299,22 @@ internal static unsafe partial class Program
                 Require(engine.TryCaptureProgress(out var before) && before.TransitionToken == 0, "Prepared silent track was presented as mixing");
                 for (int offset = 0; offset < 192000; offset += 480)
                 {
+                    if (captureDuringHandoff && offset == 192000 - 480)
+                    {
+                        // Force the render handoff between adopting the old session and sampling overlap.
+                        Require(engine.TryCaptureProgress(out var preview) && preview.TransitionToken == 27,
+                            "Missing incoming preview before smart handoff");
+                        device.OnPendingQuery = () =>
+                        {
+                            device.OnPendingQuery = null;
+                            Require(Task.Run(() => source.FillPcm(output, 480)).Wait(3000),
+                                "Render handoff blocked on progress capture");
+                        };
+                        bool captured = engine.TryCaptureProgress(out var mixed);
+                        Require(source.CompletedToken == 27 && !captured && mixed == default,
+                            "Progress exposed the outgoing track with no preview after render handoff");
+                        continue;
+                    }
                     source.FillPcm(output, 480);
                     if (preserveAlbum) CheckStereo(output, 0, .3, .3);
                     if (offset == 180000)

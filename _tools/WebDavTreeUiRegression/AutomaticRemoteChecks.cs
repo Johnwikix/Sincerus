@@ -35,7 +35,7 @@ public sealed partial class TestApp
                 "real remote metadata transaction auto-links to local audio and returns shared projections");
             Check((await db.Versions.GetVersionsAsync(local.Id)).Count == 2 && (await sqlite.FindAsync<RemoteTrack>(remote.Id))!.Href == expected.Href,
                 "remote automatic linking preserves the remote resource identity");
-            await db.MarkRemoteSourceScannedAsync(source.Id, "different-run");
+            await db.CompleteCatalogSyncAsync(source, "different-run", CancellationToken.None);
             Check((await db.Versions.GetVersionsAsync(local.Id)).Count == 2 && (await db.Versions.GetSongAsync(remote.Id))!.IsFavorite,
                 "missing remote file retains its automatically associated song and favorite");
             Check((await db.GetVisibleRemoteTracksAsync()).Single().MusicId == remote.Id,

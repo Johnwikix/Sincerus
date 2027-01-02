@@ -21,16 +21,20 @@ internal sealed record RemoteSyncCapabilities(
     RemotePlaylistRemoveMode PlaylistRemoveMode,
     bool SupportsPlaylistOwnershipProof = false);
 
-internal sealed record RemoteAccountIdentity(RemoteSourceKind Kind, string ServerGuid, string UserGuid)
+internal sealed record RemoteAccountIdentity(RemoteSourceKind Kind, string ServerGuid, string UserGuid, string ProviderId = "")
 {
-    public string AccountKey { get; } = Namespace(Kind) + ":" +
+    public string AccountKey { get; } = Namespace(Kind, ProviderId) + ":" +
         ServerGuid.Length.ToString(CultureInfo.InvariantCulture) + ":" + ServerGuid + UserGuid;
 
-    private static string Namespace(RemoteSourceKind kind) => kind switch
+    public static RemoteAccountIdentity ForPlugin(string providerId, string serverGuid, string userGuid) =>
+        new(RemoteSourceKind.Plugin, serverGuid, userGuid, providerId);
+
+    private static string Namespace(RemoteSourceKind kind, string providerId) => kind switch
     {
         RemoteSourceKind.FeiNiu => "feiniu",
         RemoteSourceKind.Jellyfin => "jellyfin",
         RemoteSourceKind.Navidrome => "navidrome:v2",
+        RemoteSourceKind.Plugin when !string.IsNullOrWhiteSpace(providerId) => "plugin:" + providerId.Trim().ToLowerInvariant(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 }
@@ -97,7 +101,8 @@ internal enum RemoteSyncFailure
     Rejected,
     Connection,
     UnknownWriteOutcome,
-    PlaylistChanged
+    PlaylistChanged,
+    RateLimited
 }
 
 internal sealed class RemoteSyncException(RemoteSyncFailure failure, HttpStatusCode? status = null, long? businessCode = null)

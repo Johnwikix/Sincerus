@@ -385,6 +385,9 @@
   <data name="MaximumNumberOfPreLoadedCovers.Text" xml:space="preserve">
     <value>Maximum number of pre loaded covers</value>
   </data>
+  <data name="AutoArtistImageMatching.Text" xml:space="preserve">
+    <value>Automatically fetch artist images</value>
+  </data>
   <data name="AutoCoverMatching.Text" xml:space="preserve">
     <value>Auto Cover Matching</value>
   </data>
@@ -1511,13 +1514,13 @@
   <data name="ScrollEasingType.Text" xml:space="preserve">
     <value>Scroll Easing Curve</value>
   </data>
-  <data name="EasingTypeDescription" xml:space="preserve">
+  <data name="EasingTypeDescription.Text" xml:space="preserve">
     <value>Shape of the scroll animation curve between lyric lines</value>
   </data>
   <data name="ScrollEasingMode.Text" xml:space="preserve">
     <value>Scroll Easing Direction</value>
   </data>
-  <data name="EaseModeDescription" xml:space="preserve">
+  <data name="EaseModeDescription.Text" xml:space="preserve">
     <value>Whether easing applies at the start, end, or both sides</value>
   </data>
   <data name="EasingTypeLinear.Content" xml:space="preserve">
@@ -1918,6 +1921,10 @@
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>Save preset…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>Preset name</value></data>
   <data name="CurveSaveNewPreset.Content" xml:space="preserve"><value>Save new preset</value></data>
+  <data name="CurveImportPreset.Content" xml:space="preserve"><value>Import JSON</value></data>
+  <data name="CurveExportPreset.Content" xml:space="preserve"><value>Export JSON</value></data>
+  <data name="CurveExportPresetHint" xml:space="preserve"><value>Export selected preset as JSON</value></data>
+  <data name="CurveImportFailed" xml:space="preserve"><value>Could not import the headphone correction preset. Check the JSON file, preset name and control points.</value></data>
   <data name="CurvePresetError" xml:space="preserve"><value>Could not read or save curve presets. Check the file and write access.</value></data>
   <data name="CurvePresetNameError" xml:space="preserve"><value>Use a nonempty, unique name. Up to 100 presets can be saved.</value></data>
   <data name="CurveSource" xml:space="preserve"><value>Correction source</value></data>
@@ -1993,6 +2000,7 @@
   </data>
   <data name="LicenseSurround51Locked" xml:space="preserve"><value>No active license: 5.1 output is locked. Buy the full version in Settings → About to unlock</value></data>
   <data name="LicenseAtmosLocked" xml:space="preserve"><value>No active license: Atmos HDMI passthrough is locked. Buy the full version in Settings → About to unlock</value></data>
+  <data name="LicenseMqaCoreLocked" xml:space="preserve"><value>No active license: MQA Core decoding is locked. Buy the full version in Settings → About to unlock</value></data>
   <data name="LicenseRestrictedOutput" xml:space="preserve"><value>Some advanced output features require the full license. Purchase to unlock them; your saved settings are retained.</value></data>
   <data name="DesktopLyricsAutoHide.Header" xml:space="preserve">
     <value>Hide desktop lyrics while on the playback details page</value>
@@ -2458,6 +2466,14 @@ SHA-256: {5}
   <data name="LyricsFilesSaved" xml:space="preserve">
     <value>Lyrics files saved:</value>
   </data>
+  <data name="OnlineLyricsPriority.Header" xml:space="preserve"><value>Online lyrics provider order</value></data>
+  <data name="OnlineLyricsPriority.Description" xml:space="preserve"><value>Automatic and manual searches use this order. Enabled plugins may send the song title, artist, album and duration to the domain shown.</value></data>
+  <data name="OnlineLyricsQQ" xml:space="preserve"><value>QQ Music (word timing)</value></data>
+  <data name="OnlineLyricsKugou" xml:space="preserve"><value>Kugou (word timing)</value></data>
+  <data name="OnlineLyricsNetEase" xml:space="preserve"><value>NetEase Cloud Music (line timing)</value></data>
+  <data name="PluginDirectory.Header" xml:space="preserve"><value>Plugins folder</value></data>
+  <data name="PluginDirectory.Description" xml:space="preserve"><value>Manage music sources, background shaders, lyrics and audio plugins. Restart the app after changing lyrics or audio plugin files.</value></data>
+  <data name="OpenPluginDirectory.Content" xml:space="preserve"><value>Open plugins folder</value></data>
   <data name="LyricsSourcePriority.Header" xml:space="preserve"><value>Lyrics source priority</value></data>
   <data name="LyricsSourceFile" xml:space="preserve"><value>Lyrics files</value></data>
   <data name="LyricsSourceDatabase" xml:space="preserve"><value>Database</value></data>
@@ -2466,6 +2482,21 @@ SHA-256: {5}
   <data name="LyricsPrioritySecond" xml:space="preserve"><value>2nd priority</value></data>
   <data name="LyricsPriorityThird" xml:space="preserve"><value>3rd priority</value></data>
   <data name="LyricsPriorityFourth" xml:space="preserve"><value>4th priority</value></data>
+  <data name="PlayListViewChoice" xml:space="preserve"><value>Playlist view</value></data>
+  <data name="PlayListGridMode" xml:space="preserve"><value>Grid</value></data>
+  <data name="PlayListListMode" xml:space="preserve"><value>List</value></data>
+  <data name="PlayListSortChoice" xml:space="preserve"><value>Sort playlists</value></data>
+  <data name="PlayListAddedSort" xml:space="preserve"><value>Default (order added)</value></data>
+  <data name="PlayListNameAscSort" xml:space="preserve"><value>Name (A to Z)</value></data>
+  <data name="PlayListNameDescSort" xml:space="preserve"><value>Name (Z to A)</value></data>
+  <data name="PlayListCustomSort" xml:space="preserve"><value>Custom order</value></data>
+  <data name="PlayListUseCustomSort" xml:space="preserve"><value>Switch to custom order</value></data>
+  <data name="PlayListMoveUp" xml:space="preserve"><value>Move up</value></data>
+  <data name="PlayListMoveDown" xml:space="preserve"><value>Move down</value></data>
+  <data name="PlayListDragHint" xml:space="preserve"><value>Drag to reorder playlists</value></data>
+  <data name="PlayListNoPlayableTracks" xml:space="preserve"><value>No playable songs match the current filters.</value></data>
+  <data name="PlayListOrderChanged" xml:space="preserve"><value>The playlists changed. The list has been refreshed. Please try again.</value></data>
+  <data name="PlayListOrderSaveFailed" xml:space="preserve"><value>Couldn’t save the playlist order. Please try again.</value></data>
   <data name="PlayListEdit" xml:space="preserve">
     <value>Edit</value>
   </data>
@@ -2673,7 +2704,6 @@ SHA-256: {5}
   <data name="HomePlay.Text" xml:space="preserve"><value>Start listening</value></data>
   <data name="HomePlayTheme.AutomationProperties.Name" xml:space="preserve"><value>Play featured mix</value></data>
   <data name="HomePlaySong.AutomationProperties.Name" xml:space="preserve"><value>Play this song</value></data>
-  <data name="HomeFavorite.AutomationProperties.Name" xml:space="preserve"><value>Toggle favorite</value></data>
   <data name="HomeAddToQueue.AutomationProperties.Name" xml:space="preserve"><value>Add to current playback queue</value></data>
   <data name="HomePrevious.AutomationProperties.Name" xml:space="preserve"><value>Previous featured mix</value></data>
   <data name="HomeNext.AutomationProperties.Name" xml:space="preserve"><value>Next featured mix</value></data>
@@ -2703,7 +2733,6 @@ SHA-256: {5}
   <data name="HomeError" xml:space="preserve"><value>Could not update your picks. Please retry.</value></data>
   <data name="HomePlaybackError" xml:space="preserve"><value>Could not play this music. Please retry.</value></data>
   <data name="HomeFollowing.AutomationProperties.Name" xml:space="preserve"><value>Switch to another featured mix</value></data>
-  <data name="HomeFavorite.ToolTipService.ToolTip" xml:space="preserve"><value>Toggle favorite</value></data>
   <data name="HomePlaySong.ToolTipService.ToolTip" xml:space="preserve"><value>Play this song</value></data>
   <data name="HomePrevious.ToolTipService.ToolTip" xml:space="preserve"><value>Previous featured mix</value></data>
   <data name="HomeNext.ToolTipService.ToolTip" xml:space="preserve"><value>Next featured mix</value></data>
@@ -2811,6 +2840,8 @@ SHA-256: {5}
     <value>Resize folder and song panes</value>
   </data>
   <data name="SongVersions" xml:space="preserve"><value>Versions</value></data>
+  <data name="SongVersionsShowUnavailable" xml:space="preserve"><value>Show unavailable versions</value></data>
+  <data name="SongVersionsNoneAvailable" xml:space="preserve"><value>All versions are unavailable. The song, favorites and playlist entries are preserved.</value></data>
   <data name="SongVersionsAuto" xml:space="preserve"><value>Automatic playback prefers available local files, then complete caches, then online versions. Higher audio quality wins among comparable versions.</value></data>
   <data name="SongVersionsRemoveMissing" xml:space="preserve"><value>Remove missing version</value></data>
   <data name="SongVersionsManual" xml:space="preserve"><value>Preferred version is fixed; normal playback may fall back if unavailable.</value></data>
@@ -3098,8 +3129,20 @@ See the log for full details.</value></data>
   <data name="ListeningReportPreviewDialog.Title" xml:space="preserve">
     <value>Summary image preview</value>
   </data>
-  <data name="ListeningReportPreviewDialog.PrimaryButtonText" xml:space="preserve">
+  <data name="ListeningReportSavePng" xml:space="preserve">
     <value>Save PNG</value>
+  </data>
+  <data name="ListeningReportExportMode.AutomationProperties.Name" xml:space="preserve">
+    <value>Export method</value>
+  </data>
+  <data name="ListeningReportClipboard" xml:space="preserve">
+    <value>Copy to clipboard</value>
+  </data>
+  <data name="ListeningReportCopyImage" xml:space="preserve">
+    <value>Copy image</value>
+  </data>
+  <data name="ListeningReportCopyFailed" xml:space="preserve">
+    <value>Couldn’t copy the image. Try again.</value>
   </data>
   <data name="ListeningReportMonthTitle" xml:space="preserve">
     <value>{0} listening report</value>
@@ -3164,7 +3207,7 @@ See the log for full details.</value></data>
   <data name="ListeningReportSaveFailed" xml:space="preserve">
     <value>Couldn’t save the image. Try again or choose another location.</value>
   </data>
-  <data name="ListeningReportShader.Header" xml:space="preserve">
+  <data name="ListeningReportShader.AutomationProperties.Name" xml:space="preserve">
     <value>Background Shader</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">
@@ -3748,11 +3791,12 @@ Server: {1}</value>
   <data name="ProgressAiTranslating" xml:space="preserve"><value>Translating lyrics with AI</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Translated lyrics for {0} track(s) with AI.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI lyric translation finished: {0} succeeded, {1} failed. First error: {2}</value></data>
-  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Library command-line access</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Read-only by default; Tier 2 reads/writes the DB; Tier 3 writes audio tags and .lrc (.bak backup). Expand for Skill, MCP, and prompts.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Allow file writes</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Command-line and MCP access</value></data>
+  <data name="LibraryAccessLevel" xml:space="preserve"><value>Access level</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>Read-only by default. Tier 2 allows library management, playback control and settings changes. It also allows actions such as exporting or overwriting external M3U/M3U8 files, deleting remote playlists and clearing caches. Tier 3 adds audio tag and .lrc writes with .bak backups on overwrite. Expand to change access and get Skill, MCP and prompts.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Also write tags and lyrics</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>Database read-only</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Database read &amp; write</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Manage library and player</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Could not update access. Check the library location and file permissions.</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>Grouping {0}, original {1}, destination {2} (0 creates a group). Versions {3}. Playlist entries moved {4}/{5}, separate lyrics {6}, exclude auto-link {7}, combine favorites {8}.</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>Title</value></data>
@@ -3788,8 +3832,13 @@ Server: {1}</value>
   <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>Correct, regroup &amp; file writes</value></data>
   <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>Batch resume &amp; undo</value></data>
   <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>Check &amp; compact database</value></data>
-  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>Player settings (online)</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>Player settings</value></data>
   <data name="LibraryPromptTitleShader" xml:space="preserve"><value>Create background shader</value></data>
+  <data name="LibraryPromptTitlePlaylists" xml:space="preserve"><value>Organize local playlists</value></data>
+  <data name="LibraryPromptTitlePlayback" xml:space="preserve"><value>Playback &amp; queue control (when running)</value></data>
+  <data name="LibraryPromptTitleStats" xml:space="preserve"><value>Listening stats &amp; audio profile (read-only)</value></data>
+  <data name="LibraryPromptTitleFavoritesVersions" xml:space="preserve"><value>Favorites and preferred versions</value></data>
+  <data name="LibraryPromptTitleMaintenance" xml:space="preserve"><value>Library check &amp; maintenance (when running)</value></data>
   <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe execution alias is ready</value></data>
   <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe alias was not found. Enable it in Windows Settings.</value></data>
   <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Bundled Skill files are missing in this installation</value></data>
@@ -3802,8 +3851,13 @@ Server: {1}</value>
   <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>Use sincerus-cli or MCP to find "&lt;track or album&gt;" and prepare metadata corrections (intent: "correct") or song regrouping (intent: "regroup"). After batch preview, summarize source/target groups and playlist, favorite, and lyric impacts. For local audio tags or .lrc writes (writeFile: true), confirm Tier 3 is enabled and note that .bak backups are kept. Wait for my confirmation before applying.</value></data>
   <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>Use sincerus-cli or MCP with batch list to check recent batches (or inspect a batch ID with batch status / batch show). For unfinished batches, explain progress and resume steps; for undo, run batch undo-plan first to preview restorable items, conflicts, and manual edits (narrowing with onlyMusicId / onlyFields if needed). Wait for my confirmation before running batch resume or batch undo.</value></data>
   <data name="LibraryPromptCompact" xml:space="preserve"><value>Use sincerus-cli or MCP to run library compact first in read-only dryRun mode to inspect expired batches, orphan rows, and database size. Explain the impact and wait for my confirmation before running archiveExpired, pruneOrphans, or vacuum.</value></data>
-  <data name="LibraryPromptSettings" xml:space="preserve"><value>Confirm Sincerus is running, then use sincerus-cli or MCP settings list / settings get to inspect player settings (appearance, lyrics, desktopLyrics, audio, dsp). To change "&lt;setting or goal&gt;" or reset a category, preview before/after changes with dryRun first, flag restartRequired or license-restricted items, and wait for my confirmation before applying.</value></data>
-  <data name="LibraryPromptShader" xml:space="preserve"><value>Create a community HLSL now-playing background shader plugin for Sincerus under "{0}\&lt;plugin-folder&gt;\". Desired effect: "&lt;visual style, motion, or mood&gt;". Include manifest.json and shader.hlsl (plus optional local .hlsli headers and up to 4 static textures, each ≤2048×2048 / 4 MB). In manifest.json use schemaVersion: 1, a unique lowercase id (letters, digits, dot, underscore, hyphen; never starting with builtin:), version, minHostVersion: "1.4.3", localized name (at least default), entry: "shader.hlsl", and optional render (hdrMode: "auto-sdr" or "native", renderScale: 0.25–1.0, postBlurRatio: 0–0.15, previewTime), capabilities (needsArtwork / needsAudio), parameters (up to 16 slider / toggle / choice items), and textures (up to 4). Write shader.hlsl as UTF-8 HLSL for ps_4_0 (≤256 KB) implementing float4 RenderBackground(float2 fragCoord, float2 resolution). Do not redeclare host built-in uniforms (uTime, uResolution, uIsDark, uColor1..uColor4, uAudio, uSeed, uHdrWhite, uHdrPeak, uIsHdr, uCoverMix, p_&lt;key&gt;) or helpers (SampleCover, SampleTexture0..3, SincerusDither, SincerusToLinear, SincerusHdrBackground). Briefly outline the visual design, parameters, and files before writing; after writing, remind me to select it in Settings → Cover &amp; background (saves hot-reload in ~300 ms with line-numbered compile errors).</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>Use settings list to check capabilities and settings get --view saved to verify saved values. Offline edits are limited to general.defaultEntry and general.defaultPlayList and take effect at next start. Preview changes with dryRun, flag restart and license requirements, then wait for my confirmation.</value></data>
+  <data name="LibraryPromptShader" xml:space="preserve"><value>Create a community HLSL now-playing background shader plugin for Sincerus under "{0}\&lt;plugin-folder&gt;\". Desired effect: "&lt;visual style, motion, or mood&gt;". Include manifest.json and shader.hlsl (plus optional local .hlsli headers and up to 4 static textures, each ≤2048×2048 / 4 MB). In manifest.json use schemaVersion: 1, a unique lowercase id (letters, digits, dot, underscore, hyphen; never starting with builtin:), version, minHostVersion: "1.4.3", localized name (at least default), entry: "shader.hlsl", and optional render (hdrMode: "auto-sdr" or "native", renderScale: 0.25–1.0, postBlurRatio: 0–0.15, previewTime), capabilities (needsArtwork / needsAudio), parameters (up to 16 slider / toggle / choice items), and textures (up to 4). Write shader.hlsl as UTF-8 HLSL for ps_4_0 (≤256 KB) implementing float4 RenderBackground(float2 fragCoord, float2 resolution). Do not redeclare host built-in uniforms (uTime, uResolution, uIsDark, uColor1..uColor4, uAudio, uSeed, uHdrWhite, uHdrPeak, uIsHdr, uCoverMix, p_&lt;key&gt;) or helpers (SampleCover, SampleTexture0..3, SincerusDither, SincerusToLinear, SincerusHdrBackground). Briefly outline the visual design, parameters, and files before writing; after writing, if Sincerus is running with Tier 2 access, run shaders reload and shaders diagnostics to verify compilation or quarantine status, and optionally use shaders select / shaders set-params after my confirmation; otherwise remind me to select it in Settings → Cover &amp; background (saves hot-reload in ~300 ms with line-numbered compile errors). Use shaders diagnostics --static to inspect manifests and resources without compiling on the GPU.</value></data>
+  <data name="LibraryPromptPlaylists" xml:space="preserve"><value>Use the CLI or MCP to find the requested tracks. Preview with playlists create --dry-run. After confirmation use the preview revision and a unique requestId. Tier 2 works after exit. New media and CUE scans work after exit. Ask before using the network. You can also show recommendations with recommend personal and preview a jazz playlist with playlists generate --name Jazz --genre Jazz. Ask before saving rules or enabling automatic refresh.</value></data>
+  <data name="LibraryPromptPlayback" xml:space="preserve"><value>Confirm Sincerus is running, check playback status and playback queue-list via sincerus-cli or MCP, then help with: "&lt;tracks, album, playlist, mood to play, or transport, seek, volume, play mode, and queue changes&gt;". Use playback start / play / pause / toggle / next / previous / seek / volume / mode and queue-add / queue-remove / queue-reorder / queue-clear (Tier 2, player running). Before replacing or clearing the queue or making bulk queue edits, outline the planned tracks and actions and wait for my confirmation. Use --launch with play or start only when I explicitly request startup.</value></data>
+  <data name="LibraryPromptStats" xml:space="preserve"><value>Check capabilities --available first. Even with Sincerus closed, use sincerus-cli or MCP stats summary (e.g. 30d / 365d / all or --from/--to), stats report, stats history, stats unplayed (never-played or not played within N days), and stats audio-profile to summarize my listening habits and library audio quality profile (top tracks/artists/albums, unplayed picks, and Hi-Res / CD lossless / lossy / DSD, format, genre, and decade breakdowns). Read-only only—do not modify anything.</value></data>
+  <data name="LibraryPromptFavoritesVersions" xml:space="preserve"><value>Check favorites list and versions get. Preview favorite edits or a preferred version change and wait for confirmation. Submit with ifRevision and a unique requestId. Tier 2 works after exit. No batch undo.</value></data>
+  <data name="LibraryPromptMaintenance" xml:space="preserve"><value>Check capabilities, then use library doctor, maintenance sources and maintenance cache-stats for a read-only report. Use maintenance sync-status --view saved for saved status and jobs get for conversions, device transfers, scans or analysis retries. MTP requires the player. Preview CLI audio cleanup with maintenance cache-trim --scope cli-audio --dry-run. Explain the impact and wait for my confirmation before any write.</value></data>
   <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Copy install prompt</value></data>
   <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Please install the sincerus-library skill from "{0}" into your skills directory and read its SKILL.md. Then run sincerus-cli.exe library status to verify connectivity (for MCP, use sincerus-cli.exe mcp --access {1}).</value></data>
   <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Copied Skill install prompt</value></data>
@@ -3895,4 +3949,259 @@ Server: {1}</value>
   <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
     <value>Incompatible</value>
   </data>
+  <data name="ShaderPluginGuide" xml:space="preserve">
+    <value>Background Shader Guide</value>
+  </data>
+  <data name="AudioRecoveryFailed" xml:space="preserve">
+    <value>Could not reconnect to the audio player. Restart the app to restore playback.</value>
+  </data>
+  <data name="ManualSongCover.Text" xml:space="preserve"><value>Set cover on this device</value></data>
+  <data name="RestoreSongCover.Text" xml:space="preserve"><value>Restore original cover</value></data>
+  <data name="ManualArtistMenu.AutomationProperties.Name" xml:space="preserve"><value>Artist image options</value></data>
+  <data name="ManualArtistMenu.ToolTipService.ToolTip" xml:space="preserve"><value>Artist image options</value></data>
+  <data name="ManualArtistCover.Text" xml:space="preserve"><value>Set artist image on this device</value></data>
+  <data name="GridManualArtistCover" xml:space="preserve"><value>Set artist image on this device</value></data>
+  <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Restore automatic image</value></data>
+  <data name="GridRestoreArtistCover" xml:space="preserve"><value>Restore automatic image</value></data>
+  <data name="SourcePluginDefaultName" xml:space="preserve"><value>Source Plugin</value></data>
+  <data name="SourcePluginOpenFolder" xml:space="preserve"><value>Open source plugins folder</value></data>
+  <data name="SourcePluginRefresh" xml:space="preserve"><value>Refresh source plugins</value></data>
+  <data name="SourcePluginPermissionsTitle" xml:space="preserve"><value>Plugin permissions</value></data>
+  <data name="SourcePluginPermissionsUserServer" xml:space="preserve"><value>Connects to the server address you configure</value></data>
+  <data name="SourcePluginPermissionsHosts" xml:space="preserve"><value>Allowed external hosts: {0}</value></data>
+  <data name="SourcePluginPermissionsPrivateNetwork" xml:space="preserve"><value>Can access local or private network addresses</value></data>
+  <data name="SourcePluginPermissionsMediaRedirects" xml:space="preserve"><value>Allows cross-origin media stream redirects</value></data>
+  <data name="SourcePluginPermissionReviewTitle" xml:space="preserve"><value>Plugin permissions changed</value></data>
+  <data name="SourcePluginPermissionReviewMessage" xml:space="preserve"><value>This plugin updated its declared network permissions. Review the permissions below, test the connection, and save to re-enable it.</value></data>
+  <data name="SourcePluginSecretSavedPlaceholder" xml:space="preserve"><value>Saved (leave blank to keep current)</value></data>
+  <data name="SourcePluginHelpFallback" xml:space="preserve"><value>Configure the connection details required by this source plugin, test the connection, and save.</value></data>
+  <data name="SourcePluginStatusMissing" xml:space="preserve"><value>Plugin not installed (cached tracks remain playable offline)</value></data>
+  <data name="SourcePluginStatusInvalid" xml:space="preserve"><value>Plugin invalid</value></data>
+  <data name="SourcePluginStatusQuarantined" xml:space="preserve"><value>Plugin quarantined after repeated errors</value></data>
+  <data name="SourcePluginStatusPermissionReview" xml:space="preserve"><value>Permission review required (edit source to approve)</value></data>
+  <data name="SourcePluginStatusDeferred" xml:space="preserve"><value>This plugin type is not enabled yet</value></data>
+  <data name="SourcePluginDiagnosticsSummary" xml:space="preserve"><value>{0} source plugin(s) have issues: {1}</value></data>
+  <data name="SourcePluginErrorMissing" xml:space="preserve"><value>The corresponding source plugin is not installed.</value></data>
+  <data name="SourcePluginErrorInvalid" xml:space="preserve"><value>The source plugin manifest or script is invalid.</value></data>
+  <data name="SourcePluginErrorQuarantined" xml:space="preserve"><value>The source plugin was quarantined after repeated failures.</value></data>
+  <data name="SourcePluginErrorPermissionChanged" xml:space="preserve"><value>Plugin permissions changed. Edit the source to review and approve.</value></data>
+  <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>On-demand search and radio plugins are not supported in this version yet.</value></data>
+  <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>The source plugin timed out.</value></data>
+  <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>The source plugin exceeded its memory limit.</value></data>
+  <data name="OnlineTrackUnavailable" xml:space="preserve"><value>This track is unavailable for full playback with the current account or region.</value></data>
+  <data name="OnlinePlaybackRequestFailed" xml:space="preserve"><value>Could not get playback information. Check the network, sign-in status and local helper.</value></data>
+  <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Blocked a request to an unauthorized host or restricted network address.</value></data>
+  <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>This layout is unavailable for the selected source.</value></data>
+  <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>Too many items for this layout. Use the default layout.</value></data>
+  <data name="DiscoverLayoutLoadFailed" xml:space="preserve"><value>Unable to load this page. Try again.</value></data>
+  <data name="DiscoverSourceLayout" xml:space="preserve"><value>Use source layout</value></data>
+  <data name="DiscoverDefaultLayout" xml:space="preserve"><value>Restore default layout</value></data>
+  <data name="DiscoverDisableLayouts" xml:space="preserve"><value>Disable all source layouts</value></data>
+  <data name="DiscoverSearchHeading" xml:space="preserve">
+    <value>Search online music</value>
+  </data>
+  <data name="DiscoverSource" xml:space="preserve">
+    <value>Online source</value>
+  </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>Audio quality</value>
+  </data>
+  <data name="DiscoverCategory" xml:space="preserve">
+    <value>Search category</value>
+  </data>
+  <data name="DiscoverOpen" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="DiscoverManageSources" xml:space="preserve">
+    <value>Manage music sources</value>
+  </data>
+  <data name="DiscoverEmptyDetail" xml:space="preserve">
+    <value>Nothing here yet</value>
+  </data>
+  <data name="DiscoverRetry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="DiscoverLoading" xml:space="preserve">
+    <value>Loading</value>
+  </data>
+  <data name="DiscoverAllSources" xml:space="preserve">
+    <value>All online sources</value>
+  </data>
+  <data name="DiscoverEmptySubtitle" xml:space="preserve">
+    <value>Add or enable an online source to search for music and listen to radio.</value>
+  </data>
+  <data name="DiscoverEmptyTitle" xml:space="preserve">
+    <value>No online sources enabled</value>
+  </data>
+  <data name="DiscoverFavoriteOrPin" xml:space="preserve">
+    <value>Favorite / Pin station</value>
+  </data>
+  <data name="DiscoverNav" xml:space="preserve">
+    <value>Discover</value>
+  </data>
+  <data name="DiscoverPinnedRadioTitle" xml:space="preserve">
+    <value>Pinned Radio Stations</value>
+  </data>
+  <data name="DiscoverPlayAll" xml:space="preserve">
+    <value>Play all</value>
+  </data>
+  <data name="DiscoverPlayNext" xml:space="preserve">
+    <value>Play next</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>Auto quality</value>
+  </data>
+  <data name="DiscoverRefresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="DiscoverScopeAlbums" xml:space="preserve">
+    <value>Albums</value>
+  </data>
+  <data name="DiscoverScopeArtists" xml:space="preserve">
+    <value>Artists</value>
+  </data>
+  <data name="DiscoverScopePlaylists" xml:space="preserve">
+    <value>Playlists</value>
+  </data>
+  <data name="DiscoverScopeRadio" xml:space="preserve">
+    <value>Radio</value>
+  </data>
+  <data name="DiscoverScopeTracks" xml:space="preserve">
+    <value>Tracks</value>
+  </data>
+  <data name="DiscoverChooseSearchSource" xml:space="preserve">
+    <value>Select a source to start searching.</value>
+  </data>
+  <data name="DiscoverNoMatches" xml:space="preserve">
+    <value>No matches found.</value>
+  </data>
+  <data name="DiscoverSearchPlaceholder" xml:space="preserve">
+    <value>Enter a keyword</value>
+  </data>
+  <data name="DiscoverViewMore" xml:space="preserve">
+    <value>View more</value>
+  </data>
+  <data name="HomeOnlineAddLocalFolder" xml:space="preserve">
+    <value>Add local folder</value>
+  </data>
+  <data name="HomeOnlineDiscoveryReason" xml:space="preserve">
+    <value>Beyond your library via Last.fm (resolves on play)</value>
+  </data>
+  <data name="HomeOnlineDiscoveryTitle" xml:space="preserve">
+    <value>Beyond Your Library</value>
+  </data>
+  <data name="HomeOnlineFeaturedTitle" xml:space="preserve">
+    <value>From Online Sources</value>
+  </data>
+  <data name="HomeOnlineOnlyLibraryHint" xml:space="preserve">
+    <value>No local folders added yet. You can add your local library anytime alongside online sources.</value>
+  </data>
+  <data name="HomeOnlinePinnedRadioReason" xml:space="preserve">
+    <value>Pinned radio station</value>
+  </data>
+  <data name="HomeOnlinePlaylistUnsupported" xml:space="preserve">
+    <value>Live streams and unresolved recommendations cannot be added to playlists</value>
+  </data>
+  <data name="HomeOnlineRadioTitle" xml:space="preserve">
+    <value>Online Radio</value>
+  </data>
+  <data name="LiveStreamBadge" xml:space="preserve">
+    <value>LIVE</value>
+  </data>
+  <data name="OnlineSourceIncludeInSearch" xml:space="preserve">
+    <value>Include in federated online search</value>
+  </data>
+  <data name="OnlineSourceModeOnDemand" xml:space="preserve">
+    <value>Online discovery source (on-demand)</value>
+  </data>
+  <data name="OnlineSourceModeResolver" xml:space="preserve">
+    <value>Stream resolver (on-demand)</value>
+  </data>
+  <data name="OnlineSourceResolverPriority" xml:space="preserve">
+    <value>Stream resolver priority (lower runs first)</value>
+  </data>
+  <data name="OnlineSourceShowInHome" xml:space="preserve">
+    <value>Show featured items and radio on Home</value>
+  </data>
+  <data name="SearchOnlineActionFormat" xml:space="preserve">
+    <value>Search online sources for &quot;{0}&quot;</value>
+  </data>
+  <data name="MusicActionSaving" xml:space="preserve"><value>Saving…</value></data>
+  <data name="MusicActionSummary" xml:space="preserve"><value>Saved {0} · Unchanged {1} · Not saved {2}</value></data>
+  <data name="MusicActionUnknown" xml:space="preserve"><value>Save status unknown. Reload before retrying.</value></data>
+  <data name="MusicActionUnavailable" xml:space="preserve"><value>Track unavailable or source changed</value></data>
+  <data name="MusicActionFailed" xml:space="preserve"><value>Couldn’t save. Try again.</value></data>
+  <data name="MusicActionBusy" xml:space="preserve"><value>Too many pending changes. Try again shortly.</value></data>
+  <data name="MusicActionRefresh" xml:space="preserve"><value>Changes saved. Check to refresh the display.</value></data>
+  <data name="MusicActionFavoriteLoaded" xml:space="preserve"><value>Favorite all loaded tracks</value></data>
+  <data name="MusicActionSaveLoaded" xml:space="preserve"><value>Add all loaded tracks to playlist</value></data>
+  <data name="PlaylistPickerSummary" xml:space="preserve"><value>Can add {0}/{1} · Unavailable {2}</value></data>
+  <data name="PlaylistPickerCreate" xml:space="preserve"><value>New playlist</value></data>
+  <data name="PlaylistPickerOption" xml:space="preserve"><value>#{0}  {1} · {2} · Tracks {3}</value></data>
+  <data name="PlaylistPickerExisting" xml:space="preserve"><value>Tracks already in the playlist will be skipped.</value></data>
+  <data name="PlaylistPickerReadOnly" xml:space="preserve"><value>This library is read-only. You can’t create or edit playlists.</value></data>
+  <data name="PlaylistPickerDeleted" xml:space="preserve"><value>Playlist deleted. Choose another one.</value></data>
+  <data name="PlaylistPickerDuplicate" xml:space="preserve"><value>Playlist name already in use. Choose another name.</value></data>
+  <data name="MusicActionPinRadio" xml:space="preserve"><value>Pin station</value></data>
+  <data name="MusicActionUnpinRadio" xml:space="preserve"><value>Unpin station</value></data>
+  <data name="MusicActionLimit" xml:space="preserve"><value>Select up to {0} tracks at a time. Split your selection into smaller groups.</value></data>
+  <data name="PlaylistPickerCoverage" xml:space="preserve"><value>Already added {0}/{1}</value></data>
+  <data name="MusicActionStateUnknown" xml:space="preserve"><value>Favorite status unknown. Select to check again.</value></data>
+  <data name="MusicActionStateRetry" xml:space="preserve"><value>Favorite status unavailable. Select again to reload.</value></data>
+  <data name="DiscoverBrowseOnly" xml:space="preserve"><value>This source only supports browsing. Switch sources to search.</value></data>
+  <data name="MusicActionCheck" xml:space="preserve"><value>Check pending changes ({0})</value></data>
+  <data name="MusicActionChecking" xml:space="preserve"><value>Checking saved changes…</value></data>
+  <data name="MusicActionReselect" xml:space="preserve"><value>Could not confirm the new playlist. Choose a playlist when retrying.</value></data>
+  <data name="MusicActionUnconfirmed" xml:space="preserve"><value>Unconfirmed {0}</value></data>
+  <data name="MusicActionAwaitRefresh" xml:space="preserve"><value>Refresh pending {0}</value></data>
+  <data name="MusicActionDenied" xml:space="preserve"><value>Permission denied {0}</value></data>
+  <data name="MusicActionExpired" xml:space="preserve"><value>No longer valid {0}</value></data>
+  <data name="MusicActionSkipped" xml:space="preserve"><value>Unavailable {0}</value></data>
+  <data name="MusicActionNotSent" xml:space="preserve"><value>Not submitted {0}</value></data>
+  <data name="MusicActionFailures" xml:space="preserve"><value>Failed {0}</value></data>
+  <data name="SourcePluginSameAccount" xml:space="preserve"><value>I confirm these credentials belong to the same account. To switch accounts, add a new source to keep favorites and playlists separate.</value></data>
+  <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>This source has saved tracks or pinned stations. Add a new source to change accounts or servers.</value></data>
+  <data name="MusicActionVersionSaved" xml:space="preserve"><value>Added to library, change pending {0}</value></data>
+  <data name="PlaylistPickerOnline" xml:space="preserve"><value>Add to a {0} online playlist…</value></data>
+  <data name="PlaylistPickerOnlineFailed" xml:space="preserve"><value>Couldn’t open online playlists. Check your sign-in and local helper.</value></data>
+  <data name="NativePlaylistTitle" xml:space="preserve"><value>My {0} playlists</value></data>
+  <data name="NativePlaylistConfirm" xml:space="preserve"><value>Add to playlist</value></data>
+  <data name="NativePlaylistSaving" xml:space="preserve"><value>Adding to playlist…</value></data>
+  <data name="NativePlaylistEmpty" xml:space="preserve"><value>You haven’t created any playlists yet. Create one on the music service first.</value></data>
+  <data name="NativePlaylistLoadFailed" xml:space="preserve"><value>Couldn’t load playlists. Check your connection and try again.</value></data>
+  <data name="NativePlaylistAdded" xml:space="preserve"><value>Added to the selected playlist.</value></data>
+  <data name="NativePlaylistDuplicate" xml:space="preserve"><value>This track is already in the selected playlist.</value></data>
+  <data name="NativePlaylistExpired" xml:space="preserve"><value>This session expired. Reopen the playlist picker.</value></data>
+  <data name="NativePlaylistBlocked" xml:space="preserve"><value>The music service has temporarily restricted this action. Try again later.</value></data>
+  <data name="NativePlaylistDenied" xml:space="preserve"><value>Can’t access playlists. Check your sign-in and playlist permissions.</value></data>
+  <data name="NativePlaylistFailed" xml:space="preserve"><value>Couldn’t add the track. Try again later.</value></data>
+  <data name="NativePlaylistUnknown" xml:space="preserve"><value>Couldn’t confirm whether the track was added. Check the online playlist before trying again.</value></data>
+  <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Similar artists</value></data>
+  <data name="DiscoverIntroduction" xml:space="preserve"><value>About</value></data>
+  <data name="MusicLocalLibraryCopy" xml:space="preserve"><value>Local library</value></data>
+  <data name="MusicDownloaded" xml:space="preserve"><value>Downloaded</value></data>
+  <data name="DownloadMusic" xml:space="preserve"><value>Download track</value></data>
+  <data name="DownloadChecking" xml:space="preserve"><value>Checking available downloads…</value></data>
+  <data name="DownloadQuality" xml:space="preserve"><value>Audio quality</value></data>
+  <data name="DownloadOriginal" xml:space="preserve"><value>Original file</value></data>
+  <data name="DownloadFallback" xml:space="preserve"><value>If this quality is unavailable, the app will try lower quality levels in order from the same source.</value></data>
+  <data name="DownloadChooseFolder" xml:space="preserve"><value>Choose folder</value></data>
+  <data name="DownloadFolderError" xml:space="preserve"><value>Couldn’t select a folder. Try again.</value></data>
+  <data name="DownloadUnsupported" xml:space="preserve"><value>This source doesn’t allow downloads for this track.</value></data>
+  <data name="DownloadProgress" xml:space="preserve"><value>Downloading · {0}</value></data>
+  <data name="DownloadSaved" xml:space="preserve"><value>Downloaded · {0}&#xA;{1}</value></data>
+  <data name="DownloadUnavailable" xml:space="preserve"><value>No download is available at or below the selected quality. Try again later.</value></data>
+  <data name="DownloadFailed" xml:space="preserve"><value>Download failed. Check your connection and folder permissions, then try again.</value></data>
+  <data name="SourceAccountGuest" xml:space="preserve"><value>Guest · {0}</value></data>
+  <data name="SourceAccountActive" xml:space="preserve"><value>Signed in to {0} · {1}</value></data>
+  <data name="SourceAccountRenew" xml:space="preserve"><value>Scan again for account {1} on {0}.</value></data>
+  <data name="SourceAccountSignIn" xml:space="preserve"><value>Scan to sign in</value></data>
+  <data name="SourceAccountCancel" xml:space="preserve"><value>Cancel scan</value></data>
+  <data name="SourceAccountSignOut" xml:space="preserve"><value>Sign out</value></data>
+  <data name="SourceAccountScan" xml:space="preserve"><value>Scan the QR code with the official app.</value></data>
+  <data name="SourceAccountConfirm" xml:space="preserve"><value>Confirm sign-in on your phone.</value></data>
+  <data name="SourceAccountTest" xml:space="preserve"><value>Test the connection and save to apply changes.</value></data>
+  <data name="SourceAccountExpired" xml:space="preserve"><value>The QR code expired. Scan again.</value></data>
+  <data name="SourceAccountPermission" xml:space="preserve"><value>Sign in to {0} and read authorized account data</value></data>
+  <data name="SourceAccountPlaylist" xml:space="preserve"><value>Add songs to your own online playlists only after confirmation</value></data>
 </root>

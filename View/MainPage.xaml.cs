@@ -39,6 +39,7 @@ namespace WinUIMusicPlayer.View
         public AddPlayListDialog AddPlayListDialog { get => field ??= new AddPlayListDialog(); set; }
         private readonly PlaybackOverlay _playingNavigation;
         private bool _isPageTransitioning;
+        private readonly SearchTextComposition _searchComposition = new();
 
         private readonly ListViewCentering _queueCentering;
         private readonly PlaybackSelectionTracker _playbackSelection;
@@ -64,20 +65,34 @@ namespace WinUIMusicPlayer.View
             WinUIMusicPlayer.Services.UiLayoutDiagnostics.Track(this);
             WinUIMusicPlayer.Services.UiLayoutDiagnostics.TrackShell(NavigationViewControl);
             ViewModel = viewModel;
+            ViewModel.AttachDispatcher(DispatcherQueue);
+            ViewModel.OnlineSourcesVisibilityChanged += OnOnlineSourcesVisibilityChanged;
             DataContext = this;
             var input = new PlaybackBarInput(viewModel);
             input.Attach(ProgressSlider, VolumeButton, VolumeSlider);
-            _playingNavigation = new PlaybackOverlay(PlaybackHost,
-                () => new PlayingDetailControl(App.Services.GetRequiredService<PlayingDetailViewModel>(), input, OpenQueue),
-                App.GetLogger<PlaybackOverlay>(), BrowseSurface, AlbumCoverImageGrid, GetCurrentThumbnail);
+            _playingNavigation = new PlaybackOverlay(PlaybackContent,
+                () => new PlayingDetailControl(App.Services.GetRequiredService<PlayingDetailViewModel>(), input, OpenQueue, PlaybackCanvasHost),
+                App.GetLogger<PlaybackOverlay>(), BrowseSurface, AlbumCoverImageGrid, GetCurrentThumbnail, PlaybackHost);
             MainFrame.CreatePage = CreateBrowsePage;
             MainFrame.ReportError = static error => App.GetLogger<BrowseHost>().LogWarning(error, "浏览导航动画或清理失败");
             _detailsPresenter = new MusicDetailsPresenter(MainFrame);
             MainFrame.Navigating += _detailsPresenter.Dismiss;
             var shutdown = App.Services.GetRequiredService<ShutdownCoordinator>();
+            shutdown.RegisterCleanup(() => ViewModel.OnlineSourcesVisibilityChanged -= OnOnlineSourcesVisibilityChanged);
             shutdown.RegisterCleanup(MainFrame.Shutdown);
             shutdown.RegisterCleanup(_detailsPresenter.Dispose);
-            shutdown.RegisterCleanup(_playingNavigation.Dispose);
+            shutdown.RegisterCleanup(() =>
+            {
+                try { _playingNavigation.Dispose(); }
+                finally
+                {
+                    if (PlaybackCanvasHost.Child is Microsoft.Graphics.Canvas.UI.Xaml.CanvasAnimatedControl canvas)
+                    {
+                        PlaybackCanvasHost.Child = null;
+                        canvas.RemoveFromVisualTree();
+                    }
+                }
+            });
             _queueCentering = new ListViewCentering(CurrentPlayListView);
             _playbackSelection = new PlaybackSelectionTracker(CurrentPlayListView, ViewModel.AppViewModel, queue: true);
             Loaded += MainPage_Loaded;
@@ -90,7 +105,8 @@ namespace WinUIMusicPlayer.View
                 MusicTitleScroll.Margin = textMargin;
                 MusicAlbumButton.Margin = textMargin;
                 MusicAuthorButton.Margin = textMargin;
-                MusicInfoTextBlock.Margin = compact ? new Thickness(9, 0, 6, 0) : new Thickness(12, 0, 10, 0);
+                MusicInfoRow.Margin = new Thickness(compact ? 9 : 12, 0, 0, 0);
+                MusicInfoTextBlock.Margin = new Thickness(0, 0, compact ? 6 : 10, 0);
             };
             MainPlaybackMoreButton.PopulateOverflowItems = (mask, items) =>
                 PlaybackBarOverflowMenuBuilder.Populate(
@@ -158,9 +174,18 @@ namespace WinUIMusicPlayer.View
             }
         }
 
+        // 仅云端曲目需要让出空格式文本的位置。本地曲目仍保留原有行高。
+        private Visibility MusicInfoVisibility(string? format, bool isRemote)
+            => isRemote ? BindUtils.NonEmptyTextVisibility(format) : Visibility.Visible;
+
+        // MQA 标记可以先于音频格式信息到达。
+        private Thickness RemoteSourceMargin(Visibility formatVisibility, bool isMqa)
+            => isMqa || formatVisibility == Visibility.Visible ? new Thickness(8, 0, 0, 0) : default;
+
         private static Page CreateBrowsePage(Type type)
         {
             if (type == typeof(HomePage)) return new HomePage();
+            if (type == typeof(DiscoverPage)) return new DiscoverPage();
             if (type == typeof(AddFolderPage)) return new AddFolderPage();
             if (type == typeof(MusicBrowsePage)) return new MusicBrowsePage();
             if (type == typeof(FolderBrowsePage)) return new FolderBrowsePage();
@@ -170,6 +195,22 @@ namespace WinUIMusicPlayer.View
             if (type == typeof(SettingsPage)) return new SettingsPage();
             throw new ArgumentOutOfRangeException(nameof(type));
         }
+
+        private void OnOnlineSourcesVisibilityChanged(bool hasOnlineSources)
+        {
+            if (hasOnlineSources || MainFrame.Content is not DiscoverPage) return;
+            foreach (var item in NavigationViewControl.MenuItems)
+            {
+                if (item is NavigationViewItem navigationViewItem && navigationViewItem.Tag?.ToString() == "Home")
+                {
+                    NavigationViewControl.SelectedItem = navigationViewItem;
+                    break;
+                }
+            }
+            NavigateTo(typeof(HomePage));
+        }
+
+        internal void NavigateToMusicSourcesPage() => NavigateToStartupEntry("AddFolder");
 
         private void NavigateToStartupEntry(string entry)
         {
@@ -183,6 +224,7 @@ namespace WinUIMusicPlayer.View
             }
             var pageType = entry switch
             {
+                "Discover" => typeof(DiscoverPage),
                 "AddFolder" => typeof(AddFolderPage),
                 "MusicBrowse" => typeof(MusicBrowsePage),
                 "Folders" => typeof(FolderBrowsePage),
@@ -217,6 +259,7 @@ namespace WinUIMusicPlayer.View
                 targetType = args.InvokedItemContainer.Tag.ToString() switch
                 {
                     "Home" => typeof(HomePage),
+                    "Discover" => typeof(DiscoverPage),
                     "AddFolder" => typeof(AddFolderPage),
                     "MusicBrowse" => typeof(MusicBrowsePage),
                     "Folders" => typeof(FolderBrowsePage),
@@ -239,11 +282,56 @@ namespace WinUIMusicPlayer.View
             }
         }
 
+        private void Search_GotFocus(object sender, RoutedEventArgs args) =>
+            _searchComposition.Attach((AutoSuggestBox)sender, OnSearchInput);
+
+        private void Search_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+        {
+            if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput && !_searchComposition.IsComposing && args.CheckCurrent())
+                OnSearchInput(sender.Text);
+        }
+
+        private void OnSearchInput(string text)
+        {
+            if (MainFrame.Content is DiscoverPage discover)
+                discover.ViewModel.UpdateSearchSuggestions(text, ViewModel.GlobalSearchSuggestions);
+            else
+                ViewModel.UpdateGlobalSearchSuggestions(text);
+        }
+
+        private void Search_LostFocus(object sender, RoutedEventArgs args)
+        {
+            _searchComposition.Detach();
+            if (MainFrame.Content is DiscoverPage discover)
+                discover.ViewModel.CancelPendingSuggestions(ViewModel.GlobalSearchSuggestions);
+        }
+
+        private void Search_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+        {
+            if (args.SelectedItem is GlobalSearchSuggestionItem suggestion)
+                sender.Text = suggestion.QueryText;
+        }
+
         private void Search_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
         {
-            if (MainFrame.Content is not HomePage || string.IsNullOrWhiteSpace(args.QueryText)) return;
+            if (_searchComposition.IsComposing) return;
+            string query = (args.ChosenSuggestion is GlobalSearchSuggestionItem chosen ? chosen.QueryText : args.QueryText)?.Trim() ?? string.Empty;
+            if (query.Length == 0) return;
+
+            bool explicitOnline = args.ChosenSuggestion is GlobalSearchSuggestionItem { IsOnlineAction: true };
+            if (explicitOnline || MainFrame.Content is DiscoverPage ||
+                (MainFrame.Content is HomePage && ViewModel.AppViewModel.SongsSource.Count == 0 && ViewModel.HasEnabledOnDemandSources))
+            {
+                if (ViewModel.HasEnabledOnDemandSources)
+                {
+                    NavigateToDiscoverPage(query);
+                    return;
+                }
+            }
+
+            if (MainFrame.Content is not HomePage) return;
             ViewModel.AppViewModel.State.Browse.SourceFilterId = -1;
-            ViewModel.AppViewModel.SearchText = args.QueryText;
+            ViewModel.AppViewModel.SearchText = query;
             NavigateToMusicBrowsePage();
             if (MainFrame.Content is MusicBrowsePage browse) browse.SelectBarItem("song");
         }
@@ -349,6 +437,8 @@ namespace WinUIMusicPlayer.View
                 if (reportPage.CanNavigateBack) reportPage.NavigateBack();
                 return;
             }
+            if (MainFrame.Content is DiscoverPage discoverPage && discoverPage.ViewModel.TryGoBack())
+                return;
             if (MainFrame.Content is HomePage homePage && homePage.ViewModel.IsInDetailMode)
             {
                 homePage.CollapseDetail();

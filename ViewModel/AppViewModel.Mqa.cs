@@ -10,8 +10,13 @@ public partial class AppViewModel
     private Music? _mqaTrack;
     private bool _mqaCoreFailed;
 
-    public string MqaCoreDescription => _mqaCoreFailed
-        ? ToolUtils.GetString("MqaCoreFailed") : ToolUtils.GetString("MqaCoreDescription");
+    public string MqaCoreDescription => !MqaCoreAllowed
+        ? ToolUtils.GetString("LicenseMqaCoreLocked")
+        : _mqaCoreFailed
+            ? ToolUtils.GetString("MqaCoreFailed")
+            : ToolUtils.GetString("MqaCoreDescription");
+
+    partial void NotifyMqaCoreLicenseChanged() => OnPropertyChanged(nameof(MqaCoreDescription));
 
     internal void ApplyMqaState(MqaInfo info)
     {

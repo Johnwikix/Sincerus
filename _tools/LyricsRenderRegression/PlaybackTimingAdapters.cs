@@ -7,6 +7,7 @@ namespace WinUIMusicPlayer.Model
 {
     public sealed class Music
     {
+        public bool IsLiveStream => false;
         public int CueTrackNo { get; set; }
         public string CuePath { get; set; } = "";
         public bool IsCueTrack => CueTrackNo > 0;
@@ -29,6 +30,8 @@ namespace WinUIMusicPlayer.Model
         public LyricsFormat LyricsFormat => throw new InvalidOperationException();
         public LyricsDocument? ReadDocument() => throw new InvalidOperationException();
     }
+    public sealed record LyricsTranslationRecord(int Suppressed, string StorageKind, string? TranslationPathHash,
+        string? TranslationFileHash, int Override, string? TranslationLrc);
     public sealed class WebDavSource
     {
         public RemoteSourceKind Kind { get; }
@@ -56,6 +59,8 @@ namespace WinUIMusicPlayer.Services
     }
     public sealed class UnusedLyricsRepository
     {
+        public Task<LyricsTranslationRecord?> GetTranslationAsync(int id, string language, string bindingKey, CancellationToken token)
+            => throw new InvalidOperationException("Unexpected translation read");
         public Task<LyricsSnapshot> GetAsync(int id, CancellationToken token) => throw new InvalidOperationException("Unexpected database read");
         public Task<AutomaticLyricsRecord?> GetAutomaticAsync(int id, string kind) => throw new InvalidOperationException("Unexpected automatic cache read");
         public Task<bool> SaveAutomaticAsync(int id, string kind, string path, int sourceRevision, LyricsDocument document, long revision, CancellationToken token)
@@ -65,8 +70,10 @@ namespace WinUIMusicPlayer.Services
     }
     public sealed class WebDavLibraryService
     {
+        public bool HasPluginSidecarLyrics(WebDavSource source) => false;
+        public bool HasPluginServerLyrics(WebDavSource source) => false;
         public Task<(LyricsDocument? Document, bool SourceAvailable, bool RequestFailed, int SourceRevision)> ReadLyricsDocumentAsync(
-            Music music, RemoteSourceKind expectedKind, string order, CancellationToken token) => throw new InvalidOperationException("Unexpected remote lyrics access");
+            Music music, RemoteSourceKind expectedKind, string order, bool preferSidecar, CancellationToken token) => throw new InvalidOperationException("Unexpected remote lyrics access");
     }
     internal static class OneShotLyricsCache
     {

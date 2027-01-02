@@ -95,17 +95,17 @@ internal struct WAVEFORMATEXTENSIBLE_IEC61937
 [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
 internal unsafe partial interface IMMDeviceEnumerator
 {
-    int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection ppDevices);
-    int GetDefaultAudioEndpoint(int dataFlow, int role, out IntPtr ppEndpoint);
-    int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string pwstrId, out IntPtr ppDevice);
+    [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection ppDevices);
+    [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IntPtr ppEndpoint);
+    [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string pwstrId, out IntPtr ppDevice);
 }
 
 [GeneratedComInterface]
 [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
 internal unsafe partial interface IMMDeviceCollection
 {
-    int GetCount(out uint pcDevices);
-    int Item(uint nDevice, out IMMDevice ppDevice);
+    [PreserveSig] int GetCount(out uint pcDevices);
+    [PreserveSig] int Item(uint nDevice, out IMMDevice ppDevice);
 }
 
 [GeneratedComInterface]
@@ -114,18 +114,18 @@ internal unsafe partial interface IMMDevice
 {
     // 虚表槽位占位：Activate 实际经裸虚表调用（ResolveDevicePtr/ActivateAudioClient），
     // 但声明必须保留以维持 OpenPropertyStore/GetId 的槽位正确。
-    int Activate(IntPtr iid, int dwClsCtx, IntPtr pActivationParams, out IntPtr ppInterface);
-    int OpenPropertyStore(int stgmAccess, out IPropertyStore ppProperties);
-    int GetId([MarshalAs(UnmanagedType.LPWStr)] out string ppstrId);
+    [PreserveSig] int Activate(IntPtr iid, int dwClsCtx, IntPtr pActivationParams, out IntPtr ppInterface);
+    [PreserveSig] int OpenPropertyStore(int stgmAccess, out IPropertyStore ppProperties);
+    [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string ppstrId);
 }
 
 [GeneratedComInterface]
 [Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99")]
 internal unsafe partial interface IPropertyStore
 {
-    int GetCount(out uint cProps);
-    int GetAt(uint iProp, out PropertyKey pkey);
-    int GetValue(ref PropertyKey key, out PropVariant value);
+    [PreserveSig] int GetCount(out uint cProps);
+    [PreserveSig] int GetAt(uint iProp, out PropertyKey pkey);
+    [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
 }
 
 internal struct PropertyKey
@@ -329,48 +329,49 @@ internal sealed class WasapiDeviceList
         return obj ?? throw new InvalidOperationException($"COM 对象创建失败: {typeof(T).Name}");
     }
 
-    /// <summary>枚举活动渲染端点。失败返回空列表。</summary>
+    /// <summary>枚举活动渲染端点。部分结果无法用于确认端点身份，调用者须区分枚举失败与零端点。</summary>
     public static WasapiDeviceList Enumerate()
     {
         var list = new WasapiDeviceList();
         int apartment = Win32.CoInitializeEx(IntPtr.Zero, Win32.COINIT_MULTITHREADED);
-        int hr = Win32.CoCreateInstance(ref Unsafe.AsRef(in WasapiTypes.ClsidMmDeviceEnumerator), IntPtr.Zero,
-            Win32.CLSCTX_ALL, ref Unsafe.AsRef(in WasapiTypes.IidIMMDeviceEnumerator), out IntPtr enumPtr);
-        if (hr != 0 || enumPtr == IntPtr.Zero) { if (apartment >= 0) Win32.CoUninitialize(); return list; }
+        IntPtr enumPtr = IntPtr.Zero;
         try
         {
+            Marshal.ThrowExceptionForHR(Win32.CoCreateInstance(ref Unsafe.AsRef(in WasapiTypes.ClsidMmDeviceEnumerator),
+                IntPtr.Zero, Win32.CLSCTX_ALL, ref Unsafe.AsRef(in WasapiTypes.IidIMMDeviceEnumerator), out enumPtr));
             var enumerator = WrapAlive<IMMDeviceEnumerator>(enumPtr);
-            enumerator.EnumAudioEndpoints(WasapiTypes.ERender, WasapiTypes.DeviceStateActive, out var collection);
+            Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(WasapiTypes.ERender, WasapiTypes.DeviceStateActive, out var collection));
+            Marshal.ThrowExceptionForHR(collection.GetCount(out uint count));
+            if (count == 0) return list;
             string? defaultId = null;
-            if (enumerator.GetDefaultAudioEndpoint(WasapiTypes.ERender, WasapiTypes.EConsole, out IntPtr defaultPtr) == 0
-                && defaultPtr != IntPtr.Zero)
+            const int NotFound = unchecked((int)0x80070490);
+            int hr = enumerator.GetDefaultAudioEndpoint(WasapiTypes.ERender, WasapiTypes.EConsole, out IntPtr defaultPtr);
+            if (hr != NotFound)
             {
-                var defaultDevice = Wrap<IMMDevice>(defaultPtr);
-                if (defaultDevice != null) { try { defaultDevice.GetId(out defaultId); } catch { } }
-                Marshal.Release(defaultPtr);
-            }
-
-            collection.GetCount(out uint count);
-            for (uint i = 0; i < count; i++)
-            {
-                if (collection.Item(i, out var device) != 0) continue;
+                Marshal.ThrowExceptionForHR(hr);
                 try
                 {
-                    device.GetId(out string id);
-                    string name = GetFriendlyName(device) ?? $"WASAPI Device {i}";
-                    bool isDefault = defaultId != null && string.Equals(defaultId, id, StringComparison.OrdinalIgnoreCase);
-                    list.Devices.Add(new DeviceInfo((int)i, id, name, isDefault));
+                    Marshal.ThrowExceptionForHR(WrapAlive<IMMDevice>(defaultPtr).GetId(out var id));
+                    defaultId = id;
                 }
-                catch { }
+                finally { if (defaultPtr != IntPtr.Zero) Marshal.Release(defaultPtr); }
             }
+            for (uint i = 0; i < count; i++)
+            {
+                Marshal.ThrowExceptionForHR(collection.Item(i, out var device));
+                Marshal.ThrowExceptionForHR(device.GetId(out string id));
+                if (string.IsNullOrEmpty(id)) throw new InvalidOperationException("Missing WASAPI endpoint identity");
+                string name = GetFriendlyName(device) ?? $"WASAPI Device {i}";
+                bool isDefault = defaultId != null && string.Equals(defaultId, id, StringComparison.OrdinalIgnoreCase);
+                list.Devices.Add(new DeviceInfo((int)i, id, name, isDefault));
+            }
+            return list;
         }
-        catch { }
         finally
         {
-            Marshal.Release(enumPtr);
+            if (enumPtr != IntPtr.Zero) Marshal.Release(enumPtr);
             if (apartment >= 0) Win32.CoUninitialize();
         }
-        return list;
     }
 
     public static unsafe string? GetFriendlyName(IMMDevice device)
@@ -382,8 +383,7 @@ internal sealed class WasapiDeviceList
             PropVariant value = default;
             try
             {
-                store.GetValue(ref key, out value);
-                return value.AsString();
+                return store.GetValue(ref key, out value) == 0 ? value.AsString() : null;
             }
             finally
             {

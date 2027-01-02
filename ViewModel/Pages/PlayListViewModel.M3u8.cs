@@ -64,7 +64,7 @@ namespace WinUIMusicPlayer.ViewModel
 
         private async Task RunPlaylistFileOperationAsync(Func<CancellationToken, Task> operation, string errorKey)
         {
-            if (IsPlaylistOperationInProgress || !AppViewModel.IsInitialized) return;
+            if (!IsIdle || !AppViewModel.IsInitialized) return;
 
             IsPlaylistOperationInProgress = true;
             try

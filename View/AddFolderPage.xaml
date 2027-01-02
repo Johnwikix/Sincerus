@@ -36,7 +36,7 @@
                             <TextBlock Text="{x:Bind tools:ToolUtils.GetString('MusicSourcesAdd')}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <DropDownButton.Flyout>
-                            <MenuFlyout>
+                            <MenuFlyout x:Name="AddSourceFlyout" Opening="AddSourceFlyout_Opening">
                                 <MenuFlyoutItem Command="{x:Bind ViewModel.AddFolderCommand}" Text="{x:Bind tools:ToolUtils.GetString('MusicSourcesLocal')}">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE8B7;" />
@@ -148,21 +148,41 @@
                                                 <ToolTip x:Uid="OpenFolderToolTip" />
                                             </ToolTipService.ToolTip>
                                         </Button>
+                                        <Border
+                                            x:Name="ExternalImportIcon"
+                                            Width="40"
+                                            Height="40"
+                                            VerticalAlignment="Center"
+                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                            CornerRadius="10"
+                                            IsHitTestVisible="False"
+                                            Visibility="{x:Bind IsExternalImport, Mode=OneWay}">
+                                            <FontIcon
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.AccessibilityView="Raw"
+                                                FontSize="18"
+                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                Glyph="&#xE8B5;" />
+                                        </Border>
                                         <StackPanel
                                             Grid.Column="1"
                                             Margin="0"
                                             VerticalAlignment="Center">
                                             <TextBlock
+                                                x:Name="FolderNameText"
                                                 FontSize="15"
                                                 FontWeight="SemiBold"
-                                                Text="{x:Bind Name}"
+                                                Text="{x:Bind Name, Mode=OneWay}"
                                                 TextTrimming="CharacterEllipsis" />
                                             <TextBlock
+                                                x:Name="FolderPathText"
                                                 Margin="0,2,0,0"
                                                 FontSize="12"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind Path}"
-                                                TextTrimming="CharacterEllipsis" />
+                                                Text="{x:Bind Path, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis"
+                                                Visibility="{x:Bind tools:BindUtils.NonEmptyTextVisibility(Path), Mode=OneWay}" />
                                         </StackPanel>
                                         <StackPanel
                                             Grid.Column="2"

@@ -40,6 +40,9 @@
                             Background="{ThemeResource ControlFillColorSecondaryBrush}" Style="{StaticResource HomeSongActionButtonStyle}">
                             <FontIcon Glyph="&#xE70F;" FontSize="16" />
                             <Button.Flyout><MenuFlyout x:Name="CoverMenu">
+                                <MenuFlyoutItem x:Uid="ManualSongCover" Command="{x:Bind ViewModel.Editor.SetManualCoverCommand, Mode=OneWay}" />
+                                <MenuFlyoutItem x:Uid="RestoreSongCover" Command="{x:Bind ViewModel.Editor.ResetManualCoverCommand, Mode=OneWay}" />
+                                <MenuFlyoutSeparator />
                                 <MenuFlyoutItem x:Uid="HomeDetailsFindCover" Command="{x:Bind ViewModel.Editor.FindCoverCommand, Mode=OneWay}" />
                                 <MenuFlyoutItem x:Uid="HomeDetailsChooseCover" Command="{x:Bind ViewModel.Editor.ChooseCoverCommand, Mode=OneWay}" />
                                 <MenuFlyoutItem x:Uid="HomeDetailsExportCover" Command="{x:Bind ViewModel.Editor.ExportCoverCommand, Mode=OneWay}" />
@@ -60,23 +63,21 @@
                                 Command="{x:Bind ViewModel.PlayCommand, Mode=OneWay}" CommandParameter="{x:Bind ViewModel.PlayParameter, Mode=OneWay}">
                                 <FontIcon Glyph="&#xE768;" FontSize="16" />
                             </Button>
-                            <Button x:Name="FavoriteButton" x:Uid="HomeFavorite" Style="{StaticResource HomeSongActionButtonStyle}"
+                            <Button x:Name="FavoriteButton" Style="{StaticResource HomeSongActionButtonStyle}"
+                                AutomationProperties.Name="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.Music, ViewModel.Music.IsFavorite), Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.Music, ViewModel.Music.IsFavorite), Mode=OneWay}"
                                 Command="{x:Bind ViewModel.Music.UpdateFavouriteCommand, Mode=OneWay}" CommandParameter="{x:Bind ViewModel.Music, Mode=OneWay}">
-                                <FontIcon Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(ViewModel.Music.IsFavorite), Mode=OneWay}" Foreground="Red" FontSize="16" />
+                                <FontIcon Glyph="{x:Bind tools:BindUtils.FavoriteStateGlyph(ViewModel.Music, ViewModel.Music.IsFavorite), Mode=OneWay}" Foreground="Red" FontSize="16" />
                             </Button>
                             <Button x:Name="QueueButton" x:Uid="HomeAddToQueue" Style="{StaticResource HomeSongActionButtonStyle}"
                                 Command="{x:Bind ViewModel.QueueCommand, Mode=OneWay}" CommandParameter="{x:Bind ViewModel.Music, Mode=OneWay}">
                                 <FontIcon Glyph="&#xE710;" FontSize="16" />
                             </Button>
                             <Button x:Name="PlaylistButton" Style="{StaticResource HomeSongActionButtonStyle}"
+                                Command="{x:Bind ViewModel.SavePlaylistCommand, Mode=OneWay}" CommandParameter="{x:Bind ViewModel.Music, Mode=OneWay}"
                                 AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('FlyoutAddToPlaylist')}"
                                 ToolTipService.ToolTip="{x:Bind tools:ToolUtils.GetString('FlyoutAddToPlaylist')}">
                                 <FontIcon Glyph="&#xE8F1;" FontSize="16" />
-                                <Button.Flyout>
-                                    <MenuFlyout x:Name="PlaylistMenu"
-                                        extensions:MenuFlyoutExtensions.PrepareCommand="{x:Bind ViewModel.PreparePlaylistMenuCommand, Mode=OneWay}"
-                                        extensions:MenuFlyoutExtensions.ItemsSource="{x:Bind ViewModel.PlaylistMenuItems, Mode=OneWay}" />
-                                </Button.Flyout>
                             </Button>
                         </StackPanel>
                     </StackPanel>
@@ -97,20 +98,25 @@
                             <Button HorizontalAlignment="Stretch" ContentTemplate="{StaticResource WrappedActionText}" Content="{x:Bind tools:ToolUtils.GetString('SongVersionsLink')}" Command="{x:Bind ViewModel.LinkVersionCommand, Mode=OneWay}" />
                             <Button Grid.Column="1" HorizontalAlignment="Stretch" ContentTemplate="{StaticResource WrappedActionText}" Content="{x:Bind tools:ToolUtils.GetString('SongVersionsUseAuto')}" Command="{x:Bind ViewModel.UseAutomaticCommand, Mode=OneWay}" />
                         </Grid>
-                        <ListView Grid.Row="2" MaxHeight="360" ItemsSource="{x:Bind ViewModel.Versions, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.SelectedVersion, Mode=TwoWay}" SelectionMode="Single">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="vm:MusicVersionItem">
-                                    <StackPanel Spacing="4" Padding="0,8" Opacity="{x:Bind vm:MusicVersionItem.RowOpacity(Music.IsMissing), Mode=OneWay}">
-                                        <controls:MusicVersionHeadingPanel UseLayoutRounding="False">
-                                            <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{x:Bind StateText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        </controls:MusicVersionHeadingPanel>
-                                        <TextBlock Text="{x:Bind TechnicalInfo}" FontSize="12" />
-                                        <TextBlock Text="{x:Bind Path}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
+                        <StackPanel Grid.Row="2" Spacing="4">
+                            <CheckBox Content="{x:Bind tools:ToolUtils.GetString('SongVersionsShowUnavailable')}"
+                                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasUnavailableVersions), Mode=OneWay}"
+                                IsChecked="{x:Bind ViewModel.ShowUnavailableVersions, Mode=TwoWay}" />
+                            <ListView MaxHeight="360" ItemsSource="{x:Bind ViewModel.Versions, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.SelectedVersion, Mode=TwoWay}" SelectionMode="Single">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:MusicVersionItem">
+                                        <StackPanel Spacing="4" Padding="0,8">
+                                            <controls:MusicVersionHeadingPanel UseLayoutRounding="False">
+                                                <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{x:Bind StateText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </controls:MusicVersionHeadingPanel>
+                                            <TextBlock Text="{x:Bind TechnicalInfo}" FontSize="12" />
+                                            <TextBlock Text="{x:Bind Path}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </StackPanel>
                         <Grid Grid.Row="3" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
                             <Button HorizontalAlignment="Stretch" ContentTemplate="{StaticResource WrappedActionText}" Content="{x:Bind tools:ToolUtils.GetString('SongVersionsSetPreferred')}" Command="{x:Bind ViewModel.SetPreferredCommand, Mode=OneWay}" />
                             <Button Grid.Column="1" HorizontalAlignment="Stretch" ContentTemplate="{StaticResource WrappedActionText}" Content="{x:Bind tools:ToolUtils.GetString('SongVersionsSplit')}" Command="{x:Bind ViewModel.SplitVersionCommand, Mode=OneWay}" />

@@ -11,6 +11,11 @@ internal static class PlayerSessionChecks
         check(location.FindActive(requireUnique: true) is null && !Directory.Exists(preferred) && !Directory.Exists(local),
             "path probing does not create a database or directories");
 
+        string gatePath = Path.Combine(local, "LibraryAutomation", "player.gate");
+        Directory.CreateDirectory(Path.GetDirectoryName(gatePath)!);
+        using (File.Open(gatePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite))
+            check(!LibraryOwnership.IsPlayerWaiting(location), "another offline probe is not a player handoff");
+
         var session = new PlayerLibrarySession();
         using var stopping = new CancellationTokenSource();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -23,6 +28,7 @@ internal static class PlayerSessionChecks
             await db.ExecuteAsync("INSERT INTO Example VALUES(1)");
         }, FailBackup, Fail, Fail, stopping.Token);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        check(LibraryOwnership.IsPlayerWaiting(location), "player signals offline workers before opening");
         stopping.Cancel();
         var closing = session.CloseAsync(drained: true);
         try

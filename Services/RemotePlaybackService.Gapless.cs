@@ -4,6 +4,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services.RemoteSources;
 using WinUIMusicPlayer.Services.WebDav;
 using WinUIMusicPlayer.Utils;
 
@@ -17,23 +18,93 @@ public sealed partial class RemotePlaybackService
         public readonly Guid Id = Guid.NewGuid();
         public readonly WebDavPlaybackBridge Bridge;
         public readonly PlaybackSource Source;
+        public readonly int EffectiveSourceId;
         public readonly CancellationTokenSource Cancel = new();
         public readonly CancellationToken Token;
         public Task Monitor = Task.CompletedTask;
         public Task? Retirement;
         public long Generation;
         public int OwnsCandidateSlot;
+        public bool StoredOnDemand;
 
-        public StreamSession(WebDavPlaybackBridge bridge, PlaybackSource source, bool speculative)
+        public StreamSession(WebDavPlaybackBridge bridge, PlaybackSource source, int effectiveSourceId, bool speculative)
         {
             Bridge = bridge;
             Source = source;
+            EffectiveSourceId = effectiveSourceId;
             Token = Cancel.Token;
             OwnsCandidateSlot = speculative ? 1 : 0;
         }
     }
 
-    private async Task<StreamSession> OpenSessionAsync(Music music, bool speculative, CancellationToken token)
+    internal static RemotePlaybackTarget ToPlaybackTarget(WebDavSource source, RemoteTrack track) => new(
+        SourceId: source.Id,
+        ProviderId: source.EffectiveProviderId,
+        TrackHref: track.Href,
+        ResourceIdentity: WebDavLibraryService.GetResourceIdentity(track),
+        Extension: track.Extension.Length == 0 ? System.IO.Path.GetExtension(track.Href) : "." + track.Extension,
+        Length: track.Length,
+        ETag: track.ETag,
+        Modified: DateTimeOffset.TryParse(track.Modified, out var dt) ? dt : null,
+        IsEphemeral: false,
+        IsLiveStream: false);
+
+    internal Func<Music, bool, CancellationToken, Task<(WebDavSource Source, RemotePlaybackTarget Target, WebDavEntry Entry,
+        Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> Opener)>>? OpenEphemeralTargetAsync { get; set; }
+
+    private async Task<StreamSession> OpenSessionAsync(Music music, long? generation, CancellationToken token)
+    {
+        bool speculative = generation is null;
+        if (music.IsEphemeralOnline)
+        {
+            if (await library.FindOnlineDownloadAsync(music, token).ConfigureAwait(false) is { } match &&
+                await TryOpenDownloadAsync(match.Source, match.Store, speculative, token).ConfigureAwait(false) is { } local)
+                return local;
+            var ephemeralOpener = OpenEphemeralTargetAsync ?? throw new WebDavException("SourceUnavailable");
+            var (ephemeralSource, ephemeralTarget, ephemeralEntry, opener) = await ephemeralOpener(music, speculative, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return await OpenTargetSessionAsync(ephemeralSource, ephemeralTarget, ephemeralEntry, opener,
+                trackMissing: false, speculative, token).ConfigureAwait(false);
+        }
+        var (source, track) = await library.ResolveAsync(music).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        bool storedOnDemand = track.SeenRun == "ondemand";
+        // 已收藏的点播在探测 Range 时就可能失败。候播在真正交接时才改变当前会话的失败策略。
+        if (storedOnDemand && !speculative)
+        {
+            lock (_gate)
+            {
+                if (generation == _generation) _activeOnDemand = true;
+            }
+        }
+        var target = ToPlaybackTarget(source, track);
+        var session = await TryOpenDownloadAsync(source, library.StoredDownload(source, track), speculative, token)
+            .ConfigureAwait(false) ?? await OpenTargetSessionAsync(source, target, WebDavLibraryService.ToEntry(track),
+            library.CreateAudioOpener(source, track), track.Missing, speculative, token).ConfigureAwait(false);
+        session.StoredOnDemand = storedOnDemand;
+        return session;
+    }
+
+    private async Task<StreamSession?> TryOpenDownloadAsync(WebDavSource source, PluginDownloadStore? store,
+        bool speculative, CancellationToken token)
+    {
+        if (store == null || await Task.Run(store.TryOpen, token).ConfigureAwait(false) is not { } file) return null;
+        // Keep the online queue identity and the same gapless transport. All bytes come from the open local handle.
+        var target = new RemotePlaybackTarget(source.Id, source.EffectiveProviderId, store.ResourceId,
+            store.ResourceId, System.IO.Path.GetExtension(file.Name), file.Length, "", null, IsEphemeral: true);
+        var entry = new WebDavEntry(store.ResourceId, "", false, target.Length, "", null);
+        return await OpenTargetSessionAsync(source, target, entry, null, false, speculative, token, file).ConfigureAwait(false);
+    }
+
+    private async Task<StreamSession> OpenTargetSessionAsync(
+        WebDavSource source,
+        RemotePlaybackTarget target,
+        WebDavEntry entry,
+        Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>>? opener,
+        bool trackMissing,
+        bool speculative,
+        CancellationToken token,
+        System.IO.FileStream? download = null)
     {
         bool leased = false, handedOff = false;
         WebDavPlaybackBridge? bridge = null;
@@ -41,13 +112,22 @@ public sealed partial class RemotePlaybackService
         {
             await _sessionSlots.WaitAsync(token).ConfigureAwait(false);
             leased = true;
-            var (source, track) = await library.ResolveAsync(music).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            string resource = WebDavLibraryService.GetResourceIdentity(track);
-            var session = await RemoteReadSession.CreateAsync(library.CreateAudioOpener(source, track),
-                WebDavLibraryService.ToEntry(track), cache, resource, source.Kind != RemoteSourceKind.WebDav, token,
-                speculative, cacheOnly: track.Missing || (speculative && library.IsSourceOffline(source.Id))).ConfigureAwait(false);
+            bool probeRange = !target.IsLiveStream && target.CanSeek && source.Kind != RemoteSourceKind.WebDav;
+            bool cacheOnly = !target.IsEphemeral && (trackMissing || (speculative && library.IsSourceOffline(source.Id)));
+            Func<string, CancellationToken, Task<bool>>? bindMediaVersion = null;
+            if (!target.IsEphemeral && source.Kind == RemoteSourceKind.Plugin && entry.IsPluginFile &&
+                (entry.ETag.Length == 0 || entry.HasMediaVersion))
+                bindMediaVersion = (version, ct) => library.TryBindPluginAudioVersionAsync(source, entry, version, ct);
+
+            var session = download != null
+                ? RemoteReadSession.FromDownload(download, entry, cache, target.ResourceIdentity, speculative)
+                : await RemoteReadSession.CreateAsync(opener!, entry, cache, target.ResourceIdentity, probeRange, token,
+                    speculative, cacheOnly: cacheOnly, allowCache: !target.IsEphemeral,
+                    bindMediaVersion: bindMediaVersion, configurationRevision: source.ConfigurationRevision,
+                    trustWebDavLength: source.Kind == RemoteSourceKind.WebDav && target.CanSeek && !target.IsLiveStream).ConfigureAwait(false);
             bridge = new WebDavPlaybackBridge(session, speculative);
+            download = null; // Bridge owns the session and its file from here.
             if (!speculative && !session.HasCompleteCache && library.IsSourceOffline(source.Id) &&
                 !await library.EnsureAvailableAsync(source, token).ConfigureAwait(false))
                 throw new WebDavException("SourceUnavailable");
@@ -56,13 +136,13 @@ public sealed partial class RemotePlaybackService
             var transport = new StreamSession(bridge, new PlaybackSource
             {
                 Kind = PlaybackSourceKind.Http,
-                ResourceId = resource,
+                ResourceId = target.ResourceIdentity,
                 Location = bridge.Location,
-                FileExtension = track.Extension.Length == 0 ? System.IO.Path.GetExtension(track.Href) : "." + track.Extension,
-                ContentLength = session.Entry.Length,
-                ETag = session.Entry.ETag,
-                CanSeek = session.CanSeek
-            }, speculative);
+                FileExtension = target.Extension,
+                ContentLength = target.IsLiveStream ? -1 : session.Entry.Length,
+                ETag = target.IsEphemeral ? "" : session.Entry.ETag,
+                CanSeek = !target.IsLiveStream && session.CanSeek
+            }, source.Id, speculative);
             handedOff = true;
             return transport;
         }
@@ -70,11 +150,14 @@ public sealed partial class RemotePlaybackService
         {
             if (!handedOff)
             {
-                try { if (bridge is not null) await bridge.DisposeAsync().ConfigureAwait(false); }
+                try
+                {
+                    if (download != null) await download.DisposeAsync().ConfigureAwait(false);
+                    if (bridge is not null) await bridge.DisposeAsync().ConfigureAwait(false);
+                }
                 finally
                 {
                     if (leased) _sessionSlots.Release();
-                    if (speculative) _candidateSlot.Release();
                 }
             }
         }
@@ -97,13 +180,22 @@ public sealed partial class RemotePlaybackService
         using (opening)
         {
             await slot.ConfigureAwait(false);
-            var session = await OpenSessionAsync(music, speculative: true, opening.Token).ConfigureAwait(false);
-            lock (_gate)
+            bool handedOff = false;
+            try
             {
-                if (_shutdown is null && !opening.IsCancellationRequested) return _candidate = session;
+                var session = await OpenSessionAsync(music, generation: null, opening.Token).ConfigureAwait(false);
+                handedOff = true;
+                lock (_gate)
+                {
+                    if (_shutdown is null && !opening.IsCancellationRequested) return _candidate = session;
+                }
+                await RetireSessionAsync(session, stopEngine: false).ConfigureAwait(false);
+                throw new OperationCanceledException(opening.Token);
             }
-            await RetireSessionAsync(session, stopEngine: false).ConfigureAwait(false);
-            throw new OperationCanceledException(opening.Token);
+            finally
+            {
+                if (!handedOff) _candidateSlot.Release();
+            }
         }
     }
 
@@ -137,8 +229,11 @@ public sealed partial class RemotePlaybackService
             bool playing = renderProgress.Playing;
             _active = incoming is not null;
             _music = next;
+            _activeSourceId = incoming?.EffectiveSourceId ?? 0;
+            _activeOnDemand = next?.IsEphemeralOnline == true || incoming?.StoredOnDemand == true;
             _intent = playing;
-            _needsRestart = _holdFailedProgress = _resumedOccurrence = _canResumeOccurrence = false;
+            _needsRestart = _holdFailedProgress = _resumedOccurrence = false;
+            _canResumeOccurrence = incoming is not null;
             _failedPositionMs = _startPositionMs = 0;
             _snapshot = null;
             _engineEpoch = incoming is null ? 0 : renderProgress.Epoch;
@@ -148,6 +243,7 @@ public sealed partial class RemotePlaybackService
                 if (ReferenceEquals(_candidate, incoming)) _candidate = null;
                 ReleaseCandidateSlot(incoming);
                 _playbackOccurrence = generation;
+                _confirmedOccurrence = generation;
                 _snapshot = renderProgress with { Epoch = -generation, Playing = playing, SeekId = 0, PlaybackId = generation };
             }
 

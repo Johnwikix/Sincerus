@@ -1,4 +1,5 @@
 using SQLite;
+using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.Model;
 
 namespace WinUIMusicPlayer.ViewModel
@@ -53,6 +54,21 @@ namespace WinUIMusicPlayer.Services
         public event Action? RemoteSyncDataChanged;
         public ViewModel.AppViewModel PlaylistPublication => AppViewModel;
         public WebDav.RemoteAudioCache PlaylistAudioCache => _playlistAudioCache;
+
+        internal async Task<bool> CheckPreparedRemoteAsync(Music track, Func<Task> afterProbe)
+        {
+            var batch = new M3u8ImportBatch();
+            var remote = new Dictionary<int, PreparedPlaylistRemote>();
+            MusicPlaylistFile.Entry entry = new(track.Path, null, null, null, null);
+            await PrepareM3u8TracksAsync([entry], batch, new(), remote, default);
+            await afterProbe();
+            bool available = false;
+            await _dbConnection.RunInTransactionAsync(tx =>
+                available = VerifyPreparedPlaylistRemote(tx, track.Id, batch, remote, []));
+            if (available != (batch.ProbedRemoteAvailability.TryGetValue(track.Id, out var published) && published.Exists))
+                throw new InvalidOperationException("Cache probe and publication disagree.");
+            return available;
+        }
         public void EnablePlaylistPublication() => AppViewModel = new();
         private void PublishRecommendationPreferencesChanged() { }
         private static void LocalizeUnknownTags(List<Music> songs) { }

@@ -1,3 +1,600 @@
+## 2027-01-02 联合审查修复：在线封面缓存失效与重解析点安全、队列排空及发现页/解封装边界问题
+
+- `Services/WebDavLibraryService*.cs`、`Services/StartupCoordinator.cs`、`Utils/CoverLoadQueue.cs`、`Utils/ToolUtils.RemoteCovers.cs` 新增同步事件 `OnlineCoversInvalidated` 与在线纪元（`_onlineCacheEpoch`）并在入队、解码、UI 派发全链路校验，防止音源撤权或配置变更时投递过期在线封面；在线权限校验纳入队列并发限流（4 槽）、同请求去重与 `ShutdownAsync` 排空，并发同键曲目复用热像素/缩略图，损坏的在线原图缓存自动剔除并回退上游恢复。
+- `Services/WebDav/WebDavCachePaths.cs`、`Helper/CoverDiskMaintenance.cs`、`Helper/PlaybackCoverCache.cs`、`Helper/CoverEncodedData.cs`、`Model/AppSettings.cs` 严格限定在线缩略图归属为规范 `od2_<64hex>_{1..1280}.bmp`（避免清理/配额淘汰误删无关 `.bmp`），全路径拦截缓存目录与文件的重解析点/Junction，按 `AppSettings.CacheRevision` 阻断 `A → B → A` 缓存迁移后的旧代回写，并在缩略图原图回退路径执行 8 MiB `OnlineCatalogCoverLimit` 上限。
+- `View/DiscoverPage.xaml(.cs)`、`View/Controls/MusicCoverControl.xaml.cs`、`View/Controls/DownloadBadge.cs`、`Utils/CoverScrollViewport.cs`、`View/SubView/AddPlayListDialog.xaml.cs` 为收藏电台 `PinnedRows` 补齐 `SetRealized` 回收清理，修正 `ShowPreviewThumbnail` 借用位图释放顺序，为下载徽章补充卸载取消与候选录音续扫，优化宿主定向通知为 `HashSet` 与复用缓冲区，并强化选择器模式单次使用守卫。
+- `AudioConverters/FFmpegAudioConverter.cs`、`Libraries/FFmpeg/x64/BUILD_INFO.txt`、`_tools/SourcePluginRegression/Program.cs` 补齐本地探测/转码 `format_whitelist` 的 `matroska,webm` 支持、修正 FFmpeg 构建说明，并让 `SourcePluginRegression` 对已退役的 `--lx-catalog` 及未知参数明确报错退出（退出码 2）；同步扩充 `SmtcCoverRegression`、`StatsCoverUiRegression`、`DiscoverUiRegression` 对应回归用例。
+
+## 2027-01-02 修复首页与发现页封面首次淡入动画，新增在线封面独立缩略图缓存并优化发现页滚动卡顿
+
+- `Helper/FadingCoverPresenter.cs`、`View/Controls/MusicCoverControl.xaml.cs` 在首次加载（`Image.Source == null` 且采用居中裁切）时回退检查父容器有效尺寸，恢复首页卡片/侧边图与发现页封面的首次淡入过渡；`DiscoverLayoutView.xaml`、`DiscoverPage.xaml`、`DiscoverDetailBar.xaml`、`DiscoverPage.Video.cs` 补全 `EnableFadeTransition="True"`，默认模板回收时同步 `SetRealized` 并保留圆角裁切对象至真正卸载。
+- `Services/WebDav/WebDavCachePaths.cs`、`Helper/CoverDiskMaintenance.cs`、`Helper/CoverEncodedData.cs`、`Services/WebDavLibraryService*.cs`、`Utils/CoverRequest.cs`、`Utils/ToolUtils.RemoteCovers.cs`、`Utils/CoverLoadQueue.cs`、`Services/StartupCoordinator.cs` 为在线发现页封面新增独立缩略图缓存目录 `<MusicCoverCache>\WebDav\OnlineThumbnails`、带来源权限校验的独立内存像素缓存与首下即解单次 WIC 解码路径，纳入配额淘汰与手动清空管理，并在音源变更/重载时清理在线内存缓存。
+- `Utils/CoverScrollViewport.cs`、`Utils/LibraryCoverScope.cs`、`Utils/VisibleCoverLoader.cs`、`View/DiscoverPage.xaml.cs`、`View/DiscoverPage.Layout.cs` 将新挂载卡片的宿主可见性检查改为定向单播，启用发现页快速滚动节流、低优先级位图派发、按需边缘色计算与受限 `WriteableBitmap` 复用池（切源/卸布局时立即清空）。
+- `View/Controls/DownloadBadge.cs`、`View/Controls/DiscoverLayoutView.xaml.cs`、`View/SubView/AddPlayListDialog.xaml.cs` 合并下载徽章后台检查并复用自定义布局操作槽按钮，同时在歌单选择弹窗关闭后解绑事件委托避免多轮 WinRT 引用环延迟回收；补充 `HomeUiRegression`、`StatsCoverUiRegression`、`SmtcCoverRegression`、`DiscoverUiRegression` 对应回归用例。
+
+## 2027-01-02 内置 FFmpeg 启用 Matroska/WebM 解封装支持
+
+- `build/ffmpeg-network.sh`、`Libraries/FFmpeg/build-audio-net.sh`、`Libraries/FFmpeg/build-audio.sh` 在 `--enable-demuxer` 中启用 `matroska`（`matroska,webm`）。
+- 使用 FFmpeg `n9.0.1` 源码重新构建并更新 `Libraries/FFmpeg/x64/avformat-63.dll`（同步更新 `BUILD.md`、`BUILD_INFO.txt`），使音频内核、频谱/MIR 分析及 FFmpeg 元数据探测能够按容器魔数识别并解码 Matroska/WebM 音频（含扩展名误标为 `.mp3` 的 WebM/Opus 文件）。
+
+## 2027-01-02 移除仓库内置 LX 示例并更新外部来源插件指引
+
+- 删除 `docs/SourcePluginSamples/lx-online/`（已迁出为独立仓库 `SincerusLX`），`docs/SourcePluginSamples/` 仅保留 `openlist` 示例。
+- `README.md`、`README.en.md`、`docs/MusicSourcePluginGuide.md`、`docs/PluginGuide.md` 补充 `SincerusSiren`（塞壬唱片）与 `SincerusLX` 独立仓库链接。
+- `_tools/SourcePluginRegression/SampleChecks.cs`、`DownloadChecks.cs`、`Program.cs` 移除对 `docs/SourcePluginSamples/lx-online` 的路径依赖，保留指南清单/UI v1 校验、OpenList 示例检查与 v3/UI 降级回归覆盖。
+
+## 2027-01-01 发现页识别并优先播放本地录音
+
+- `LocalRecordingResolver.cs`、`LocalRecordingMatch.cs` 在收藏关联的歌曲内按录音码或完整标签与时长筛选可用文件，排除歧义、已拆分和已退役版本。
+- `DownloadBadge.cs`、`DiscoverPresenter.cs`、`DiscoverPage.xaml`、`DiscoverLayoutView.xaml`、`MusicActionProjection.cs` 和七种语言资源复用列表查询，曲库副本显示已下载及本地音质，标记独立于来源的下载能力。
+- `PlaybackCoordinator*.cs`、`PlaybackQueueState.cs` 在自动音质下为点播、队列和智能过渡优先选用匹配录音，保留原在线出现项，文件不可用时回退原来源，尊重指定版本、来源和音质。
+- `SavePlayState.cs`、`PlaybackStatePersistence.Online.cs`、`MusicDatabaseService.cs` 在队列快照保留录音码和单曲音质，兼容旧快照，重启播放时重新匹配。
+
+## 2027-01-01 跨来源收藏识别与歌曲版本管理
+
+- `Services/MusicActions`、`SongVersionStore.Automatic.cs` 优先沿用来源映射，按录音标识或完整标签与时长批量识别未入库单曲，写入时重新核对歌曲，尊重手动拆分，同插件的独立账号不借用对方的在线收藏。
+- `LibraryDatabaseMigration*.cs`、`Automation/Protocol.cs`、`Music.cs`、`MusicDatabaseService.Scanning.cs`、`ToolUtils.cs` 将曲库与 CLI 支持版本同步到 v35，记录可选 ISRC 和显式清理状态。同路径新文件不复用已清理版本，保留旧收藏、歌单、历史和歌词。
+- `WebDavLibraryService*.cs`、`LibraryQueries.cs`、`MusicDetailControl.xaml`、`MusicDetailsViewModel.cs` 默认隐藏不可用副本，可展开管理。来源恢复后沿用原有偏好，全部不可用时保留代表项，首次切换版本也能共享已加载的歌词草稿。
+- `SourcePlugins/AccountProjection.cs` 直接按声明字段取最后一个值，减少重复 JSON 键处理的临时分配，保留状态与账号身份字段的唯一性校验。
+
+## 2027-01-01 修复音乐来源页外部导入行图标缺失与标题偏上
+
+- `View/AddFolderPage.xaml` 为外部导入虚拟行补充与本地文件夹及远程来源一致的 40×40 非交互式导入图标徽章（`&#xE8B5;`），并通过 `BindUtils.NonEmptyTextVisibility(Path)` 折叠空路径文本，使标题在卡片内垂直居中对齐。
+- `_tools/FolderBrowserUiRegression` 补充生产 `AddFolderPage` 外部导入行图标对齐、空路径折叠、垂直居中、卡片等高及 500×540 窄窗布局回归校验。
+
+## 2027-01-01 修复账号读取接口因上游嵌套重复 JSON 键失败
+
+- `Services/SourcePlugins/AccountApi.cs`、`SourceAccountProfile.cs`、`AccountProjection.cs`、`AccountPlaylistPicker.cs` 放宽账号读取响应的整树重复键解析，改为对状态码、身份/归属、订阅状态、写入回执与投影输出逐项执行唯一性/去重校验，避免上游非关键字段重复键（如网易云 `updateFrequency`）导致个性化推荐回退。
+- `_tools/SourcePluginRegression/SourceAccountChecks.cs` 补充嵌套重复键兼容与状态码/身份重复键拒绝回归用例。
+
+## 2027-01-01 修复下载写标中断清理、封底保留与歌词插件限流
+
+- `MusicDownloadTagWriter.cs` 在复制中断时清理本次创建的暂存文件，替换正面封面时保留其他图片，跳过不可写文件的元数据请求，隔离内嵌歌词解析失败。
+- `LyricsPlugin.cs`、`LyricsPluginTransport.cs` 按原排序只保留前 32 个候选目录，同一域名的并发限流取较晚的重试时间。
+
+## 2027-01-01 发现页与已下载的本地版本共享收藏
+
+- `PluginDownloadStore.cs`、`MusicDownloadBackend.cs`、`DownloadBadge.cs` 按点播来源和曲目 ID 核对实际下载文件，兼容旧记录，支持稍后扫描入库。
+- `DownloadLinkService.cs`、`DownloadVersionLinks.cs`、`MusicDatabaseService.OnDemand.cs` 将已入库文件与对应在线版本关联到同一首歌，保留收藏、用户首选和手动拆分。仅下载不会导入歌曲，也不修改来源账号收藏。
+
+## 2027-01-01 在线音源下载自动写入音乐标签、封面与歌词
+
+- `Services/RemoteSources/MusicSourceModels.cs`、`Services/SourcePlugins/SourcePluginManifest.cs`、`JintMusicSourceProvider.cs`、`OnlineTrackProjection.cs`、`MusicDatabaseService.OnDemand.cs` 扩展点播条目与 `resolveDownload.tags` 的可选标签字段（专辑艺术家、流派、音轨号、碟号、年份、封面与歌词）。
+- `Services/MusicDownloadTagWriter.cs`、`MusicDownloadTransfer.cs`、`MusicDownloadBackend.cs` 在提交 `ondemand`（或显式提供 `tags`）下载前，自动合并曲目/`getTrack`/专辑详情、封面与歌词并通过 ATL 原子写入音频标签，保留 `tree` 来源（如 OpenList）原始文件不变，并由 `PluginDownloadStore` 记录写标后的文件大小与时间戳。
+- `docs/SourcePluginSamples/lx-online/kuwo.js` 补全 `trackNumber`、`year` 与专辑 `albumArtist` 提取；更新 `docs/MusicSourcePluginGuide.md` 与 `_tools/SourcePluginRegression` 回归用例。
+
+## 2027-01-01 修复发现页插件插画显示为占位图
+
+- `MusicSourcePluginService.cs` 启用和重新加载来源时保留扫描阶段校验的本地封面资源表。
+
+## 2027-01-01 音乐来源支持播放器内扫码登录
+
+- `SourceAccountProfile.cs`、`AccountApi.cs`、`SourcePluginManifest.cs` 新增可选的 v4 账号声明、受限读取和会话缓存，保留 v3 插件协议。
+- `WebDavConnectionDialog.xaml`、`WebDavConnectionViewModel.cs`、`WebDavLibraryService.Providers.cs` 支持扫码、取消、退出和按来源保存凭据，旧版外部配对来源升级时需首次扫码并重新确认权限。
+- `AccountPlaylistPicker.cs`、`OnlineDiscoveryService.Requests.cs`、`JintMusicSourceProvider.cs` 支持播放器内确认并写入在线歌单，以及读取校验过的插件插画。
+
+## 2027-01-01 修复音源播放续签、下载与发现页返回
+
+- `LyricsLoader.cs`、`LyricsPlugin*.cs` 保留在线曲目身份，直播跳过搜词，稳定歌词插件扫描和并发限流。
+- `HostHttpProxy.cs`、`WebDavCertificates.cs` 统一证书固定与连接地址校验，支持有界解压、媒体类型及同源 307/308 正文重放。
+- `RemoteReadSession.cs`、`OnlinePlaybackResolver.cs`、`ExpiringStreamOpener.cs` 等区分禁用拖动与跳过探测，修复重认证降档，续签锁定原档并统一拒绝 HLS 和非 GET 媒体。
+- `OnlineAudioQuality.cs`、`PluginDownloadStore.cs`、`Discover*.cs`、`DownloadBadge.cs` 保留自定义音质排序，统一嵌套安装下载目录，按能力提供下载并恢复多个货架。
+- `docs/SourcePluginSamples`、插件指南及 `_tools` 同步示例、协议参考、发布夹具、资源门禁和回归用例。
+
+## 2026-12-31 稳定发现页顶栏和首页返回布局
+
+- `View/DiscoverPage.xaml`、`DiscoverPage.Layout.cs` 固定常规宽度下的来源和音质选择器，窄屏按可用宽度收缩、换行。
+- `View/DiscoverPage*.cs`、`View/Controls/DiscoverShelf.xaml(.cs)` 用 ScrollViewer 恢复横排位置，避免自定义首页重复构建，默认和自定义首页返回时先恢复滚动、货架和焦点再显示结果。
+- `_tools/DiscoverUiRegression/MatrixSurfaceChecks.cs`、`MatrixRouteChecks.cs`、`DiscoverRowChecks.cs` 实测菜单展开、音质切换、七语文案和滚动返回后的首帧布局。
+
+## 2026-12-31 全局在线播放音质回退与播放接口下载
+
+- `Model/OnlineAudioQuality.cs`、`SaveSettings.cs`、`State/GeneralPreferencesState.cs`、`Services/SettingsCoordinator.cs`、`Services/Online/OnlinePlaybackResolver.cs`、`Services/RemoteSources/OnlineQualityFallback.cs`、`Services/WebDavLibraryService.Providers.cs` 新增并持久化全局在线播放音质偏好（自动、FLAC 24-bit、FLAC、320 kbps、128 kbps；旧配置默认自动），在线点播、已入库点播与解析器均支持当前档位不可用时完整回退到最好可用音质。
+- `View/DiscoverPage.xaml`、`DiscoverPage.Layout.cs`、`DiscoverPage.xaml.cs`、`ViewModel/Pages/DiscoverViewModel.cs`、`Strings/*/Resources.resw` 在发现页顶栏恢复全局在线音质选择器并适配窄屏换行与七语资源。
+- `Services/MusicDownloadBackend.cs`、`ViewModel/MusicDownloadViewModel.cs` 让手动下载默认选中与当前在线播放音质匹配的档位；`docs/SourcePluginSamples/lx-online` 新增基于播放接口的 `320k`/`128k` 下载与最高可用音质回退。
+
+## 2026-12-31 标记已下载的在线歌曲
+
+- `DownloadBadge.cs`、`DiscoverPage.xaml`、`DiscoverLayoutView.xaml`、`MusicListRowControl.xaml`、`MainPage.xaml` 在发现页、歌曲行、当前队列和播放栏显示已下载对勾，支持七种语言提示。
+- `WebDavLibraryService.Downloads.cs`、`MusicDownloadBackend.cs` 复用插件的本地下载记录。保存后通知同曲条目，切回窗口时复查已显示的图标，普通缓存不计作下载。
+
+## 2026-12-31 插件记忆下载目录并优先播放已下载文件
+
+- `PluginDownloadStore.cs`、`MusicDownloadBackend.cs`、`MusicDownloadViewModel.cs` 按插件记住上次选择的文件夹，在插件的 `.state` 下按来源和曲目记录下载结果，不写入曲库数据库。
+- `WebDavLibraryService.Availability.cs`、`RemotePlaybackService.Gapless.cs`、`RemoteReadSession.cs` 在点播、收藏和无缝候播时优先读取对应的本地文件，文件失效时沿用原有播放流程。
+- `DiscoverUiRegression`、`RemotePlaybackRegression` 覆盖跨歌曲恢复目录、取消选择、失效目录、账号隔离、离线读取及文件失效回退。
+
+## 2026-12-31 在线音源手动下载与同源音质回退
+
+- `Services/SourcePlugins`、`Services/RemoteSources`、`docs/MusicSourcePluginGuide.md` 增加可选的单曲下载协议，独立校验来源、下载资格和音质，保留现有插件的播放接口。
+- `Services/MusicDownloadBackend.cs`、`MusicDownloadTransfer.cs` 按来源给出的顺序逐档回退，复核账号和曲目，验证传输完整性后保存。取消、失败均清理临时文件，不覆盖已有文件。
+- `Controls/PlaybackMoreButton`、`View/DiscoverPage`、`DiscoverLayoutView`、`Services/MusicCommands.cs` 增加单曲下载入口。`MusicDownloadDialog` 可选择音质和目录、查看进度、取消并查看实际保存的音质。
+- `docs/SourcePluginSamples/openlist` 支持有权限访问的原文件。`_tools/SourcePluginRegression`、`_tools/DiscoverUiRegression` 等补充下载授权、回退、文件保存和界面回归。
+
+## 2026-12-31 恢复在线音源的实时频谱
+
+- `DesktopLyrics/DesktopLyricsWindow.xaml.cs`、`ViewModel/Pages/PlayingDetailViewModel.cs` 让任务栏与播放详情页订阅远程曲目的实时频谱。沿用播放器的 PCM 分析结果，无需音源插件额外请求。
+
+## 2026-12-31 修复点播队列恢复、底栏导航和在线歌单选择
+
+- `Services/RemotePlaybackService.cs` 区分恢复队列与活动会话。重启、断流和无缝切回本地后，首次播放可重新开流。
+- `Services/StartupCoordinator.cs`、`MusicDatabaseService.cs` 等待音源注册后再加载点播封面。临时队列校验来源身份和授权后按当前插件版本更新封面键。
+- `View/MainPage.xaml`、`LibraryNavigationService.cs`、`Services/Online` 和 `DiscoverViewModel` 按当前曲目和来源打开专辑或歌手。支持已入库的点播曲目，保留本地和目录曲库导航。
+- `Services/SourcePlugins`、`docs/SourcePluginSamples/lx-online` 支持从单曲详情读取歌手 ID 和专辑 ID，缺少 ID 时按原来源检索。
+- `View/SubView/NativePlaylistDialog`、`NativePlaylistPickerViewModel.cs` 固定歌单弹窗内容尺寸并适配小窗口，自动读取后续歌单，添加成功自动关闭，结果不明时禁止重复提交。
+
+## 2026-12-31 统一音源插件清单，扩展 LX 发现页
+
+- `Services/SourcePlugins` 只接收当前 schema 3，分别检查目录曲库、媒体曲库、点播及电台、直链解析器的导出。统一执行隔离与权限批准，移除旧版清单、浏览器选歌单和错误兼容分支。
+- `Services/Online` 和 `ViewModel/Pages/Discover*` 统一根节点续页和搜索能力。在线歌单改由清单声明，账号来源使用播放器原生确认。
+- `docs/SourcePluginSamples/lx-online` 增加新歌榜、排行榜、歌手专辑、简介和专辑回跳，完善 VIP、封面、分区容错与播放日志。OpenList 保持目录曲库，`_tools/LxSource` 生成同一版本的清单。
+
+## 2026-12-31 在线歌曲权限、封面与分级日志
+
+- `Services/RemotePlaybackService*.cs` 和 `Services/PlaybackCoordinator.cs` 在点播插件确认单曲不可用时跳过该项，已收藏的在线歌曲也适用。网络或账号错误不会连续跳过队列，单次媒体请求失败不会把整源标为离线。
+- `Services/SourcePlugins/HostHttpProxy.cs` 和 `Services/RemoteSources/ExpiringStreamOpener.cs` 区分匿名媒体链接失效和账号认证失败，避免撤销其他歌曲和封面正在使用的会话。
+- `Services/SourcePlugins/JintMusicSourceProvider.cs` 和 `Services/WebDavLibraryService.Providers.cs` 为可用性探测传递独立原因，保留手动测试时的账号验证。
+- `View/Controls/DiscoverLayoutView.xaml` 在单行副标题中显示插件提供的标记，默认布局保留原有角标。
+- `Services/ApplicationLogging.cs` 为主日志增加来源类别、大小滚动和分级配置，`JintPluginRuntimePool.cs` 新增调试与错误日志，限制条数和输出内容。
+
+## 2026-12-31 修复起播暂停、播放回执和多版本搜索
+
+- `Services/PlaybackCoordinator.cs`、`Services/PlaybackCommands.cs` 保留首帧前暂停的曲目，连续播放与暂停按实际回执处理，取消未发出的暂停不会阻塞起播确认，暂停回执丢失后仍可恢复原曲并记录播放。CUE 失败重试保留采样区间并更新播放编号。
+- `External/AudioPlayer`、`Services/IpcService.cs`、`Player/AudioPlayer.exe` 增加独立的恢复命令，重复 Play 不会反向暂停。播放器与主程序需同步更新。
+- `Services/AutomationHost/PlaybackAutomationService.cs`、`Services/RemotePlaybackService.cs` 据实际控制回执报告失败或冲突，单一候选为当前曲目时禁用手动切歌。
+- `Services/StartupCoordinator.cs`、`Services/ShutdownCoordinator.cs` 在来源插件启动前登记停机回调，消费者停止后再排空来源服务。
+- `Services/LibraryProjectionService.cs` 统一歌曲、专辑、艺人和自动选版歌单的多版本搜索，保留来源限制，减少单版本搜索分配。
+- `External/Lyricify.Lyrics.Helper` 省略缺失的可选歌手字段，兼容已有歌词 JSON。
+- `Strings`、`Style/ComboBoxNMenuFlyoutStyle.xaml` 修正七种语言的歌词缓动说明和菜单快捷键列宽绑定。
+
+## 2026-12-31 停止读取旧插件目录
+
+- `Services/SourcePlugins`、`Services/Shaders`、`Services/Automation/SavedShaders.cs` 仅从 `Plugins\Sources` 和 `Plugins\Shaders` 加载音乐来源、背景着色器及各自的隔离记录。
+- 旧 `SourcePlugins`、`ShaderBackgrounds` 目录及其内容原样保留，不自动迁移。要继续使用旧目录中的插件，请将所需插件文件夹放入对应的新目录。
+
+## 2026-12-31 修复插件兼容性、歌词重试与音效预设同步
+
+- `Services/PluginDirectoryWatchers.cs`、`Services/SourcePlugins`、`Services/Shaders` 在目录改名或文件保留时间戳时仍能热加载。未装完的同 ID 插件不再遮住可用旧版，播放器和命令行均检查新旧两份隔离记录。
+- `Services/Lyrics/LyricsPlugin*.cs`、`LyricsOnlineSearch.cs` 按歌曲身份隔离临时曲目的无结果缓存，避免限流等待触发误熔断，支持日期格式的 Retry-After、UTF-8 BOM 和半秒进位，拒绝本地及单标签主机名。
+- `Model/DspQuickPreset.cs`、`DspSettingsViewModel`、`ControlActions.cs` 同步设置页与播放栏的预设，保留小数宽度，混响限制为单声道或双声道，离线识别旧 Radio 参数。
+- `Model/HeadphoneCatalog.cs` 按有序频率网格单次遍历重采样。
+
+## 2026-12-31 统一插件目录，支持自动歌词来源排序与音效数据包
+
+- `Services/PluginDirectories.cs`、`GeneralSettingsControl.xaml` 在「常规 → 高级」打开统一插件目录，按 Sources、Shaders、Lyrics、Audio 分类。
+- `Services/SourcePlugins`、`Services/Shaders`、`Services/Automation/SavedShaders.cs` 同时扫描新旧目录，保留热加载、原隔离记录及 CLI 只读兼容。
+- `Services/Lyrics`、`LyricsSettingsControl.xaml` 让自动匹配与手动检索共用可排序、可停用的在线来源。声明式插件需用户启用，旧配置保留原顺序，已有自动歌词缓存继续复用。
+- `Services/AudioPlugins`、`Model/HeadphoneCatalog.cs`、`DspSettingsViewModel` 等加载耳机型号、目标曲线、均衡器和快速音效预设，保留内置选项。
+- `docs/PluginGuide.md`、`docs/AudioPluginGuide.md` 说明安装、兼容性和示例。歌词与音效插件文件变更后需重启应用。
+
+## 2026-12-31 托盘收藏菜单不再重复显示歌名
+
+- `Controls/NotifyIconControl.xaml`、`Utils/BindUtils.cs` 让托盘收藏项只显示操作文案，保留电台固定和收藏状态未知时的提示。其他入口文案不变。
+
+## 2026-12-31 发现页详情页头与封面动效
+
+- `View/Controls/DiscoverDetailBar.xaml` 统一艺术家与专辑页头。封面旁显示标题、资料和播放操作，歌手名可直接打开作品页，窄窗口下操作栏移到封面下方。
+- `View/DiscoverPage.xaml` 移除发现页悬浮预览，保留行内操作。首页悬浮预览和轮播继续使用原有交互。
+- `View/Controls/DiscoverCardMotion.cs`、`Behaviors/CoverGridMotion.cs` 将本地网格缩放动效用于发现页横排和网格卡片，回收时还原，并遵循系统动画设置。
+- `Utils/CoverScrollViewport.cs` 修复返回专辑网格后封面变空的问题。滚动容器误报未加载时，核对当前窗口的可见祖先和裁剪范围。
+
+## 2026-12-30 发现页预览、封面与在线详情
+
+- `View/DiscoverPage.Preview.cs`、`View/Controls/HomeSongPreview.xaml` 在发现页复用首页歌曲悬浮卡片，保留发现页原有命令。轮播图未改动。
+- `ViewModel/Pages/DiscoverViewModel.cs`、`DiscoverViewModel.Layout.cs` 在提交搜索后显示分类，布局按钮图标随操作切换。
+- `View/Controls/DiscoverDetailBar.cs`、`Services/SourcePlugins/JintMusicSourceProvider.cs` 支持可选的歌手与专辑资料、关联节点及只读 MV 信息。未提供详情的来源保留原布局。
+- `Utils/CoverLoadQueue.cs`、`Utils/VisibleCoverLoader.cs` 在权限校验后优先读取在线封面缓存，返回详情前一页时避开网络排队，仍可见的失败请求最多重试一次。
+
+## 2026-12-30 在播放器内选择在线歌单
+
+- `View/SubView/NativePlaylistDialog.xaml`、`ViewModel/NativePlaylistPickerViewModel.cs` 在播放器内显示当前歌曲和可添加的歌单，支持翻页、明确选择后确认以及结果反馈。
+- `Services/PlaylistPicker.cs`、`Services/Online/OnlineDiscoveryService.Requests.cs` 让支持原生选择的来源直接使用新窗口，旧来源继续使用自己的选择器。本地歌单、爱心与多选行为保持不变。
+- `Services/SourcePlugins/NativePlaylistPicker.cs` 通过同一 Windows 用户的命名管道向本机助手申请单曲票据。翻页和提交前重新核对来源，提交结果未知时不重试。
+
+## 2026-12-30 托盘菜单、发现页卡片和在线歌单
+
+- `Controls/NotifyIconControl.xaml` 让当前歌曲与收藏项共用左边距和最大宽度，长标题显示省略号。
+- `View/DiscoverPage.xaml`、`View/Controls/DiscoverLayoutView.xaml` 将卡片标题与歌手名各限制为一行，悬停显示全文，避免操作栏错位。
+- `Services/PlaylistPicker.cs`、`View/SubView/AddPlayListDialog.xaml` 为支持的点播单曲加入在线歌单入口，选择在线操作不会写入本地曲库。
+- `Services/SourcePlugins`、`Services/Online/OnlineDiscoveryService.Requests.cs` 支持 v3 的可选 `openPlaylistPicker` 导出，打开前复核来源和曲目身份。旧插件保留原有操作。
+
+## 2026-12-30 发现页滚动续页与返回定位
+
+- `View/DiscoverPage.Paging.cs`、`View/DiscoverPage.xaml` 在单源搜索和详情接近底部时自动续页，短列表自动补满，失败保留已加载内容并显示重试。首页和聚合搜索仍保留“查看更多”。
+- `View/Controls/DiscoverLayoutView.xaml.cs`、`ViewModel/Pages/DiscoverLayoutPreview.cs` 只为新行创建布局数据，累计超过 200 条仍使用插件布局，单次响应限制不变。修复返回后首行封面偶尔空白。
+- `ViewModel/Pages/DiscoverPresenter.cs`、`Services/Online/OnlineTrackProjection.cs` 按需创建歌曲预览，允许已滚出视口且未被其他位置使用的预览对象回收。
+- `ViewModel/Pages/DiscoverViewModel.Loading.cs`、`Services/Online/DiscoveryPageCache.cs` 取消 1000 条重置，缓存保留连续的前几页，返回时从缺失页续取并恢复滚动锚点。
+
+## 2026-12-30 修复首页悬浮卡片收起时的封面跳变
+
+- `View/HomePage.xaml.cs`、`View/Controls/HomeSongPreview.xaml.cs` 按实际封面边缘对齐动画，矮窗口展开时居中裁切，收起时恢复原图比例和位置。
+- `_tools/HomeUiRegression/HoverFrameChecks.cs`、`PreviewLayoutChecks.cs` 在普通和矮视口下逐帧核对封面与原缩略图的四条边。
+
+## 2026-12-29 发现页导航与首页卡片悬停
+
+- `View/DiscoverPage.xaml`、`ViewModel/Pages/DiscoverViewModel.cs` 将来源、刷新和布局合并到共用页头，移除音质下拉框，沿用自动音质。仅输入有效关键词且有多个类别时显示分类。
+- `View/Controls/DiscoverShelf.xaml`、`View/Controls/DiscoverLayoutView.xaml.cs` 让横排忽略滚轮，保留按钮翻页和返回位置，统一“查看更多”的文字和箭头。
+- `View/BrowseHost.cs`、`View/DiscoverPage.xaml.cs` 在发现页搜索、进入详情和返回时复用本地页面过渡，遵循系统动画设置。
+- `View/Controls/FeaturedCarousel.xaml`、`View/HomePage.xaml.cs` 将轮播箭头与三张推荐卡的悬停区域分开，预览期间保持轮播暂停。
+
+## 2026-12-29 发现页列表与翻页交互
+
+- `View/DiscoverPage.xaml`、`View/Controls/DiscoverLayoutView.xaml` 对齐时长和操作列，收藏沿用本地红心。单击封面或双击歌曲行播放，单击歌单、专辑和歌手仍进入详情。
+- `View/Controls/DiscoverShelf.xaml` 为默认和来源布局提供左右翻页按钮，隐藏横排滚动条。
+- `View/DiscoverPage.Restoration.cs`、`ViewModel/Pages/DiscoverViewModel.Navigation.cs` 复用标题栏返回入口，移除重复的详情返回按钮及命令。
+
+## 2026-12-29 洛雪酷我自定义发现页
+
+- `docs/SourcePluginSamples/` 保留 OpenList 和 LX · 酷我音乐，后者沿用原 ID 升级至 v3，新增四个浏览分区、歌单搜索与详情，修正歌手详情，并提供六页自定义布局。已有来源仍需主动启用布局。
+- `View/DiscoverPage.Layout.cs` 对齐行内搜索框和来源选择器，`View/Controls/MusicCoverControl.xaml.cs` 让歌手封面按布局要求显示为圆形。
+- `_tools/SourcePluginRegression/` 覆盖分区降级、翻页、同 ID 升降级，增加可选的在线目录检查。
+
+## 2026-12-29 统一曲目操作与发现页导航
+
+- `Services/MusicActions/` 统一批量身份查询、按需入库、收藏和歌单编辑，按受理顺序执行，提交结果不明时先核对数据库。
+- `Services/MusicActionUiService.cs` 和 `View/MainPage.xaml` 将待核实操作独立于消息提示保留。重试采用实际提交的收藏目标，新歌单编号未经确认时须重新选择，批量取消逐项汇总。
+- `Services/MusicActionProjection.cs`、`Services/PlaylistPicker.cs` 和 `Strings/` 在收藏状态未知时先重读，选择目标歌单时显示已有曲目数。固定电台保留原副标题和标签。
+- `Services/RemoteSources/`、`Model/SavePlayState.cs` 和 `View/SubView/WebDavConnectionDialog.xaml` 校验恢复队列的来源归属，防止旧账号曲目误交给新账号。已有个人数据的来源更换账号或服务器需另建来源。
+- `Services/WebDavLibraryService.Providers.cs` 仅向点播插件提供当前清单声明的凭据字段，无密钥字段的点播会话跳过凭据库读取。
+- `App.xaml.cs`、`Services/MusicDatabaseService*.cs`、`Services/LastFm/`、`Services/RemoteSync/` 复用现有数据库和账户同步流程，合并提交后的界面通知，无曲库迁移。
+- `Services/MusicAction*.cs`、`Services/MusicCommands.cs`、`ViewModel/` 和 `View/` 让首页、发现、播放栏、托盘、详情和曲库共享收藏状态与操作，发现页可直接把歌曲加入歌单。
+- `View/DiscoverPage.xaml(.cs)` 修复首行漏订阅及隐藏分组继续接收收藏通知的问题。释放页面时解除原生控件的集合监听。
+- `ViewModel/Pages/Discover*.cs`、`View/DiscoverPage*.cs` 和 `View/MainPage*.cs` 统一发现页内和主窗口返回，恢复搜索草稿、分类、列表位置和焦点，显式切换来源重置历史。
+- `Services/Online/DiscoverDataSession.cs` 和 `OnlineDiscoveryService*.cs` 按来源和访问代次核验缓存，取消过期请求，追加分页时识别重复游标并支持重试。
+- `View/DiscoverPage.xaml`、`ViewModel/Pages/DiscoverActions.cs` 支持从带专辑标识的歌曲查看专辑，播放时保留分组顺序和重复歌曲的实际点击位置。
+- `Services/SourcePlugins/`、`Services/RemoteSources/` 按包和脚本分别校验 v3 来源，热更新按同一版本替换，限制 Jint 池并发并回收已失效的会话。
+- `Services/MusicActions/`、`Services/WebDavLibraryService*.cs` 和 `Utils/Cover*.cs` 隔离不同账号的临时封面，按权限和启用代次拒绝旧卡片操作。
+- `Services/SourcePlugins/DiscoverLayout*.cs`、`View/Controls/DiscoverLayoutView.xaml` 和 `Strings/` 支持 UI v1 布局校验与原生预览。浏览型 v3 来源仅显示声明且可用的检索类别。
+- `View/DiscoverPage*.cs`、`View/Controls/DiscoverLayoutView.xaml(.cs)` 和 `ViewModel/Pages/Discover*.cs` 支持单一来源定制首页、搜索、节点和歌手、专辑、歌单详情，沿用宿主搜索框、导航与曲目操作，单页异常保留已有结果并恢复默认布局。
+- `ViewModel/Pages/DiscoverViewModel.Loading.cs`、`View/DiscoverPage.Layout.cs` 和 `View/Controls/DiscoverLayoutView.xaml.cs` 在搜索页返回时复用同一视口并优先显示首批结果，保留相同的分类控件，更多菜单按需创建。
+- `Services/Online/DiscoverLayoutSettings.cs` 和 `DiscoverActionScope.cs` 默认关闭定制布局。可按来源切换或从布局按钮菜单全局关闭，换源、换账号或更新插件后拒绝旧卡片操作。
+- `ViewModel/AppViewModel.cs`、`ViewModel/Controls/MusicDetailsViewModel.cs` 和 `Controls/PlaybackMoreButton.xaml.cs` 在启动就绪时刷新恢复曲目的收藏与歌单命令。
+- `Services/PlaylistPicker.cs`、`MainWindow.xaml.cs`、`View/MainPage.xaml` 和 `Strings/` 统一歌单选择与新建，显示重复、部分成功及重试结果，取消后恢复原按钮焦点。下一首仍只修改播放队列。
+- `Services/MusicActions/MusicActionService.cs` 增加独立的运维禁写开关，默认不禁用编辑，不改变播放或布局选择。
+- `docs/MusicSourcePluginGuide.md` 和 `docs/SourcePluginSamples/` 提供 v3 布局协议、兼容说明和两个可独立安装的布局示例。
+- `Model/AppSettings.cs` 将默认封面目录延迟到首次读取，排序或已指定封面路径时不再触发包存储访问，默认位置不变。
+- `Services/WebDavLibraryService.Providers.cs` 和 `Services/RemoteSources/ExpiringStreamOpener.cs` 统一已入库在线版本重播时的来源校验和流地址更新。
+- `_tools/MusicActionRegression/`、`_tools/DiscoverUiRegression/` 和 `_tools/HomeUiRegression/` 增加隔离曲库、跨页操作、取消、失败恢复及实际音频桥重播回归。
+
+## 2026-12-29 重设发现页并对齐播放栏云图标
+
+- `View/DiscoverPage.xaml(.cs)`、`ViewModel/Pages/DiscoverViewModel.cs` 和 `Strings/` 按来源能力显示分类页签，整合搜索与来源选择，调整浏览、结果和详情布局，补齐空结果及重试提示。
+- `Services/LibraryNavigationService.cs`、`View/MainPage.xaml.cs` 允许从发现页无来源提示直接进入音乐来源管理。
+- `View/MainPage.xaml(.cs)` 修复主播放栏缺少音频格式信息时云图标偏右，常规和紧凑布局均与曲目信息左对齐，同步更新 `_tools/LocalControlsUiRegression/` 布局回归。
+
+## 2026-12-29 移除 LX 维基共享资源示例
+
+- `docs/SourcePluginSamples/` 移除仅含三条固定录音的 `lx-commons`。已安装的副本不受影响。
+
+## 2026-12-29 在线搜索联想与 LX 点播
+
+- `docs/SourcePluginSamples/lx-online/` 和 `archive-audio/` 分别接入酷我与互联网档案馆的在线检索，可从歌手、专辑详情进入曲目列表。酷我插件采用 pdone 收录的杰翔脚本的酷我分支。
+- `Services/SourcePlugins/`、`Services/RemoteSources/`、`Services/Online/OnlineDiscoveryService.cs` 和 `docs/MusicSourcePluginGuide.md` 新增可选的 `suggest` 接口，旧插件默认关闭。
+- `View/`、`ViewModel/Pages/` 和 `Strings/` 在发现页的两个搜索框按来源与类别提供联想，区分输入草稿与已提交的分页查询，增加无结果提示。其他页面输入时不发送在线联想请求。
+
+## 2026-12-29 新增可搜索的 LX 维基共享资源示例
+
+- `docs/SourcePluginSamples/lx-commons/` 可直接复制到来源插件目录，搜索 `Apollo` 或 `Bach`，点播时通过 LX 事件接口向维基共享资源解析原始 Ogg 音频。
+
+## 2026-12-29 修复来源扫描、连接、缓存与插件兼容问题
+
+- `Services/SourcePlugins/JintMusicSourceProvider.cs`、`SourcePluginManifest.cs`、`docs/SourcePluginSamples/openlist/` 和 `MusicDatabaseService.RemoteCatalog.cs` 拒绝损坏、重复或未完成的分页，避免把未读到的曲目标为缺失。OpenList 示例更新至 1.0.1，已有本地副本需手动替换。
+- `MusicDatabaseService.WebDav.cs` 修正保存含表情符号的扫描目录时误解绑歌曲的问题。此前已解绑的歌曲可在修复后重新扫描恢复。
+- `WebDavConnectionViewModel.cs`、`WebDavLibraryService.Providers.cs` 和 `WebDavSourcesControl.xaml.cs` 统一地址比较方式，异步读取已保存的凭据状态，浏览目录时复用登录会话，只向目录树返回文件夹。重新编辑 WebDAV 连接时保留原有的证书确认。
+- `View/MainPage.LibraryNavigation.cs` 修复返回曲库时专辑或艺术家详情页的返回按钮失效。
+- `RemoteReadSession.cs`、`RemoteResourceVersion.cs` 和 `MusicDatabaseService.WebDav.cs` 使用实际下载时的强 ETag 校验插件音频缓存，文件版本或来源配置变化后重新验证。
+- `WebDavSourcesViewModel.cs` 和 `OnlineDiscoveryService.cs` 避免插件热更新重复刷新。`JintPluginRuntimePool.cs` 为模块初始化接入取消、连续失败隔离和探针清理，按需加载加密模块。`HostHttpProxy.cs` 区分系统代理和请求目标，继续校验目标网络与重定向。
+- `_tools/LxSource/`、`Services/Online/OnlinePlaybackResolver.cs` 和 `docs/MusicSourcePluginGuide.md` 提供 LX 的 `inited`、`musicUrl` 接口子集离线转换，支持在自有曲目目录中搜索或按已知曲目 ID 解析。转换后仍需确认域名并测试连接，不附带曲库。
+- `_tools/*Regression/` 更新来源、播放、歌词等回归工程的测试适配，新增分页、目录范围、重试、缓存、运行时初始化、代理和 LX 转换用例。
+
+## 2026-12-28 非全量入库在线搜索、电台与直链解析源架构改造（二期）
+
+- `Services/RemoteSources/*`、`Services/SourcePlugins/*` 将插件清单扩展至 Schema v2，正式启用 `catalogMode: "ondemand"` 与独立直链解析器 `"resolver"`（`search`、`browse`、`getCollection`、`getTrack`、`resolveStream`、`resolveByMetadata`、音质声明），并在 `JintPluginRuntimePool` 隔离交互车道与后台扫描车道。
+- `Model/PinnedRadioStation.cs`、`Model/WebDavSource.cs`、`Model/Music.cs`、`Services/LibraryDatabaseMigration*.cs`、`Services/MusicDatabaseService.OnDemand.cs` 升级曲库至 v34，新增独立收藏电台表 `PinnedRadioStation`、来源路由偏好列（首页展示/参与搜索/解析优先级）以及试听临时不入库、收藏/加歌单按需单曲物化机制。
+- `Services/Online/*`、`Services/RemotePlaybackService*.cs`、`Services/PlaybackCoordinator*.cs`、`Services/PlaybackProgressService.cs`、`Services/LyricsRefreshService.cs`、`Services/PlaybackStatePersistence.cs`、`Services/LastFm/LastFmPlaybackBridge.cs` 支持临时在线点播、直播电台无时长 `LIVE` 态（禁用 Seek/Gapless/Scrobble）、多解析器优先级回退、经 `HostHttpProxy` 代理的在线封面缓存与混合队列跨重启恢复。
+- `View/DiscoverPage.xaml`、`ViewModel/Pages/DiscoverViewModel.cs`、`View/MainPage.xaml*`、`View/HomePage.xaml*`、`ViewModel/Pages/HomeViewModel.cs` 新增条件可见的独立「发现」页（未启用在线源时完全隐藏）、全局搜索在线显式触发入口，以及首页异步在线电台、Last.fm 库外延伸发现（点击延迟解析）与在线精选货架，并解除 0 本地文件用户的空库全屏拦截。
+- `Strings/*/Resources.resw`、`docs/SourcePluginSamples/{radiobrowser,jamendo,resolver-template}/`、`docs/MusicSourcePluginGuide.md` 补齐 7 语言资源、官方 Radio Browser / Jamendo / Resolver 模板示例与开发文档。
+- 独立代码审查与加固：修复无缝候播失败时 `_candidateSlot` 租约泄漏与退出死锁、物化曲目收藏未同步 `Song` 表及取消收藏失效、跨线程更新绑定属性、首次播放重复 `resolveStream`、退出阶段先释放插件运行时池、`PluginExecutionConstraint` 复用槽位限额未重置、`HasExport` 字符串误判、直播流 SMTC 时间轴越界与 EOF 紧循环重试、临时在线播放态跨重启恢复以及 `DiscoverViewModel` / `HomeViewModel` 取消与空态并发问题。
+
+## 2026-12-28 网络音乐来源插件化（进程内 Jint 4 沙箱与 OpenList 示例）
+
+- `Model/WebDavSource.cs`、`Model/PlayList.cs`、`Services/LibraryDatabaseMigration*.cs` 将曲库结构升级至 v33，新增插件来源标识、配置 JSON、权限哈希与歌单来源提供者字段，并为存量内置源自动回填 `builtin:*`。
+- `Services/RemoteSources/*`、`Services/WebDavLibraryService*.cs`、`Services/RemotePlaybackService.Gapless.cs`、`Services/LyricsRefreshService.cs` 抽象统一来源注册表与 `catalog`/`tree`（及二期预留 `ondemand`）提供者接口，支持插件曲库扫描、Range 元数据探测、直链过期自动续签、封面与侧车/服务端歌词，并在插件移除后保留已缓存曲目的离线播放。
+- `Services/SourcePlugins/*` 基于进程内 Jint 4（禁用 CLR / `eval` / 文件系统，自定义内存 ES Module 加载器与语句/CPU/取消/内存分配约束）实现「文件夹即插件」扫描、300ms 防抖热重载、崩溃/异常自动隔离与统一 `HostHttpProxy`（域名白名单、私网/云元数据 SSRF 阻断、跨源重定向凭据剥离、`{{secret*}}` 占位符受控展开与 TLS 证书固定）。
+- `View/AddFolderPage.xaml`、`View/SubView/WebDavSourcesControl.xaml`、`View/SubView/WebDavConnectionDialog.xaml`、`ViewModel/Pages/WebDavConnectionViewModel.cs`、`ViewModel/Pages/WebDavSourcesViewModel.cs` 和七种语言资源新增动态插件入口、权限说明与变更复审、全 `x:Bind` 动态表单渲染及插件异常诊断提示。
+- `docs/SourcePluginSamples/openlist/`、`docs/MusicSourcePluginGuide.md`、`_tools/SourcePluginRegression/` 新增官方 OpenList（AList v3）示例插件、开发文档与自动化沙箱/安全/真机端到端回归；兼容性：存量 4 个内置网络源保留原生实现并无感迁移至 v33。
+
+## 2026-12-27 释放播放页更多菜单的音效绑定
+
+- `PlayingDetailControl.xaml.cs`、`PlaybackMoreButton.xaml.cs` 在播放页销毁时停止更多菜单的独立绑定，释放被全局事件订阅保留的 DSP 视图模型，快速返回时仍可复用菜单。
+
+## 2026-12-27 修复播放页重建时的资源累积和智能过渡封面回跳
+
+- `MainPage.xaml`、`PlaybackOverlay`、`PlayingDetailControl.xaml`、`NowPlayingCanvas.cs` 让播放页复用窗口内的 SDR 画布和共享图形设备，退出时暂停并按原期限释放页面，透明歌词只创建图像表面。
+- `DspSettingsViewModel.cs` 在编辑音效时按需创建提交计时器，离开编辑会话时停止计时并解绑事件。
+- `GaplessSource.cs`、`PlaybackEngine.cs` 跳过跨越歌曲交接的进度采样，避免智能过渡期间封面和背景短暂回到上一首，同步更新 `AudioPlayer.exe` 和哈希。
+
+## 2026-12-27 耳机校正预设支持 JSON 导入导出
+
+- `CurveEditor.xaml`、`CurveEditor.xaml.cs` 将统一前级增益输入框左对齐，预设操作在窄窗口下自动换行。
+- `ConvolutionCurveViewModel.cs`、`CurvePresetFile.cs`、`CurvePresetService.cs` 支持导入和导出单个曲线预设，同名导入自动加编号，保留本机前级增益和设备绑定。
+
+## 2026-12-27 减少反复进出歌单详情时的原生合成资源占用
+
+- `Style/BtnStyle.xaml`、`View/Controls/MusicListRowControl.xaml` 将歌曲行六个操作按钮的圆角背景与内容分层，减少重复创建的圆角裁剪，保留主题配色、焦点和按压动效。
+- `_tools/HomeUiRegression/PlaylistRowChecks.cs` 补充歌曲行按钮的键盘焦点、悬停、按压与回收后命令检查。[播放列表回归](../_tools/PlaylistCoverRegression/README.md) 记录逐项对照与混合切换结果。
+
+## 2026-12-27 修正艺术家和专辑详情页头计数
+
+- `MusicGroupDetailViewModel.cs` 按详情列表统计歌曲、专辑和艺术家，排除已隐藏的缺失文件和重复版本，并随来源和搜索结果更新。
+
+## 2026-12-27 稳定播放列表页头并减少切换时的模板与封面分配
+
+- `PlayListPage`、`PlaylistOverviewItem` 恢复页头控件默认高度，排序框按最长译文预留宽度。列表播放和更多按钮沿用轻量背景，补齐悬停、按压和回弹动画。
+- `PlayListViewModel`、`PlaylistOverviewProjection` 和 `PlayListPage` 在浏览时复用排序投影和虚拟化容器，隐藏时暂停绑定并释放封面，手排编辑时切回共享集合。快速切换布局和进入手排编辑时保留当前浏览位置。
+- `LibraryCoverScope`、`VisibleCoverLoader`、`CoverLoadQueue` 和 `AlbumCoverBehavior` 在页面内限量复用已脱离图片控件的位图，完整重写像素后显示，离页清空。
+- [播放列表回归](../_tools/PlaylistCoverRegression/README.md) 覆盖页头尺寸、动画、模板与位图复用。隔离主工程预热后连续 10 轮混合切换未新建总览模板，仍有封面像素复制。
+
+## 2026-12-27 播放列表总览支持列表视图和独立排序（#38）
+
+- `PlayListPage`、`PlaylistOverviewItem` 和七种语言资源增加紧凑列表、布局切换、排序及编辑时的上移和下移，仅当前布局加载歌单和封面。
+- `PlayListViewModel`、`PlaylistOverviewProjection` 和 `MusicDatabaseService` 分离总览排序与共享手排，按名称或添加顺序浏览不改写手排，移动时校验并保存顺序。
+- `SaveSettings`、偏好状态和 `SettingsSnapshotFactory` 记住布局与排序。新用户默认网格和添加顺序，旧配置保留网格和原手排。
+
+## 2026-12-27 曲库与详情列表退役时释放文本排版
+
+- `ListTextLayout.cs`、曲库四个页签和分组、歌单详情在最终释放列表前清理已实现曲目行和卡片的 DirectWrite 文本布局，快速返回和正常滚动继续复用。
+
+## 2026-12-27 解除旧网格和首页卡片对曲目的监听
+
+- `MusicGroupGridCardControl`、`HomeCarouselTile` 在确认卸载后停止绑定跟踪，重新挂载时恢复更新。
+- `HomePage` 最终释放时回收推荐栏和轮播缩略图的歌曲模板绑定，避免多次导航后曲目保留失效监听。
+
+## 2026-12-26 释放播放详情标题画布并避免空歌词占用显存
+
+- `AnimatedTextBlock.cs` 在播放详情销毁时断开标题模板与 Win2D 画布的引用，临时离页仍可复用。
+- `AdvanceLyricsCanvasControl.Transparent.cs` 在歌词为空时清除旧画面，不再创建全尺寸透明表面，保留导航和歌词淡入淡出。
+- `_tools/PlaybackHdrProbe` 覆盖标题重挂与销毁、空歌词和占位行切换，并同步背景着色器绑定。
+
+## 2026-12-26 修正自动化任务交接、回执权限和跨页检查
+
+- 任务调度与曲库锁（`JobActions`、`LibraryOwnership`）区分短暂争用和播放器接管，等待在途操作结束再确认取消，按原任务档位检查重放和回执。
+- 命令入口与着色器（`AutomationCommands`、`SavedShaders`、`McpServer`）要求带请求编号的远程扫描明确授权联网，隐藏低权限结果中的诊断路径。
+- 播放与输出（`PlaybackAutomationService`、`AudioControlEvidence`、`AudioPlayer`）核实队列项和音频流代次，处理取消、迟到回调和设备枚举失败。
+- `WebDavLibraryService`、`MusicDatabaseService.WebDav` 和 `RemoteAutomation` 仅在完整枚举并复核配置后标记缺失，按本次扫描结果结算任务。
+- `LyricSidecarUsers`、`TransferSource` 检查同名音频的歌词文件冲突，转码预演在单次请求内复用受保护的共用音源摘要。
+- `AutomationFavoriteEdits` 和 `SmartActions` 校验收藏清单的实际匹配结果，动态歌单暂停后需显式刷新。
+- `CatalogActions.Files` 与 `DiagnosticSession` 为丢失文件多页检查复用临时索引，避免每页重新分组。
+
+## 2026-12-26 释放歌曲行卸载后保留的文本控件
+
+- `View/Controls/MusicListRowControl.xaml.cs` 和 `View/Controls/TrackBadges.xaml.cs` 在确认卸载后停止绑定跟踪，解除文字缩放服务和曲目对旧文本控件的引用。
+- `_tools/HomeUiRegression/CompositionLifetimeChecks.cs` 验证歌曲行换曲重挂、宽窄切换和卸载后文本控件的回收。
+
+## 2026-12-26 转码、设备传输、独立扫描与远程同步
+
+- `External/Sincerus.Cli` 和 `Services/Automation` 新增 5 个工具，read / export / write 共 70 / 79 / 151 个，其中 126 个提供双模入口。联网访问远程服务的独立请求需显式授权。
+- `JobActions.Durable.cs`、`HeadlessAutomation.cs` 和 v32 迁移增加任务明细、阶段、续做校验与设备台账。独立进程不启动播放器和音频引擎。
+- `Transfer*.cs` 和 `FFmpegAudioConverter.cs` 支持七种本地音频转换、CUE 分轨与单向增量传输。二档预演，三档执行，MTP 仍需本体运行。
+- `ScanActions*.cs` 支持扫描已登记的本地根、离线重试音频分析。歌单导入在退出后也能扫描新媒体、展开独立 CUE 并核实完整缓存。
+- `RemoteAutomation.cs` 和 `RemoteSyncService*.cs` 支持指定来源扫描、远程歌单和已保存的冲突分页与修订校验。独立双端删除须先查快照再预演，提交返回待同步状态。
+
+## 2026-12-26 播放器启停、歌词工具、离线设置与音频输出
+
+- `External/Sincerus.Cli` 和 `Services/Automation` 增加 21 个 MCP 工具，read / export / write 共 69 / 76 / 146 个。108 个可用两种路由，其中 6 个受参数或目标限制。
+- `ControlAutomationService*.cs` 和 `AppControl.cs` 支持显式启动、退出、唤醒播放、选择输出和预演 DSP 设置。更新音频引擎与 IPC，按设备身份复核选择，修复 WASAPI 默认设备标记。
+- `Lyric*.cs` 和 `BatchEngine.Lyrics.cs` 增加来源、译文、错配、校验、内容与 LRC 导出，导入、偏移和音译复用计划与批次撤销。
+- `SettingsSchema.cs` 和 `SavedSettings.cs` 共用设置描述，离线仅可改启动页与默认列表。静态着色器检查复用清单、资源边界、隔离与保存参数，不触发编译或 GPU。
+
+## 2026-12-26 音频分析查询、本地推荐与智能歌单
+
+- `External/Sincerus.Cli` 和 `Services/Automation` 新增 12 个 MCP 工具，read / export / write 共 59 / 63 / 125 个。87 个完整双模，另 2 个部分双模。
+- `DiscoveryActions*.cs` 检查已存特征并按相似度、个人偏好和收听历史推荐，支持按上次查询解释排序。`AudioNeighborProfile.cs` 固定近邻和相似度的向量求和顺序，避免在线和离线产生分数偏差。失败分析只在本体运行时接受一轮重试。
+- `SmartActions*.cs` 支持按规则预演、创建、调整和解除动态歌单，手动编辑后暂停自动刷新。`LibraryDatabaseMigration.Smart.cs` 升级至 v31 保存规则，自动更新需要本体运行和二档授权。
+
+## 2026-12-26 曲库浏览、体检任务、受管备份与图片管理
+
+- `External/Sincerus.Cli` 与 `Services/Automation` 新增 29 个 MCP 工具，read / export / write 共 51 / 55 / 113 个。76 个完整双模，歌单导入及缓存清理部分双模。
+- `CatalogActions*.cs` 增加版本详情、专辑、艺术家及目录浏览、重复与失效条目检查，体检支持分页或持久任务。文件和图片查重的续页进度保存在包内临时目录，最长 6 小时。
+- `LibraryDatabaseMigration.Jobs.cs` 升级至 v30。`JobActions*.cs` 增加任务回执、取消与恢复，`ManagedBackups.cs` 在单独受管目录发布经独立校验的主库备份。
+- `ArtActions*.cs` 提供曲目图片和艺术家头像查询及预演式编辑，手动覆盖与音频原件分开保存。
+- `MaintenanceQueries.cs` 增加双模来源与缓存占用，CLI 音频缓存支持预演和离线清理，远程音频仍依赖播放器，仅清理受管文件，播放占用项释放后删除。
+
+## 2026-12-26 本地歌单、收藏、首选版本与 M3U8 支持离线编辑
+
+- `Services/Automation/CollectionEdits.cs` 与 `External/Sincerus.Cli` 共用 15 个动作，增加可选预演、修订条件与请求回执。MCP 31 / 35 / 84 个工具中 45 个完整支持双模，另 1 个歌单导入工具部分支持离线。本期新增 14 个完整双模动作和 1 个受限动作。
+- `AutomationPlaylistEdits*.cs` 在单次事务内创建歌单及其条目。导入时扫描新媒体、独立 CUE 和远程缓存核对仍需本体，能力查询列出限制。
+- `AutomationFavoriteEdits.cs` 与 `LibraryDatabaseMigration*.cs` 升级到 v29，保留旧批次回执，同事务记录本地收藏与同步范围，重启核对账号及代次。
+- `CollectionFiles.cs` 与 `CollectionReceipts.cs` 在写出前校验 M3U8 目标，原子发布并按文件摘要核对，已提交的同 ID 重试不会覆盖后续修改。
+
+## 2026-12-26 CLI 和 MCP 支持离线查询听歌统计、歌单、收藏和版本
+
+- `Services/Automation/AutomationCommands.cs`、`External/Sincerus.Cli` 按动作选路并检查授权，新增 `capabilities` 和 `library status` 的 `data.effectiveTier`。MCP 三档分别提供 31 / 35 / 84 个工具。
+- `StatsQueries.cs`、`AutomationCollectionQueries*.cs` 与 `LibraryAutomationHost.cs` 共用 10 个查询，保留分页、版本和歌单条目身份。离线只读，不启动播放引擎。无损 PCM 位深未知时音质归入 other。
+- `Utils/MusicPlaylistEntry.cs` 将不可用 M3U8 条目标题中的完整路径或带查询串的网址缩短为文件名，导出内容不变。
+- `_tools/LibraryMigrationGate` 增加隔离 MSIX 双模对照，更新随包命令表、七种语言统计引导和中英文 README。
+
+## 2026-12-26 艺术家网格换图、默认头像过滤与位图复用
+
+- `ArtistViewModel.cs`、`ArtistCoverCommands.cs` 让艺术家卡片的更多菜单和详情共用本机换图、恢复命令。
+- `MusicGroupDetailControl.xaml` 将编辑按钮移至圆形头像裁剪层外的右下角，复用网格按钮样式与间距。
+- `LrcService.ArtistImages.cs`、`ArtistImageService.cs`、`VisibleCoverLoader.cs` 过滤已确认的网易云默认剪影及旧缓存，头像获取成功后同步仍显示歌曲封面的同名卡片。
+- `LibraryCoverScope.cs`、`CoverLoadQueue.cs` 保留可复用的其他尺寸位图，直接复制到像素缓冲区，缓存上限与加载并发度不变。
+
+## 2026-12-26 本机自选封面、艺术家图片与缩略图复用
+
+- `MusicDetailControl.xaml`、`MusicGroupDetailControl.xaml` 在详情图片上提供本机选图和恢复入口。歌曲按版本生效，艺术家按名称生效，关闭自动获取后仍可用。
+- `ManualCoverStore.cs`、`MusicDatabaseService.ManualCovers.cs`、`ArtistImageService.cs` 将自选原图保存在当前封面缓存目录的 `ManualCovers` 下，不写音频文件，常规清理保留原图。
+- `CoverLoadQueue.cs`、`CoverThumbnail.cs` 在原有像素缓存需要淘汰时复用同尺寸的闲置磁盘缩略图缓冲区，保护并发读取和 UI 复制。
+- `VisibleCoverLoader.cs` 让艺术家网格复用 WinUI 的有效视口通知，减少滚动期间逐卡片遍历父节点和创建坐标变换对象。
+
+## 2026-12-26 艺术家头像过滤与快速滚动优化
+
+- `LrcService.ArtistImages.cs`、`ArtistImageService.cs` 过滤已确认的 QQ 默认头像及其旧缓存，继续尝试网易云。各来源连续失败 3 次后独立暂停 30 秒。
+- `CoverScrollViewport.cs`、`VisibleCoverLoader.cs` 优先显示本地头像和歌曲缩略图，视口稳定后只为仍可见的艺人补查，复用已有索引记录磁盘缺图。
+- `AlbumCoverBehavior.cs`、`LibraryCoverScope.cs`、`CoverLoadQueue.cs` 在当前艺术家网格内复用已卸下的同尺寸位图，备用像素最多 2 MiB，离页释放。
+
+## 2026-12-26 艺术家网格和详情页自动获取头像
+
+- `MusicGroupGridCardControl.xaml`、`MusicGroupDetailControl.xaml` 按独立艺术家名称显示头像，无匹配时沿用歌曲封面，保留原有歌曲、专辑和播放图片。
+- `LrcService.ArtistImages.cs`、`Lyricify.Lyrics.Helper` 依次查询 QQ 音乐和网易云音乐，同名候选用代表曲目及歌手 ID 核对。
+- `ArtistImageService.cs`、`VisibleCoverLoader.cs`、`CoverLoadQueue.cs` 按可见区域合并和取消请求，复用现有缩略图、像素缓存、磁盘配额与清理流程。
+- `CoverBackgroundSettingsControl.xaml`、`SaveSettings.cs` 新增独立开关，首次升级沿用自动封面匹配选项，之后分别保存。
+
+## 2026-12-26 修复快速切页和换句时的动画残留与资源占用
+
+- `MusicDetailsPresenter.cs`、`ConnectedAnimationScope.cs` 在布局或查找封面期间切换详情时，阻止旧请求重复订阅逐帧渲染事件或重新绑定已取消的封面动画。
+- `CompositionShadow.cs`、`WindowBackgroundImage.cs` 在控件移出后立即重新挂载时保留背景、阴影、裁剪与呼吸动画，离开页面后释放资源。
+- `MusicDetailControl.xaml.cs`、`SpectrogramControl.xaml.cs` 在快速切回频谱时复用现有画布，避免叠加画布、丢失播放光标或停用当前频谱。
+- `HomePage.xaml.cs`、`FeaturedCarousel.xaml.cs`、`HomeHeroCard.xaml.cs`、`CarouselCountdown.cs` 避免旧首页卸载时停用新首页的播放命令，快速重挂轮播时保留灯光、阴影与倒计时。
+- `TextBlockSwitchAnimator.cs`、`TextBlockLyricsRenderer.cs` 快速换句、隐藏或卸载时结束旧动画批次并恢复文字透明度，释放渲染器时解除文字尺寸事件订阅。
+- `TextBlockLyricsRenderer.cs` 切到无歌词的歌曲或尚未到达首句时清空桌面歌词，避免旧句重新显示。
+- `DesktopLyricsWindow.xaml.cs` 启动同步失败时停止跟踪绑定，解除窗口、ViewModel 与全局事件订阅，释放渲染器并关闭窗口，保留原有位置设置。
+- `DesktopLyricsWindow.xaml.cs`、`DesktopLyricsManager.cs` 关闭歌词窗口时解除计时器订阅，通过系统关闭浮窗时同步释放宿主并关闭桌面歌词。
+
+## 2026-12-26 修复首页预览、播放控制和歌单自动化
+
+- `HomeSongPreview.xaml.cs`、`HomePage.xaml.cs` 避免矮窗口展开或收起预览时歌名与正文重叠，滚动时仅清理待开或已显示的预览。
+- `MusicCoverControl.xaml.cs`、`VisibleCoverLoader.cs` 复用同版本且分辨率足够的封面，解码未提升清晰度时保留原图。滚动后再次打开预览时，`HomePage.xaml.cs` 在当前视口内测量，避免遗漏高清封面请求。
+- `PlaybackAutomationService.cs`、`PlaybackCoordinator.cs`、`RemotePlaybackService.cs` 清空队列时同步记录移除数，暂停缓冲或切换中的播放，避免误删随后加入的歌曲或暂停新曲目。远程播放暂停后立即恢复时，界面与实际播放状态保持一致。
+- `PlaybackAutomationService.cs`、CLI/MCP 与 `references/commands.md` 在队列已清但暂停未确认时保留移除数和当前状态，CLI 退出码为 5，MCP 返回 `queue_cleared_pause_unconfirmed`。
+- `PlaybackAutomationService.cs`、`PlaybackCoordinator.cs` 统一手动切歌的结果判定，批量加入 CUE 时一次提交固定版本。
+- `PlaybackEngine.cs`、`BassPlayerCommandService.cs`、`PlaybackCommands.cs` 在本地播放尚未回执或输出设备恢复时仍执行显式暂停。
+- `IpcService.cs`、`PlayerIpcService.cs`、`Enums.cs`、`Player/AudioPlayer.exe` 与 `.hash` 为启动和重连预置的 CUE 音轨保留播放编号和样本区间，避免再次断线后丢失位置。
+- `AutomationCollectionReader.cs`、`PlaylistAutomationService.cs`、`FavoritesAutomationService.cs` 按页查询歌单和收藏，保留 Unicode 搜索。CUE 区间变化时标记不可用，导出时保留导入的 M3U8 条目。
+- `AutomationCollectionReader.cs`、`FavoriteM3u8Transfer.cs` 在同一事务中核对读取数量，避免查询中断后返回残缺分页或用不完整的导出覆盖已有歌单和收藏文件。
+- `PlaylistProtocol.cs`、CLI/MCP 帮助与 `references/commands.md` 为歌单详情补充精确播放所需的 `resolvedMusicId`。
+- `Strings/*/Resources.resw`、`McpTools.cs`、`skills/sincerus-library/SKILL.md` 与 `references/commands.md` 补充二档权限可覆盖外部歌单文件、删除远程歌单和清理缓存等说明，授权策略不变。
+
+## 2026-12-26 改为无悬停外框的整项放大动效
+
+- `AlbumPage.xaml`、`ArtistPage.xaml`、`PlayListPage.xaml*`、`CoverGridItemHover.*` 移除常规主题的悬停外框和未选项按压底色，保留固定命中区域、键盘焦点、歌单编辑选中态和高对比度主题的系统高亮。
+- `CoverGridMotion.cs`、`MusicGroupGridCardActions.cs`、`MusicGroupGridCardControl.xaml*` 让封面、文字与操作一起轻微放大，离开时平滑回落，快速重入时从当前状态接续。
+- `BtnStyle.xaml` 为播放和更多按钮使用半透明背景，悬停、按下时逐步提高背景不透明度，减轻按压缩放。高对比度主题沿用系统实色底。两套封面回归检查整项缩放、操作层显隐和容器复用。
+
+## 2026-12-26 修复断线后的播放进度与听歌统计
+
+- `StartupCoordinator.AudioRecovery.cs`、`PlaybackCoordinator.cs`、`IpcService*.cs` 区分暂停与主动停止，保留播放器确认的曲目编号，避免恢复定位阻塞下一首的进度。
+- `PlaybackPresentationClock.cs`、`PlaybackProgressService.cs` 在恢复后尚未继续播放就再次断线时保留已确认的位置。
+- `RemotePlaybackService*.cs`、`PlaybackStatsService.cs` 合并同一次远程播放的收听时长，避免续播重复计次。首次成功播放与显式重播单独计次，已结束的流不会恢复。
+- `RemotePlaybackBridge.cs`、`RemotePlaybackProgress.cs`、`LastFmPlaybackBridge.cs` 在本地曲目重连后沿用原上报记录，按新播放编号继续累计收听时间。
+
+## 2026-12-26 修复首页预览展开时调整视口导致原卡片消失
+
+- `HomePage.xaml.cs`、`HomeUiRegression/HoverPointerChecks.cs` 在同步布局后重新检查预览与原卡片，避免卡片消失且无法点击，并验证 Esc 回焦和收起期间切换焦点。
+
+## 2026-12-26 为专辑、艺术家和播放列表添加封面动效
+
+- `CoverGridItemHover.cs`、`CoverGridMotion.cs` 让首屏可见卡片错峰缩放淡入，滚动时不重播。每个网格复用交互动效，遵循系统动画开关。
+- `MusicGroupGridCardActions.cs`、`MusicGroupGridCardControl.xaml.cs`、`PlayListPage.xaml.cs` 在悬停或键盘聚焦时轻推近封面，播放和更多图标向两侧滑入，保留按钮命中区域和详情转场。
+- `ManualLocationUiRegression`、`PlaylistCoverRegression` 检查封面动画、操作状态和容器复用。
+
+## 2026-12-26 修复首页悬浮卡片靠近滚动区域边缘时的阴影截断
+
+- `View/HomePage.xaml*`、`View/Controls/HomeSongPreview.xaml.cs` 按阴影范围统一测量和定位，底部预留 32 DIP，窄视口减小投影并保留操作按钮，视口尺寸变化时收起旧卡片。
+- `_tools/HomeUiRegression/HomeArtworkChecks.cs` 检查视口边缘的阴影像素、左右间距、窗口高度变化和最窄布局。
+
+## 2026-12-26 修复首页悬浮卡片圆角处的阴影截断
+
+- `View/Controls/HomeSongPreview.xaml*` 将裁切限制在内容层，圆角底板和系统阴影随展开、收起动画同步调整高度。
+- `_tools/HomeUiRegression/Program.cs`、`HoverFrameChecks.cs` 检查阴影与内容的裁切范围，逐帧验证时同步放慢底板、歌名和内容动画。
+
+## 2026-12-26 调整听歌报告预览布局
+
+- `ListeningReportPreviewDialog.xaml`、`ListeningReportPreviewDialog.xaml.cs` 让两个下拉框与下方按钮对齐，移除可见标签和图片尺寸，保留下拉框的无障碍名称。
+- `ListeningReportViewModel.cs`、`Strings/*/Resources.resw` 移除复制成功提示，避免复制后预览跳动，保留失败提示。
+
+## 2026-12-25 修复音频断线退出和报告导出异常，支持复制听歌报告图片
+
+- `IpcService.Connection.cs`、`StartupCoordinator.AudioRecovery.cs`、`AudioProcessService.cs` 在播放进程意外断开后尝试重连，恢复为暂停待播并保留可确认的本地进度。恢复失败或一分钟内再次断开时，保留主界面并提示重启。
+- `ListeningReportPreviewDialog.xaml`、`ListeningReportViewModel.cs`、`ListeningReportImages.cs` 在预览中增加导出方式下拉框，可保存 PNG 或将报告图片复制到剪贴板。每次打开默认保存 PNG。
+- `ListeningReportPage.xaml.cs`、`ListeningReportPreviewDialog.xaml.cs`、`ListeningReportViewModel.cs` 处理预览弹窗冲突，在按钮回调结束后打开文件选择器，避免重复保存或关闭后继续导出。
+
+## 2026-12-25 首页悬浮卡片移出收起与歌名过渡
+
+- `View/HomePage.xaml*` 由页面统一跟踪指针位置，离开时撤销待展开的卡片，过滤滚动、布局和动画生成的指针事件，避免移出后残留或意外展开。
+- `View/Controls/HomeSongPreview.xaml*` 从原歌名的位置和字号过渡到面板标题，收起时沿原路返回，中途移回时从当前帧继续展开。
+- `_tools/HomeUiRegression` 增加指针移出、滚动、卡片复用、跨卡切换和标题正反向动画回归。
+
+## 2026-12-25 修复首页悬浮卡片封面闪烁和边缘露图
+
+- `HomePage.xaml.cs`、`HomeSongPreview.xaml*` 展开时隐藏原卡片，收起或切换后恢复，避免靠近视口边缘时露出原封面和标题。
+- `MusicCoverControl.xaml.cs`、`VisibleCoverLoader.cs` 先显示当前曲目的有效缩略图，再淡入大图。读取失败时保留缩略图并延迟重试一次，关闭时取消。
+- `_tools/HomeUiRegression/HomeArtworkChecks.cs` 覆盖读取延迟、失败、恢复、取消、快速切换及视口底部收起。
+
+## 2026-12-25 关于页增加社区背景着色器指南链接
+
+- `View/SubView/Settings/AboutSettingsControl.xaml`、`Strings/{zh-CN,en,de,es,ja,ru,tr}/Resources.resw`：在「设置 → 关于」应用信息卡片第二行链接中新增 `ShaderGuide`（`HyperlinkButton`），使用独立资源键 `ShaderPluginGuide` 并通过 `NavigateUri` 打开 GitHub 仓库的 `docs/ShaderBackgroundPluginGuide.md`。
+
+## 2026-12-24 本地播放独立预读与 DSF 曲尾爆音修复
+
+- `External/AudioPlayer/Decode/{LocalFileInput,LocalReadAhead,PcmDecoder,DsdRawReader}.cs` 为本地 FFmpeg 播放按源码率异步预读约 6 秒，单文件最多 8 MiB、进程预读合计最多 16 MiB，独立于设备延迟。小文件与预算不足时直接读取。
+- `External/AudioPlayer/Decode/DsfPacket.cs` 限制 DSF 封面探测产生的额外音频读取，按有效采样数与每声道块边界去除末包填充，覆盖 PCM、DoP 和原生 DSD。
+- `External/AudioPlayer/Playback/{Session,Ring,PcmEffects,LoudnessScanner}.cs` 让响度扫描在预读不足时等待，刷新 DSF 响度缓存，欠载后重新缓冲并对本地普通 PCM 做 5 ms 淡入。
+- `_tools/PlaybackSwitchRegression` 增加本地预读、定位、取消、内存限额与曲尾样本回归，更新 `Player/AudioPlayer.exe` 和同名哈希。
+
+## 2026-12-24 新增 CLI / MCP 新能力示例提示词预设
+
+- `ViewModel/LibraryOnboardingViewModel.cs`、`Strings/{zh-CN,en,de,es,ja,ru,tr}/Resources.resw`：在「设置 → 常规 → 曲库命令行访问」示例提示词下拉菜单末尾新增 5 项预设（共 14 项）：「创建与整理歌单（在线）」（`LibraryPromptPlaylists`）、「播放控制与队列（在线）」（`LibraryPromptPlayback`）、「听歌统计与音质画像（只读）」（`LibraryPromptStats`）、「收藏与多版本整理（在线）」（`LibraryPromptFavoritesVersions`）与「曲库巡检与维护（在线）」（`LibraryPromptMaintenance`），全部使用无属性后缀的独立资源键并同步 7 语种；同时更新第 9 项 `LibraryPromptShader` 结尾，补充在二档在线模式下可直接调用 `shaders reload`、`shaders diagnostics`、`shaders select`、`shaders set-params` 校验与预览。
+- `README.md`、`README.en.md`：同步更新 CLI / MCP 能力概览、MCP 工具数量（`30 / 34 / 83`）与示例提示词数量（`14`）。
+- 验证：7 语种 `Resources.resw` 均通过 XML 解析、零重复键、1,741 键齐备、占位符核验（仅 `LibraryPromptShader` 保留 `{0}`）及全部改动文件 CRLF 检查，`GeneralSettingsControl.xaml` 无 `{Binding}`；全新目录 `WinUIMusicPlayer.csproj` Release/x64 剪裁 + ReadyToRun 发布 0 错误，`Sincerus.dll`（SHA256 `5641E1D5A1E40EC36A5A039BFAA0449FFED5A0C3FD700444491C82E82172D71E`，ReadyToRun header `196`）确认保留 `LibraryAccessViewModel` 与 `LibraryPromptPreset` 绑定成员，`resources.pri`（3,640,936 B）经 `makepri dump` 确认 10 个新增键与更新后的 `LibraryPromptShader` 均包含 7 个语言候选。
+
+## 2026-12-24 修复 CLI / MCP 全量双路审查发现的权限、安全、一致性与并发缺陷
+
+- `Services/AutomationHost/StatsAutomationService.cs`、`Services/Automation/StatsProtocol.cs`、`Utils/SourceAudioFormat.cs`：移除一档只读 `summary`/`report`/`history` 中的破坏性 `FlushSessionAsync()`（避免丢弃或截断进行中的听歌会话）；限制 `OlderThanDays`（`1..36500`）与日期范围（`1970-01-01..9999-12-30`）防止溢出误报 `storage_error`；`audio-profile` 改用 `SQLitePCL.raw` 流式遍历避免全表实体化，并抽取共享 `SourceAudioFormat.ClassifyQualityTier` 正确区分容器内编解码（ALAC-in-M4A、WMA Lossless、压缩 WAV 等）。
+- `Services/RemoteSync/{RemoteSyncService,RemoteSyncService.PlaylistCommands}.cs`、`Services/AutomationHost/PlaylistAutomationService.cs`、`Services/MusicDatabaseService.{PlaylistsAutomation,M3u8}.cs`、`Model/M3u8Import.cs`：`GetPlaylistsAsync`/`OpenSyncRunAsync` 新增 `allowEnroll: false` 只读校验模式防止一档 `remote-list` 持久化账号注册；对外改为返回不透明 `Wire.Digest(AccountKey)` 摘要（不再泄露 Navidrome URL 与用户名）；`ValidateM3u8Path`/`ValidateBaseDirectory`/`IsSafeAutomationLocalPath` 强制本地盘符、拒绝 UNC/网络盘与 NTFS ADS，并在 `import-m3u8` 探测/读取前校验内嵌曲目与 CUE 路径及扩展名；`ReadEntryDetails` 未固定条目改为按 `Song.PreferredMusicId`/可用版本解析，`remove-tracks --music-ids` 支持按 `SongId` 匹配未固定项；`CreateAsync` 在全无效 `musicIds` 时仍发布空歌单；提交后 UI 发布脱离客户端请求取消令牌并固定 `App.MainWindow` 引用；文件模式 `import-m3u8` 与 `remote-sync` 失败/取消/`UnknownWriteOutcome` 改为映射顶层错误码，且 `remote-sync` 强制要求开启歌单同步。
+- `Services/FavoriteM3u8Transfer.cs`、`Services/MusicDatabaseService.{FavoriteM3u8,cs}`、`Services/AutomationHost/FavoritesAutomationService.cs`、`Services/AutomationHost/VersionsAutomationService.cs`：`WriteAsync` 透传 `overwrite` 闭合无 `--overwrite` 覆写竞态并修复空导出误报旧文件 `writtenBytes`；`favorites add`/`remove` 改用 `LastFmService.SaveFavoriteBatchAsync` 单事务原子批处理（不再先改 UI 活对象或循环 500 次重建索引与刷新视图）；`favorites import-m3u8` 映射 `FormatException` 为 `invalid_m3u8`；`versions set-preferred` 提交后发布脱离客户端取消令牌。
+- `Services/Shaders/BackgroundShaderPluginService.cs`、`Services/AutomationHost/ShadersAutomationService.cs`、`ViewModel/LibraryAccessViewModel.cs`、`Model/BackgroundShaderUiModels.cs`、`ViewModel/Pages/SettingsViewModel.Shaders.cs`：新增同步内存隔离集与 `IsQuarantined` 消除 TDR 熔断后 300ms 重扫激活窗口，`select` 在 UI 线程二次复核；`shaders get`/读写统一在 UI 线程快照或修改 `BackgroundShaderParams`（消除跨线程字典竞争，无窗口改抛 `not_ready`）；`rootDirectory` 改为仅二档及以上返回；`ShaderParameterItemViewModel.SyncValue` 与 `SettingsViewModel.Shaders` 监听 `BackgroundShaderParamsVersion` 同步已打开设置页控件。
+- `Services/MusicCommands.cs`、`Services/AutomationHost/PlaybackAutomationService.cs`、`Services/Automation/MaintenanceProtocol.cs`、`Services/AutomationHost/MaintenanceAutomationService.cs`、`Services/WebDav/RemoteAudioCache.cs`：播放控制显式 `musicId` 精确匹配并传 `exactVersion: true`，歌单/专辑/艺人播放传无限制 `sourceScope: -1` 并按 `SongId` 去重，队列添加保留 CUE 固定，`queue-clear` 先调用 `StopPendingSelection()`，`next`/`previous` 预判候选避免无动作报 `ok`；`scan-trigger` 在 UI 线程原子校验忙碌与入队并记录异常日志（无窗口抛 `not_ready`）；同步状态/问题排除纯 `WebDav` 源，`sync-resolve` 纳入扩展超时并校验返回布尔结果；`RemoteAudioCache.Clear` 增加重解析点祖先与文件检查。
+- `External/Sincerus.Cli/{McpTools,McpServer}.cs`、`skills/sincerus-library/{SKILL.md,references/commands.md}`：`playback_control` 增加 action 白名单，`tracks_list` 的 `album`/`artist` `maxLength` 对齐 `128`，按工具修正 `idempotentHint`/`openWorldHint`；`McpServer` 在 `--access read` 下脱敏 `M3u8SourcePath`/`M3u8Path`/`RootDirectory`；同步更新技能文档。
+- 验证：28 个改动文件全 CRLF；`ReviewFixTests` 40/40 断言通过（日期边界、编解码分档、扩展超时、MCP 校验/注解/脱敏、内存 SQLite 未固定歌单首选解析）；全新目录 `WinUIMusicPlayer.csproj` Release/x64 剪裁 + ReadyToRun 发布 0 错误，`Sincerus.dll`（SHA256 `7183FA52FDF1B6DF8AA167FB3AE114BB9969EA4D64FDF49C65177A31017918A4`，ReadyToRun header `196`）确认保留全部 13 个关键方法与 5 个 SQLite DTO setter，随包 `Sincerus.Cli.exe`（25,531,392 B）、`e_sqlite3.dll` 与技能文件哈希一致，CLI 冒烟（`--help` 退出 `0`、`--older-than-days 999999` 与 `--to 9999-12-31` 退出 `2`、非打包退出 `3` `package_required`）通过。未执行：MSIX 包内实机在线管道、真实 Last.fm / 远程同步服务器与真实社区 HLSL TDR 端到端联调。
+
+## 2026-12-24 CLI / MCP 第三期：开放着色器管理（shaders）与曲库维护运维（maintenance）
+
+- `Services/Automation/{ShadersProtocol,MaintenanceProtocol,Protocol}.cs`、`State/AppearancePreferencesState.cs`：新增 `shaders`（7 个动作：`list`/`get`/`diagnostics`/`reload`/`select`/`set-params`/`reset-params`）与 `maintenance`（9 个动作：`sources`/`scan-status`/`scan-trigger`/`sync-status`/`sync-issues`/`sync-resolve`/`analysis-status`/`cache-stats`/`cache-trim`）仅在线协议与源生成 `AutomationJson` 注册（无批次撤销，隐藏原始目录/缓存路径、远程凭据与 URL）；`AppearancePreferencesState` 新增 `ResetShaderParams`。
+- `Services/AutomationHost/{ShadersAutomationService,MaintenanceAutomationService,LibraryAutomationHost}.cs`、`App.xaml.cs`、`ViewModel/LibraryAccessViewModel.cs`：`ShadersAutomationService` 仅暴露插件子目录名 `folderName` 与根插件目录，`select` 严格校验 `Ready` 状态拒绝绕过 TDR 隔离，`set-params` 按 `Slider`/`Toggle`/`Choice` 约束全量校验后经 UI 线程应用并调用 `SaveSettingAsync(throwOnError: true)`；`MaintenanceAutomationService` 的 `sources` 使用 `GetFoldersWithSongCountsAsync` 返回实时曲目数，`scan-trigger` 异步非阻塞入队（多目录顺序重扫保持 UI 线程上下文），`sync-resolve` 校验冲突项能力标记并复用 `RemoteSyncException` 映射，`cache-stats`/`cache-trim` 安全统计与清理音频/CLI 临时缓存（不双计 `RemoteAudioBytes`）；`LibraryAutomationHost` 尾部追加可选 `runShaders`/`runMaintenance` 回调、60 秒扩展超时（`reload`/`cache-trim`）及 `_writeGate` 与在途排空。
+- `External/Sincerus.Cli/{Commands,McpTools,Program}.cs`、`skills/sincerus-library/{SKILL.md,references/commands.md}`、`_tools/LibraryMigrationGate/Run.ps1`：接入仅在线路由、65 秒超时、全部 CLI 子命令（`shaders set-params` 支持可重复 `--param k=v` 与 `--input <file|->`）与 MCP 工具（1/3 档门控，隔离 `maintenance_scan_trigger`/`maintenance_cache_trim` 的 `scope` 枚举及 `shaders_reset_params` 的 `keys` 正则）；同步更新用法帮助、技能文档与剪裁门禁。
+- 验证：16 个改动/新增文件全 CRLF；`Phase3Tests` 91/91 断言通过（参数边界、源生成 JSON 往返、MCP 门控/schema 隔离、CLI 参数解析）；审查修复后全新目录 `WinUIMusicPlayer.csproj` Release/x64 剪裁 + ReadyToRun 发布 0 错误，`Sincerus.dll`（SHA256 `BE3BD2382D6C39F6E9AE5BAD7E3B9B873DC5647B65D4E753B85790E37CCDABD3`，ReadyToRun header `196`）确认保留 `LibraryAutomationHost.{RunShadersAsync,RunMaintenanceAsync}`、`ShadersAutomationService.ExecuteAsync`、`MaintenanceAutomationService.ExecuteAsync` 与 `AppearancePreferencesState.ResetShaderParams`，随包 `Sincerus.Cli.exe`（25,524,224 B）、`e_sqlite3.dll` 与技能文件哈希一致，CLI 冒烟（`--help` 退出 `0`、`NaN` 参数与缺参 `sync-resolve` 退出 `2`、非打包 `maintenance sources --mode offline` 退出 `3` `package_required`）通过。未执行：MSIX 包内实机在线管道、真实社区 HLSL 热重载/TDR 隔离、远程同步冲突处理与实盘缓存清理端到端验证。
+
+## 2026-12-24 CLI / MCP 第二期：开放收藏管理（favorites）、曲库多维筛选与多版本管理（versions）
+
+- `Services/Automation/{FavoritesProtocol,VersionsProtocol,Protocol}.cs`、`Services/Automation/LibraryReader.cs`：新增 `favorites`（6 个动作：`list`/`add`/`remove`/`reorder`/`export-m3u8`/`import-m3u8`）与 `versions`（3 个动作：`list`/`get`/`set-preferred`）仅在线协议及源生成 `AutomationJson` 注册（无批次撤销）；为 `tracks list` 新增 10 维参数化筛选（`genre`/`artist`/`album`/`yearMin`/`yearMax`/`favorite`/`sourceId`/`format`/`minSampleRate`/`minBitDepth`，支持在线与离线双模，`sourceId>0` 自动包含远程曲目）。
+- `Services/MusicDatabaseService.cs`、`Services/AutomationHost/{FavoritesAutomationService,VersionsAutomationService,LibraryAutomationHost}.cs`、`App.xaml.cs`、`ViewModel/LibraryAccessViewModel.cs`：从 `AddToFavourite` 抽取 `SaveFavouriteCoreAsync`（保持 UI 既有捕获日志语义，同时向自动化宿主真实传播写入异常并对 `App.MainWindow` 做空值保护）；新增 `FavoritesAutomationService` 与 `VersionsAutomationService`（4 个私有 SQLite 行 DTO 均标注 `[DynamicDependency]`，`remove`/`reorder` 统一过滤 `IsDetached=0`/`IsCueContainer=0`，`export-m3u8`/`import-m3u8` 复用受限路径校验与 60 秒扩展超时）；`LibraryAutomationHost` 尾部增加可选 `runFavorites`/`runVersions` 回调并将写操作纳入 `_writeGate` 与在途排空。
+- `External/Sincerus.Cli/{Commands,McpTools,Program}.cs`、`skills/sincerus-library/{SKILL.md,references/commands.md}`、`_tools/LibraryMigrationGate/Run.ps1`：接入仅在线路由、65 秒超时、全部 CLI 子命令与 MCP 工具（1/2/3 档门控，`tracks_list` 的 `sourceId` 允许 `0`，`favorites_list` 支持 `limit` 1..500、`versions_list` 支持 `limit` 1..200），修复 `McpTools.Bind` 将子命令 `search` 误写入 `Query.Search` 的问题；同步更新用法帮助、技能文档与剪裁门禁。
+- 验证：17 个改动/新增文件全 CRLF；`Phase2Tests` 66/66 断言通过（含真实 SQLite 十维筛选与 MCP `search`/`limit` 隔离）；审查修复后全新目录 `WinUIMusicPlayer.csproj` Release/x64 剪裁 + ReadyToRun 发布 0 错误，`Sincerus.dll`（SHA256 `3E9AE5B8BD9AEAAF8051DD575D9BBF6B5980A17C19BF1B590A4AF63607DF44C9`，ReadyToRun header `196`）确认保留 `LibraryAutomationHost.{RunFavoritesAsync,RunVersionsAsync}`、`FavoritesAutomationService.ExecuteAsync`、`VersionsAutomationService.ExecuteAsync`、`MusicDatabaseService.SaveFavouriteCoreAsync` 及 4 个 SQLite DTO 的全部 setter，随包 `Sincerus.Cli.exe`（24,942,080 B）、`e_sqlite3.dll` 与技能文件校验一致，CLI 冒烟（`--help` 退出 `0`、非法 `--year-min`/`--year-max` 与缺参 `versions get` 退出 `2`、非打包 `favorites list --mode offline` 退出 `3` `package_required`）通过。未执行：MSIX 包内实机在线管道、Last.fm 上报与远程同步端到端联调。
+
+## 2026-12-24 CLI / MCP 开放播放列表增删改查、排序、M3U8 导入导出与远程同步歌单（二档仅在线）
+
+- `Services/Automation/PlaylistProtocol.cs`、`Services/Automation/Protocol.cs`、`Services/Automation/LibraryReader.cs`：新增 `playlists` 在线协议（18 个动作：`list`/`get`/`create`/`rename`/`delete`/`reorder`/`add-tracks`/`remove-tracks`/`reorder-tracks`/`export-m3u8`/`import-m3u8`/`remote-list`/`remote-pull`/`remote-publish`/`remote-bind`/`remote-detach`/`remote-delete`/`remote-sync`）及 `PlaylistResult.TotalPlaylists` 与源生成 `AutomationJson` 注册；为 `tracks list` 新增可选 `includeRemote`（返回远程与 CUE 曲目并标记 `remote_track`/`cue_track`，不计算 `TaskId`、不触发 `HoldAudio`；默认本地普通曲目省略 `sourceId`/`cueTrackNo` 保持既有 `TaskId` 兼容）。
+- `Model/M3u8Import.cs`、`Utils/MusicPlaylistFile.cs`、`Services/MusicDatabaseService.M3u8.cs`、`Services/MusicDatabaseService.PlaylistsAutomation.cs`：`M3u8ImportResult` 尾部追加 `PlaylistId`；抽取 `MusicPlaylistFile.ParseWithBaseDirectory` 并新增 `ImportM3u8ContentAsync` 与 `FinalizeM3u8BatchAsync`；新增基于 SQLite 事务与同步记录维护的 `PublishPlaylistChangesAsync`、`AddTracksToPlayListForAutomationAsync`（`SongId`/`RequestedMusicId` 独立去重、0-based 指定位置插入）、`RemoveTracksFromPlayListForAutomationAsync`（集合过滤避免 SQL 占位符上限）、`ReorderPlayListsForAutomationAsync` 与 `ReorderPlayListTracksForAutomationAsync`（行 DTO 均标注 `[DynamicDependency]`）。
+- `Services/AutomationHost/PlaylistAutomationService.cs`、`Services/AutomationHost/LibraryAutomationHost.cs`、`App.xaml.cs`、`ViewModel/LibraryAccessViewModel.cs`：新增 `public sealed class PlaylistAutomationService`（统一映射 `RemoteSyncException`/`ArgumentException`/`InvalidOperationException`，一档隐藏本地 M3U8 路径，`export-m3u8` 统一要求二档权限，文件读写限定 `.m3u8`/`.m3u` 且校验无重解析点与防覆盖，6 个 SQLite 行 DTO 均标注 `[DynamicDependency]`）；`LibraryAutomationHost` 尾部增加可选 `runPlaylists` 参数、60 秒扩展超时、`_writeGate` 串行与在途排空。
+- `External/Sincerus.Cli/{Commands,McpTools,Program}.cs`、`skills/sincerus-library/{SKILL.md,references/commands.md}`、`_tools/LibraryMigrationGate/Run.ps1`：接入仅在线路由（离线/未就绪返回 `online_required`/`not_ready` 退出码 `4`）、65 秒超时、新错误码映射、`tracks list --include-remote`、18 个 CLI 子命令与 18 个 MCP 工具（1/2/3 档权限门控、`playlists_import_m3u8` 与 `batch_seal` 分离 `onConflict` 枚举、`playlists_list`/`get` 支持 `limit` 1..500）；同步更新技能文档、用法帮助与门禁剪裁符号检查（`RunPlaylistsAsync`、`PlaylistAutomationService.ExecuteAsync`）。
+- 兼容性说明：不引入批次撤销（不传 `batchId`/`requestId`），`LibraryAutomationHost` 新增尾部可选参数与 `M3u8ImportResult` 尾部默认字段均保持既有调用兼容；`playlists delete` 仅删除本地歌单并解绑远程，双端删除需显式调用 `playlists remote-delete`。
+- 验证：18 个本次修改/新增文件全 CRLF；`Sincerus.Cli.csproj` NativeAOT Release/win-x64 发布 0 错误且 `--help`/参数校验/`package_required` 冒烟通过；临时 `PlaylistTests` 112/112 断言通过（18 动作校验边界、源生成 JSON 往返、`TotalPlaylists`、`McpTools` 1/2/3 档门控、`Commands.ParseAsync`、`LibraryReader` SQLite 远程/CUE 查询与跳过 `HoldAudio`）；全新目录 `WinUIMusicPlayer.csproj` Release/x64 剪裁 + ReadyToRun 发布 0 错误，`Sincerus.dll`（SHA256 `FFD5A0799D1D766DE8D8F6CF3531B55D736A9794D9C99A3845D3DF3B6B59201B`，ReadyToRun header `196`）元数据确认保留全部 14 个核心方法与 8 个 SQLite DTO 的全部 setter，随包技能与 `Sincerus.Cli.exe`/`e_sqlite3.dll` 核验通过。未执行：MSIX 包内实机播放器在线管道端到端调用与真实远程服务器（飞牛/Jellyfin/Navidrome）联调。
+
+## 2026-12-24 CLI / MCP 第一期：开放播放控制与队列（playback）及听歌统计与音质画像（stats）
+
+- `Services/Automation/{PlaybackProtocol,StatsProtocol,Protocol}.cs`：新增 `playback`（15 个动作：`status`/`queue-list`/`play`/`pause`/`toggle`/`next`/`previous`/`seek`/`volume`/`mode`/`start`/`queue-add`/`queue-remove`/`queue-reorder`/`queue-clear`）与 `stats`（5 个动作：`summary`/`report`/`history`/`unplayed`/`audio-profile`）仅在线协议与源生成 `AutomationJson` 注册（无批次撤销，不暴露本地路径或原始输出设备端点）。
+- `State/PlaybackQueueState.cs`：新增 `InsertAt`、`RemoveEntries`、`ReorderEntries`、`Clear` 四个 UI 线程队列操作原语（先调用 `EndReorder()` 再夹紧索引与重建，使用 `FillFrom` 保持集合绑定稳定）。
+- `Services/AutomationHost/{PlaybackAutomationService,StatsAutomationService,LibraryAutomationHost}.cs`、`App.xaml.cs`、`ViewModel/LibraryAccessViewModel.cs`：`PlaybackAutomationService` 全程在 UI 线程调度 `PlaybackCommands`/`PlaybackCoordinator`/`AppViewModel`（单曲 `start` 不锁死 `sourceScope`）；`StatsAutomationService` 复用 `PlaybackStatsService`、`ListeningReportQuery`（`summary`/`report`/`history` 查询前统一刷写活跃会话，并防护夏令时午夜跳变）与单趟 SQLite 聚合（3 个私有投影 DTO 均标注 `[DynamicDependency]`）；`LibraryAutomationHost` 尾部增加可选 `runPlayback`/`runStats` 回调并将 `playback` 写操作纳入 `_writeGate` 与在途排空。
+- `External/Sincerus.Cli/{Commands,McpTools,Program}.cs`、`skills/sincerus-library/{SKILL.md,references/commands.md}`、`_tools/LibraryMigrationGate/Run.ps1`：接入仅在线路由、全部 CLI 子命令与 MCP 工具（一档只读开放 `playback_status`/`queue_list` 与 `stats_*`，二档开放播放控制与队列编辑），并修复 `McpTools.Bind` 将 `playlists`/`playback`/`stats` 的 `limit`（最高 200/500）误写入 `Query.Limit`（上限 100）的缺陷；同步更新用法帮助、技能文档与剪裁门禁。
+- 验证：16 个改动/新增文件全 CRLF；`Phase1Tests` 123/123 断言通过；`Sincerus.Cli.csproj` NativeAOT Release/`win-x64` 发布 0 错误且 `--help`/参数校验/`package_required` 冒烟通过；全新目录 `WinUIMusicPlayer.csproj` Release/x64 剪裁 + ReadyToRun 发布 0 错误，`Sincerus.dll`（SHA256 `FC1E1C858BCC1C528CC06AABB45722D890577BAD2FC574B24145327CB616ADCA`，ReadyToRun header `196`）确认保留 `PlaybackQueueState` 4 方法、`LibraryAutomationHost.{RunPlaybackAsync,RunStatsAsync}`、`PlaybackAutomationService.ExecuteAsync`、`StatsAutomationService.ExecuteAsync` 及 3 个 SQLite DTO 的全部 setter，随包技能与 `Sincerus.Cli.exe` 核验通过。未执行：MSIX 包内实机在线管道端到端调用与播放交互测试。
+
+## 2026-12-24 曲库命令行访问权限下拉框移入展开子项以修正卡高
+
+- `View/SubView/Settings/GeneralSettingsControl.xaml`：将「曲库命令行访问」`SettingsExpander` 头部 `Content` 中的权限 `ComboBox` 移入 `Items` 的第一个子 `SettingsCard`（`Header` 与 `AutomationProperties.Name` 使用独立键 `LibraryAccessLevel` 的 `GetString` 绑定，保留原 `IsEnabled`/`SelectedIndex` 与三个 `x:Uid` 选项不变），消除头部内层模板与右侧箭头叠加导致的收起卡高偏高、文字偏上；代价是切换权限需先展开该卡片。
+- `Strings/{zh-CN,en,de,es,ja,ru,tr}/Resources.resw`：新增 7 语种独立键 `LibraryAccessLevel` 并更新 `LibraryAccessHint.Text` 提示展开可调整权限。
+- 验证：8 个改动文件静态检查通过（CRLF、XML 合法、XAML 无 `{Binding`、7 语种含新键且无重复键）；`HEAD` 干净导出叠加本次 8 文件的 Release/x64 剪裁 + ReadyToRun 全新目录发布 0 编译错误，剪裁后 `Sincerus.dll` 含 `LibraryAccessLevel` 与 `get_AccessIndex` 元数据、`resources.pri` 含 7 语种 `LibraryAccessLevel` 及文案。未执行 GUI 实机交互测试（按要求与另一会话统一测试）；当前工作区直接发布会因其他未提交改动 `LibraryAccessViewModel.cs` 引用 `internal PlaylistAutomationService` 报 `CS0051` 而失败（与本次改动无关）。
+
+## 2026-12-23 MQA Core 软件展开加入许可门控
+
+- `Services/LicensePolicy.cs`：新增 `LicenseFeature.MqaCore = 1 << 11` 并纳入 `AllOutput` 与 `RestrictedFeatures`，在 `ApplyOutputRestrictions` 中受限时仅对发往引擎的 IPC 快照置 `MqaCoreEnabled = false`（不改写持久化偏好，不改动 `External/AudioPlayer`，沿用“下次打开曲目生效”与取消无间隙预加载语义）。
+- `ViewModel/AppViewModel.{License,Mqa,OutputPreferences}.cs`、`View/SubView/Settings/GeneralSettingsControl.xaml`、`View/SubView/SettingsDialog.xaml`：新增 `MqaCoreAllowed` 与分部通知 `NotifyMqaCoreLicenseChanged`，为 `MqaCoreEnabled` setter 增加许可守卫（保留 `RestoreOutputPreferences` 恢复历史值），受限时锁定开关并将说明/提示切换为 `LicenseMqaCoreLocked`（覆盖普通与失败说明）。
+- `Services/AutomationHost/SettingsAutomationService.cs`、`skills/sincerus-library/{SKILL.md,references/commands.md}`、`Strings/{zh-CN,en,de,es,ja,ru,tr}/Resources.resw`：为 `audio.mqaCoreEnabled` 标注 `LicenseFeature.MqaCore`（读取返回 `licenseRestricted: true`，写入/按需重置返回 `license_required`，按类别重置跳过受限项），同步更新文档并新增 7 语种独立资源键 `LicenseMqaCoreLocked`。
+- `_tools/LicenseRegression/{Program,StartupPreferenceChecks}.cs`、`_tools/PlaybackNavigationRegression/{Adapters,Program}.cs`、`_tools/SettingsNavigationUiRegression/DialogFixtures.cs`：将启动/试用到期组合测试扩展至 4 个输出开关（64 启动 + 16 到期）并补充 `MqaCore` 独立门控、`MqaCoreAllowed` 与 `LicenseMqaCoreLocked` 断言。
+- 兼容性说明：存量已开启 MQA Core 软件展开的用户在许可未激活或 Store 不可用时暂时关闭展开但保留已保存偏好，购买或试用恢复后自动生效；MQA 音源识别与音质徽标保持免费。
+- 验证：21 个改动文件静态检查通过（CRLF、零 `{Binding`、7 份 `Resources.resw` 合法且含 `LicenseMqaCoreLocked`）；`LicenseRegression`（Release）与 `PlaybackNavigationRegression` 全部通过；全新目录 Release/x64 剪裁及 ReadyToRun 发布 0 错误，`Sincerus.dll`（SHA256 `46B9892D3201981DA18B6DA3D1093F9938F85480FB9AFF69F60000ED278F3144`，ReadyToRun header `196`）确认保留 `AppViewModel.get_MqaCoreAllowed`/`get_MqaCoreDescription`/`get_MqaCoreEnabled`/`set_MqaCoreEnabled`、`LicensePolicy.ApplyOutputRestrictions` 与 `LicenseFeature.MqaCore`，`resources.pri` 确认包含 `LicenseMqaCoreLocked`。未执行：GUI 实机设置页/弹窗交互测试，以及因既有无关缺口无法编译的两项 UI 回归工程（`SettingsNavigationUiRegression` 缺 `BackgroundShaderOptionItem`，`PlaybackNavigationUiRegression` 缺 `AutomationAudioCache.Store.cs`）。
+
 ## 2026-12-23 新增背景着色器预设提示词、更名缺译提示词并更新 README
 
 - `ViewModel/LibraryOnboardingViewModel.cs` 与 7 语种 `Strings/*/Resources.resw`：在示例提示词下拉菜单末尾新增第 9 项「编写背景着色器」（`LibraryPromptShader` / `LibraryPromptTitleShader`），复制时自动填入当前用户的实际插件目录（`BackgroundShaderPluginService.GetDefaultRootDirectory()`）及完整 `manifest.json` / `ps_4_0` HLSL 契约说明；将 `LibraryPromptTitleLyrics` 文案由「翻译缺失歌词」统一调整为「补充缺失的翻译」（7 语种同步更新）。

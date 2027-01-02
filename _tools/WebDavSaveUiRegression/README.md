@@ -18,6 +18,8 @@ dotnet build _tools/WebDavSaveUiRegression -c Release -p:Platform=x64 -p:LiveCat
 
 结果写入可执行文件旁的 `catalog-service-result.txt`。检查覆盖错误密码拒绝保存、修正与同步、三种来源共用曲库、通过来源解析音频和封面、关闭后重开和重复同步、停用及移除。测试只写随机临时曲库和新建的随机凭据键，结束时清理。
 
+验证启动和自动化扫描时，设置 `REMOTE_CATALOG_STARTUP_SCANS=1`。本机 WebDAV 服务器模拟子目录取消、截断和 403，隔离 SQLite 验证配置修订变更及提交失败不会改变旧曲目可用性和上次扫描时间。完整扫描才会标记缺失，旧代次请求也不能复用缓存的成功状态。此模式无需服务器账号。
+
 只验证保存并扫描时，设置 `REMOTE_CATALOG_LOCAL_SAVE_AND_SCAN=1`。此模式使用隔离 SQLite 和代码内的本机 WebDAV 服务器，覆盖连接表单释放后提交、数据库失败补偿、初次扫描失败，以及服务恢复后从已保存的来源重试扫描。无需服务器账号。
 
 仅检查 Jellyfin 封面时，设置 `REMOTE_CATALOG_JELLYFIN_COVER_ONLY=1`，再用 `REMOTE_CATALOG_JELLYFIN_MISSING_IMAGE_ID` 提供专辑封面返回 404 且专辑中还有其他歌曲的曲目 ID，用 `REMOTE_CATALOG_JELLYFIN_NO_IMAGE_ITEM_ID` 提供无封面候选的曲目 ID。此模式只连接 Jellyfin，使用内置字节检查匹配结果的缓存与隔离。

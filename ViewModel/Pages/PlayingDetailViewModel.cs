@@ -29,7 +29,7 @@ namespace WinUIMusicPlayer.ViewModel.Pages
         }
 
         public IPlaybackSpectrumSource? GetSpectrumSource(Music? track)
-            => track is { IsRemote: false } ? _spectrumSource : null;
+            => track is null ? null : _spectrumSource;
 
         public void UpdateLyricsToUI(int index)
         {

@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services;
 using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.ViewModel;
@@ -49,7 +50,12 @@ public sealed partial class ConvolutionCurveViewModel
     private async Task LoadCatalogAsync()
     {
         HeadphoneCatalog catalog;
-        try { catalog = await Task.Run(HeadphoneCatalog.Load); }
+        try
+        {
+            var plugins = await AudioPluginCatalog.GetAsync();
+            if (!_open) return;
+            catalog = await Task.Run(() => HeadphoneCatalog.Load(plugins));
+        }
         catch (Exception error)
         {
             System.Diagnostics.Trace.TraceError("Headphone catalog could not be loaded: {0}", error);

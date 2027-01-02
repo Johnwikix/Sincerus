@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:WinUIMusicPlayer.Controls.Equalizer"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     xmlns:vm="using:WinUIMusicPlayer.ViewModel"
     xmlns:model="using:WinUIMusicPlayer.Model"
     xmlns:tool="using:WinUIMusicPlayer.Utils">
@@ -113,8 +114,7 @@
             <NumberBox
                 x:Name="TrimInput"
                 x:Uid="CurveTrim"
-                HorizontalAlignment="Stretch"
-                MaxWidth="260"
+                HorizontalAlignment="Left"
                 Maximum="24"
                 Minimum="-48"
                 SmallChange="0.5"
@@ -151,7 +151,7 @@
                     </Button.Flyout>
                 </Button>
             </Grid>
-            <StackPanel x:Name="PresetActions" Orientation="Horizontal" Spacing="8">
+            <toolkit:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                 <Button x:Uid="CurveApplyPreset" Command="{x:Bind ViewModel.ApplyPresetCommand}" />
                 <Button x:Uid="CurveUpdatePreset" Command="{x:Bind ViewModel.UpdatePresetCommand}" />
                 <Button x:Uid="CurveDeletePreset" IsEnabled="{x:Bind ViewModel.CanDeletePreset, Mode=OneWay}">
@@ -164,7 +164,13 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-            </StackPanel>
+                <Button x:Uid="CurveImportPreset" Command="{x:Bind ViewModel.ImportPresetCommand}" />
+                <Button
+                    x:Uid="CurveExportPreset"
+                    AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('CurveExportPresetHint')}"
+                    ToolTipService.ToolTip="{x:Bind tool:ToolUtils.GetString('CurveExportPresetHint')}"
+                    Command="{x:Bind ViewModel.ExportPresetCommand}" />
+            </toolkit:WrapPanel>
             <TextBlock x:Uid="CurveIntro" FontSize="12" TextWrapping="Wrap" />
             <ContentPresenter x:Name="DeviceBindingsHost" />
         </StackPanel>

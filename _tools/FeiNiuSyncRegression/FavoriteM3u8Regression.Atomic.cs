@@ -159,9 +159,34 @@ internal static partial class FavoriteM3u8Regression
                 "8192 references preserve 4096 exact songs and identify 4096 duplicate occurrences");
             var result = await ApplyAsync(db, preview);
             var applied = stopwatch.Elapsed - parsed;
+            string destination = Path.Combine(root, "large-export.m3u8");
+            await File.WriteAllTextAsync(destination, "existing export");
+            var handle = db.GetConnection().Handle;
+            bool interrupted = false;
+            SQLitePCL.raw.sqlite3_progress_handler(handle, 4096, _ =>
+            {
+                if (interrupted) return 0;
+                interrupted = true;
+                return 1;
+            }, db);
+            try
+            {
+                var incomplete = await FavoriteM3u8Transfer.PreviewExportAsync(db, CancellationToken.None);
+                await FavoriteM3u8Transfer.WriteAsync(destination, incomplete, CancellationToken.None);
+                throw new InvalidOperationException("Interrupted favorites export unexpectedly succeeded");
+            }
+            catch (InvalidDataException error) when (interrupted && error.Message == "storage_error") { }
+            finally
+            {
+                SQLitePCL.raw.sqlite3_progress_handler(handle, 0, null, null);
+            }
+            Check(await File.ReadAllTextAsync(destination) == "existing export" && Directory.GetFiles(root, "*.part").Length == 0,
+                "interrupted SQLite favorite read cannot overwrite a previous export");
+
             var export = await FavoriteM3u8Transfer.PreviewExportAsync(db, CancellationToken.None);
-            var exported = await FavoriteM3u8Transfer.WriteAsync(Path.Combine(root, "large-export.m3u8"), export, CancellationToken.None);
+            var exported = await FavoriteM3u8Transfer.WriteAsync(destination, export, CancellationToken.None);
             Check(result.Added == count && exported.Written == count &&
+                File.ReadLines(destination).Where(line => !line.StartsWith('#')).SequenceEqual(paths) &&
                 (await db.QueryScalarsAsync<string>("""
                     SELECT m.Path FROM Music m JOIN Song s ON s.Id=m.SongId WHERE s.IsFavorite=1
                     ORDER BY s.FavoriteOrder DESC,m.Id

@@ -128,8 +128,10 @@ using (var source = new SQLiteConnection(seedPath))
     source.Execute("CREATE INDEX Music_SongId ON Music(SongId)");
     foreach (string name in source.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type='trigger' AND (name GLOB 'Automation*' OR name GLOB 'LyricsGuard_*')").ToArray())
         source.Execute($"DROP TRIGGER [{name}]");
+    RemoveJobSchema(source);
     foreach (string table in new[] { "AutomationLibrary", "AutomationBatch", "AutomationItem", "AutomationChange",
         "AutomationFieldState", "LyricsTranslation", "LyricsMutationState", "LyricsMigrationConflict", "AutomationReceipt", "AutomationUsage",
+        "AutomationFavoriteOwner", "AutomationFavoriteIntent", "AutomationFavoriteScope",
         "AutomationApproval", "AutomationGroupMutation", "AutomationGroupOperation", "AutomationFileOperation" })
         source.Execute($"DROP TABLE [{table}]");
     source.Execute($"PRAGMA main.user_version={oldVersion}");
@@ -184,8 +186,8 @@ using (var restored = new SQLiteConnection(recovery, SQLiteOpenFlags.ReadOnly))
     Report("independent backup restore", restored);
     CheckVersionAndHealth(restored, oldVersion);
     CheckIdentity(restored, historicalSongId: 0);
-    Check(restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name GLOB 'Automation*'") == 0,
-        "backup predates v23-v27 automation objects");
+    Check(restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name GLOB 'Automation*' OR name GLOB 'SmartPlaylistRule*'") == 0,
+        "backup predates v23-v32 automation objects");
     Check(restored.ExecuteScalar<string>("SELECT Lyrics FROM Music WHERE Id=?", musicId) == oldLyric &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM PlayListMusic WHERE Id=?", orphanEntry) == 1 &&
         restored.ExecuteScalar<int>("SELECT count(*) FROM sqlite_master WHERE name=?", checkpointName) == 0 &&
@@ -282,9 +284,9 @@ try
     CheckIdentity(db, historicalSongId: songId);
 }
 finally { same.CloseAsync().GetAwaiter().GetResult(); }
-string[] backups = Directory.GetFiles(Path.Combine(preferred, "Backups"), "*.db");
-Check(backups.Length == 1 && backups[0] == snapshot && Hash(snapshot) == backupHash &&
-    Hash(oldPath) == oldHash && !Directory.EnumerateFiles(local).Any(),
+var backups = new DirectoryInfo(Path.Combine(preferred, "Backups")).EnumerateFiles("*.db").ToArray();
+Check(backups.Length == 1 && backups[0].FullName == snapshot && Hash(snapshot) == backupHash &&
+    Hash(oldPath) == oldHash && !new DirectoryInfo(local).EnumerateFiles("*").Any(),
     "same generation creates no backup; legacy source and verified backup remain intact with no fallback write");
 
 // Additional CLI read fixtures derive from the same closed, production-initialized database.
@@ -309,6 +311,7 @@ using (var seed27 = new SQLiteConnection(v27Path, SQLiteOpenFlags.ReadWrite))
     seed27.Execute("INSERT INTO Song(Id,Title,Artist,Album,Revision,PreferredMusicId,LyricsSourceMusicId) VALUES(401,'Trim','Art','Alb',1,301,301)");
     foreach (string name in seed27.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'LyricsGuard_*'").ToArray())
         seed27.Execute($"DROP TRIGGER [{name}]");
+    RemoveCollectionSchema(seed27);
     seed27.Execute("DROP TABLE IF EXISTS LyricsTranslation");
     seed27.Execute("DROP TABLE IF EXISTS LyricsMutationState");
     seed27.Execute("DROP TABLE IF EXISTS LyricsMigrationConflict");
@@ -334,6 +337,477 @@ try
         "Release-trimmed DLL preserved non-empty v27 AutomationLyrics and AutomationTranslation rows");
 }
 finally { v27Upgraded.CloseAsync().GetAwaiter().GetResult(); }
+// 已有 v28 仍保留旧批次回执和库身份。模拟升级在写入 user_version 前中断。
+string v28Dir = Directory.CreateDirectory(Path.Combine(root, "v28-collections")).FullName;
+string v28Path = Path.Combine(v28Dir, activeName);
+OpenLibrary(v28Dir, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
+using (var seed28 = new SQLiteConnection(v28Path, SQLiteOpenFlags.ReadWrite))
+{
+    RemoveCollectionSchema(seed28);
+    seed28.Execute("INSERT INTO AutomationReceipt(InstanceId,RequestId,Digest,Result,BatchId) VALUES('i','r','d','unchanged','b')");
+    seed28.Execute("PRAGMA main.user_version=28");
+    // 冲突对象阻断 v29 的索引创建，保留其它迁移表，验证整个升级事务回滚。
+    seed28.Execute("CREATE TABLE IX_AutomationReceipt_Expiry (Id INTEGER)");
+}
+string? v28Backup = null;
+try
+{
+    OpenLibrary(v28Dir, local, path => v28Backup = path).CloseAsync().GetAwaiter().GetResult();
+    throw new InvalidOperationException("v29 interruption not exercised");
+}
+catch (SQLiteException error) when (error.Message.Contains("IX_AutomationReceipt_Expiry", StringComparison.Ordinal)) { }
+using (var failed28 = new SQLiteConnection(v28Path, SQLiteOpenFlags.ReadWrite))
+{
+    CheckVersionAndHealth(failed28, 28);
+    Check(failed28.ExecuteScalar<int>("SELECT COUNT(*) FROM pragma_table_info('AutomationReceipt') WHERE name='Command'") == 0,
+        "failed v29 DDL rolled back");
+    failed28.Execute("DROP TABLE IX_AutomationReceipt_Expiry");
+}
+string? v28Retry = null;
+var upgraded28 = OpenLibrary(v28Dir, local, path => v28Retry = path);
+try
+{
+    var db28 = upgraded28.GetConnection();
+    CheckVersionAndHealth(db28, currentVersion);
+    Check(v28Backup != null && v28Retry == v28Backup, "v28 backup reused");
+    Check(db28.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationReceipt WHERE Result='unchanged' AND BatchId='b' AND Command IS NULL") == 1 &&
+          db28.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationFavoriteOwner','AutomationFavoriteIntent','AutomationFavoriteScope')") == 3, "v29 schema and receipt");
+}
+finally { upgraded28.CloseAsync().GetAwaiter().GetResult(); }
+string copy28 = Path.Combine(root, "v28-restored.db");
+File.Copy(v28Backup!, copy28);
+using (var restored28 = new SQLiteConnection(copy28, SQLiteOpenFlags.ReadOnly))
+{
+    CheckVersionAndHealth(restored28, 28);
+    Check(restored28.ExecuteScalar<string>("SELECT Result FROM AutomationReceipt WHERE RequestId='r'") == "unchanged", "v28 restored receipt");
+}
+OpenLibrary(v28Dir, local, _ => throw new InvalidOperationException("Repeated v29 backup")).CloseAsync().GetAwaiter().GetResult();
+Console.WriteLine("PASS v28 receipt, DDL rollback, independent backup restore, reuse, v29 reopen");
+
+VerifySchemaUpgrade(29, "AutomationJob", "IX_AutomationJob_Created", RemoveJobSchema);
+VerifySchemaUpgrade(31, "AutomationResource", "IX_AutomationResource_Target", RemoveWorkSchema);
+VerifySchemaUpgrade(30, "SmartPlaylistRule", "IX_SmartPlaylistRule_Due", RemoveSmartSchema);
+VerifyV32SourcePluginUpgrade();
+VerifyV33OnDemandUpgrade();
+VerifyV34VersionIdentityUpgrade();
+VerifyPublishedJintSandbox();
+
+void VerifyPublishedJintSandbox()
+{
+    // Verify Jint 4 ES Modules + async Promise + JSON source-gen boundary + GC allocation limit under trimmed Release/x64 + Satori GC.
+    string pluginRoot = Directory.CreateDirectory(Path.Combine(root, "published-jint-plugins")).FullName;
+    string okDir = Directory.CreateDirectory(Path.Combine(pluginRoot, "trimmed.ok")).FullName;
+    const string manifest = """
+    {
+      "schemaVersion": 3,
+      "minHostVersion": "1.5.0",
+      "id": "trimmed.ok",
+      "version": "1.0.0",
+      "name": { "default": "Trimmed Probe" },
+      "entry": "source.js",
+      "catalogMode": "catalog",
+      "permissions": { "usesUserBaseUri": true, "allowPrivateNetwork": true }
+    }
+    """;
+    File.WriteAllText(Path.Combine(okDir, "manifest.json"), manifest);
+    File.WriteAllText(Path.Combine(okDir, "helper.js"), "export const magic = 777;");
+    File.WriteAllText(Path.Combine(okDir, "source.js"), """
+        import { magic } from './helper.js';
+        export async function probe(ctx) {
+          return { ok: true, magic, sha: ctx.crypto.sha256('satori') };
+        }
+        export function authenticate() { return { state: {} }; }
+        export function enumerateCatalog() { return { tracks: [] }; }
+        export function resolveStream() { return { url: "/audio" }; }
+        export async function memBomb() {
+          const arr = [];
+          for (let i = 0; i < 40000; i++) arr.push('a'.repeat(2048) + i);
+          return { n: arr.length };
+        }
+    """);
+
+    foreach (string id in new[] { "trimmed.legacy", "trimmed.incomplete" })
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(pluginRoot, id)).FullName;
+        string json = manifest.Replace("trimmed.ok", id);
+        if (id == "trimmed.legacy")
+            json = json.Replace("\"schemaVersion\": 3", "\"schemaVersion\": 1");
+        File.WriteAllText(Path.Combine(folder, "manifest.json"), json);
+        File.Copy(Path.Combine(okDir, "helper.js"), Path.Combine(folder, "helper.js"));
+        string script = File.ReadAllText(Path.Combine(okDir, "source.js"));
+        if (id == "trimmed.incomplete")
+            script = script.Replace("export function resolveStream", "function resolveStream");
+        File.WriteAllText(Path.Combine(folder, "source.js"), script);
+    }
+
+    Type scannerType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.SourcePluginScanner", throwOnError: true)!;
+    Type proxyType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.HostHttpProxy", throwOnError: true)!;
+    Type poolType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.JintPluginRuntimePool", throwOnError: true)!;
+    Type envType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.PluginInvocationEnvelope", throwOnError: true)!;
+    Type ctxType = app.GetType("WinUIMusicPlayer.Services.RemoteSources.SourceConnectionContext", throwOnError: true)!;
+    Type srcType = app.GetType("WinUIMusicPlayer.Model.WebDavSource", throwOnError: true)!;
+    Assembly logAsm = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(directory, "Microsoft.Extensions.Logging.Abstractions.dll"));
+    object nullLogger = logAsm.GetType("Microsoft.Extensions.Logging.Abstractions.NullLogger", throwOnError: true)!
+        .GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+    // Keep production defaults for all optional scanner dependencies, including directory enumeration.
+    ConstructorInfo scannerCtor = scannerType.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+        .Single(c => c.GetParameters() is [{ ParameterType: var first }, .. var rest] &&
+            first == typeof(Version) && rest.All(p => p.IsOptional));
+    object?[] scannerArgs = scannerCtor.GetParameters().Select(p => p.DefaultValue).ToArray();
+    scannerArgs[0] = new Version(2, 0, 0, 0);
+    object scanner = scannerCtor.Invoke(scannerArgs);
+    object scanResult = scannerType.GetMethod("Scan")!.Invoke(scanner, new object?[] { pluginRoot, null, false, System.Threading.CancellationToken.None, null })!;
+    var descriptors = (System.Collections.IEnumerable)scanResult.GetType().GetProperty("Descriptors")!.GetValue(scanResult)!;
+    string? Status(string id)
+    {
+        var descriptor = descriptors.Cast<object>().Single(d => (string?)d.GetType().GetProperty("Id")!.GetValue(d) == id);
+        return descriptor.GetType().GetProperty("Status")!.GetValue(descriptor)?.ToString();
+    }
+    Check(Status("trimmed.ok") == "Ready", "Trimmed v3 catalog is ready");
+    Check(Status("trimmed.legacy") == "ManifestInvalid", "Reject legacy schema");
+    Check(Status("trimmed.incomplete") == "ManifestInvalid", "Reject missing catalog export");
+    object payloads = scanResult.GetType().GetProperty("Payloads")!.GetValue(scanResult)!;
+    object payload = payloads.GetType().GetProperty("Item")!.GetValue(payloads, new object[] { "trimmed.ok" })!;
+
+    using var proxy = (IDisposable)Activator.CreateInstance(proxyType, nonPublic: true)!;
+    using var pool = (IDisposable)Activator.CreateInstance(poolType, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null,
+        new object?[] { proxy, nullLogger, null, null, null }, null)!;
+
+    object src = Activator.CreateInstance(srcType)!;
+    srcType.GetProperty("BaseUri")!.SetValue(src, "http://127.0.0.1:9999/");
+    object connCtx = Activator.CreateInstance(ctxType, new object[]
+    {
+        src,
+        new System.Collections.Generic.Dictionary<string, string>(),
+        new System.Collections.Generic.Dictionary<string, string>(),
+        "dev",
+        "en"
+    })!;
+
+    Type laneType = app.GetType("WinUIMusicPlayer.Services.SourcePlugins.PluginExecutionLane", throwOnError: true)!;
+    object bgLane = Enum.ToObject(laneType, 0);
+    object fgLane = Enum.ToObject(laneType, 1);
+
+    MethodInfo invokeRaw = poolType.GetMethod("InvokeRawJsonAsync")!;
+    var okTask = (Task<string?>)invokeRaw.Invoke(pool, new object?[]
+    {
+        payload, "probe", Activator.CreateInstance(envType, nonPublic: true)!, connCtx,
+        System.Threading.CancellationToken.None, 500_000, null, 32L * 1024 * 1024, fgLane
+    })!;
+    string? okJson = okTask.GetAwaiter().GetResult();
+    Check(okJson != null && okJson.Contains("\"magic\":777", StringComparison.Ordinal),
+        "Trimmed Release/x64 Jint 4 ES module + async Promise execution succeeded: " + okJson);
+
+    // Also prove GC.GetAllocatedBytesForCurrentThread() works under Satori GC to stop memory bombs!
+    long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+    bool caughtMemLimit = false;
+    try
+    {
+        var bombTask = (Task<string?>)invokeRaw.Invoke(pool, new object?[]
+        {
+            payload, "memBomb", Activator.CreateInstance(envType, nonPublic: true)!, connCtx,
+            System.Threading.CancellationToken.None, 500_000, null, 4L * 1024 * 1024, bgLane
+        })!;
+        bombTask.GetAwaiter().GetResult();
+    }
+    catch (Exception ex) when (ex.GetType().Name == "WebDavException" && ex.Message == "PluginMemoryLimit")
+    {
+        caughtMemLimit = true;
+    }
+    long afterAlloc = GC.GetAllocatedBytesForCurrentThread();
+    Check(afterAlloc > beforeAlloc && caughtMemLimit,
+        $"Trimmed Release/x64 Satori GC allocation constraint enforced (delta={afterAlloc - beforeAlloc}, caught={caughtMemLimit})");
+
+    // Verify Phase 2 trimmed types & x:Bind ViewModel/Model retention in Release/x64 product.
+    foreach (string typeName in new[]
+    {
+        "WinUIMusicPlayer.Model.PinnedRadioStation",
+        "WinUIMusicPlayer.Model.OnlineTrackPayload",
+        "WinUIMusicPlayer.Model.SavedOnlineQueueItem",
+        "WinUIMusicPlayer.Services.Online.OnlineDiscoveryService",
+        "WinUIMusicPlayer.Services.Online.OnlinePlaybackResolver",
+        "WinUIMusicPlayer.Services.Online.OnlineTrackProjection",
+        "WinUIMusicPlayer.ViewModel.Pages.DiscoverViewModel",
+        "WinUIMusicPlayer.ViewModel.Pages.DiscoverItemViewModel",
+        "WinUIMusicPlayer.View.DiscoverPage"
+    })
+    {
+        var retainedType = app.GetType(typeName, throwOnError: false);
+        Check(retainedType is not null, $"Trimmed Release/x64 retained {typeName}");
+        if (typeName == "WinUIMusicPlayer.Model.PinnedRadioStation")
+        {
+            var props = retainedType!.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            Check(props.Length >= 14 && Array.Exists(props, static p => p.Name == "StationId") &&
+                Array.Exists(props, static p => p.Name == "ExtraMetaJson"),
+                $"Trimmed Release/x64 retained PinnedRadioStation SQLite properties (count={props.Length})");
+        }
+    }
+
+    Console.WriteLine($"PASS trimmed Release/x64 + Satori GC Jint 4 sandbox & Phase 2 types retained (allocation limit delta={afterAlloc - beforeAlloc} bytes)");
+}
+
+void VerifyV32SourcePluginUpgrade()
+{
+    string folder = Directory.CreateDirectory(Path.Combine(root, "v32-SourcePlugins")).FullName;
+    string path = Path.Combine(folder, activeName);
+    OpenLibrary(folder, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
+    using (var seed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        seed.Execute("DROP INDEX IF EXISTS IX_WebDavSource_ProviderId");
+        seed.Execute("INSERT INTO WebDavSource(Id,Kind,Name,Enabled,ProviderId) VALUES(10,1,'Legacy Jellyfin',1,'')");
+        seed.Execute("INSERT INTO PlayList(Id,Name,SortOrder,CreationOrigin,OriginProviderId) VALUES(10,'Legacy JF',1,2,'')");
+        seed.Execute("PRAGMA main.user_version=32");
+        seed.Execute("CREATE TABLE IX_WebDavSource_ProviderId (Id INTEGER)");
+    }
+    string? backup = null;
+    try
+    {
+        OpenLibrary(folder, local, value => backup = value).CloseAsync().GetAwaiter().GetResult();
+        throw new InvalidOperationException("v33 interruption not exercised");
+    }
+    catch (SQLiteException error) when (error.Message.Contains("IX_WebDavSource_ProviderId", StringComparison.Ordinal)) { }
+    using (var failed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        CheckVersionAndHealth(failed, 32);
+        Check(failed.ExecuteScalar<string>("SELECT ProviderId FROM WebDavSource WHERE Id=10") == "" &&
+              failed.ExecuteScalar<string>("SELECT OriginProviderId FROM PlayList WHERE Id=10") == "",
+              "failed v33 backfill rolled back");
+        failed.Execute("DROP TABLE IX_WebDavSource_ProviderId");
+    }
+    string? retry = null;
+    var upgraded = OpenLibrary(folder, local, value => retry = value);
+    try
+    {
+        var db = upgraded.GetConnection();
+        CheckVersionAndHealth(db, currentVersion);
+        Check(backup != null && retry == backup, "v32 backup reused");
+        Check(db.ExecuteScalar<string>("SELECT ProviderId FROM WebDavSource WHERE Id=10") == "builtin:jellyfin" &&
+              db.ExecuteScalar<string>("SELECT OriginProviderId FROM PlayList WHERE Id=10") == "builtin:jellyfin" &&
+              db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_WebDavSource_ProviderId'") == 1,
+              "v33 source plugin columns, backfill and index");
+    }
+    finally { upgraded.CloseAsync().GetAwaiter().GetResult(); }
+    string copy = Path.Combine(root, "v32-restored.db");
+    File.Copy(backup!, copy);
+    using (var restored = new SQLiteConnection(copy, SQLiteOpenFlags.ReadOnly))
+    {
+        CheckVersionAndHealth(restored, 32);
+        Check(restored.ExecuteScalar<string>("SELECT ProviderId FROM WebDavSource WHERE Id=10") == "", "v32 restored backup");
+    }
+    OpenLibrary(folder, local, _ => throw new InvalidOperationException("Repeated v33 backup")).CloseAsync().GetAwaiter().GetResult();
+    Console.WriteLine($"PASS v32 source plugin schema, backfill rollback, independent backup restore, reuse, v{currentVersion} reopen");
+}
+
+void VerifyV33OnDemandUpgrade()
+{
+    string folder = Directory.CreateDirectory(Path.Combine(root, "v33-OnDemandSources")).FullName;
+    string path = Path.Combine(folder, activeName);
+    OpenLibrary(folder, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
+    using (var seed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        seed.Execute("DROP INDEX IF EXISTS UX_PinnedRadioStation_SourceStation");
+        seed.Execute("DROP TABLE IF EXISTS PinnedRadioStation");
+        seed.Execute("ALTER TABLE WebDavSource DROP COLUMN ShowInHome");
+        seed.Execute("ALTER TABLE WebDavSource DROP COLUMN IncludeInGlobalSearch");
+        seed.Execute("ALTER TABLE WebDavSource DROP COLUMN ResolverPriority");
+        seed.Execute("INSERT INTO WebDavSource(Id,Kind,Name,Enabled,ProviderId) VALUES(11,100,'Online Radio',1,'community.radio')");
+        seed.Execute("PRAGMA main.user_version=33");
+        seed.Execute("CREATE TABLE UX_PinnedRadioStation_SourceStation (Id INTEGER)");
+    }
+    string? backup = null;
+    try
+    {
+        OpenLibrary(folder, local, value => backup = value).CloseAsync().GetAwaiter().GetResult();
+        throw new InvalidOperationException("v34 interruption not exercised");
+    }
+    catch (SQLiteException error) when (error.Message.Contains("UX_PinnedRadioStation_SourceStation", StringComparison.Ordinal)) { }
+    using (var failed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        CheckVersionAndHealth(failed, 33);
+        Check(failed.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='PinnedRadioStation'") == 0,
+            "failed v34 PinnedRadioStation DDL rolled back");
+        Check(failed.ExecuteScalar<int>("SELECT COUNT(*) FROM WebDavSource WHERE Id=11 AND ShowInHome IS NULL AND IncludeInGlobalSearch IS NULL AND ResolverPriority IS NULL") == 1,
+            "failed v34 WebDavSource default backfill rolled back");
+        failed.Execute("DROP TABLE UX_PinnedRadioStation_SourceStation");
+    }
+    string? retry = null;
+    var upgraded = OpenLibrary(folder, local, value => retry = value);
+    try
+    {
+        var db = upgraded.GetConnection();
+        CheckVersionAndHealth(db, currentVersion);
+        Check(backup != null && retry == backup, "v33 backup reused");
+        Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='PinnedRadioStation'") == 1 &&
+              db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='UX_PinnedRadioStation_SourceStation'") == 1 &&
+              db.ExecuteScalar<int>("SELECT ShowInHome FROM WebDavSource WHERE Id=11") == 1 &&
+              db.ExecuteScalar<int>("SELECT IncludeInGlobalSearch FROM WebDavSource WHERE Id=11") == 1 &&
+              db.ExecuteScalar<int>("SELECT ResolverPriority FROM WebDavSource WHERE Id=11") == 0,
+              "v34 PinnedRadioStation table, index, and WebDavSource routing columns");
+    }
+    finally { upgraded.CloseAsync().GetAwaiter().GetResult(); }
+    string copy = Path.Combine(root, "v33-restored.db");
+    File.Copy(backup!, copy);
+    using (var restored = new SQLiteConnection(copy, SQLiteOpenFlags.ReadOnly))
+    {
+        CheckVersionAndHealth(restored, 33);
+        Check(restored.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='PinnedRadioStation'") == 0,
+            "v33 restored backup predates PinnedRadioStation");
+    }
+    OpenLibrary(folder, local, _ => throw new InvalidOperationException("Repeated v34 backup")).CloseAsync().GetAwaiter().GetResult();
+    Console.WriteLine($"PASS v33 on-demand schema, DDL rollback, independent backup restore, reuse, v{currentVersion} reopen");
+}
+
+void VerifyV34VersionIdentityUpgrade()
+{
+    string folder = Directory.CreateDirectory(Path.Combine(root, "v34-Versions")).FullName;
+    string path = Path.Combine(folder, activeName);
+    OpenLibrary(folder, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
+    using (var seed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        seed.Execute("DROP INDEX IX_Music_Isrc");
+        seed.Execute("ALTER TABLE Music DROP COLUMN Isrc");
+        seed.Execute("ALTER TABLE Music DROP COLUMN IsRetired");
+        seed.Execute("INSERT INTO Song(Id,Title,Artist,Album,Revision,PreferredMusicId,IsFavorite) VALUES(81,'kept','artist','album',3,82,1)");
+        seed.Execute("INSERT INTO Music(Id,Path,Title,Author,Album,SongId,IsMissing,IsDetached,SourceId,IsCueContainer) " +
+            "VALUES(82,'kept.flac','kept','artist','album',81,1,0,0,0)");
+        seed.Execute("PRAGMA main.user_version=34");
+        seed.Execute("CREATE TABLE IX_Music_Isrc (Id INTEGER)");
+    }
+    string? backup = null;
+    try
+    {
+        OpenLibrary(folder, local, value => backup = value).CloseAsync().GetAwaiter().GetResult();
+        throw new InvalidOperationException("v35 interruption not exercised");
+    }
+    catch (SQLiteException error) when (error.Message.Contains("IX_Music_Isrc", StringComparison.Ordinal)) { }
+    using (var failed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        CheckVersionAndHealth(failed, 34);
+        failed.Execute("DROP TABLE IX_Music_Isrc");
+    }
+    string? retry = null;
+    var upgraded = OpenLibrary(folder, local, value => retry = value);
+    try
+    {
+        var db = upgraded.GetConnection();
+        CheckVersionAndHealth(db, currentVersion);
+        Check(backup != null && retry == backup, "v34 backup reused");
+        Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_Music_Isrc'") == 1 &&
+            db.ExecuteScalar<int>("SELECT COUNT(*) FROM Music m JOIN Song s ON m.SongId=s.Id WHERE m.Id=82 AND m.Isrc IS NULL " +
+                "AND m.IsRetired IS NOT 1 AND m.IsDetached=0 AND m.IsMissing=1 AND s.Id=81 AND s.PreferredMusicId=82 AND s.IsFavorite=1") == 1,
+            "v35 migration preserves missing files, song IDs, favorites and preferences");
+    }
+    finally { upgraded.CloseAsync().GetAwaiter().GetResult(); }
+    string copy = Path.Combine(root, "v34-restored.db");
+    File.Copy(backup!, copy);
+    using (var restored = new SQLiteConnection(copy, SQLiteOpenFlags.ReadOnly))
+    {
+        CheckVersionAndHealth(restored, 34);
+        Check(restored.ExecuteScalar<int>("SELECT COUNT(*) FROM pragma_table_info('Music') WHERE name IN ('Isrc','IsRetired')") == 0 &&
+            restored.ExecuteScalar<int>("SELECT SongId FROM Music WHERE Id=82") == 81, "independent v34 restore");
+    }
+    OpenLibrary(folder, local, _ => throw new InvalidOperationException("Repeated v35 backup")).CloseAsync().GetAwaiter().GetResult();
+    Console.WriteLine($"PASS v34 version identities, interrupted upgrade, independent backup restore, reuse, v{currentVersion} reopen");
+}
+
+void VerifySchemaUpgrade(int sourceVersion, string table, string index, Action<SQLiteConnection> remove)
+{
+    string folder = Directory.CreateDirectory(Path.Combine(root, $"v{sourceVersion}-{table}")).FullName;
+    string path = Path.Combine(folder, activeName);
+    OpenLibrary(folder, local, _ => { }).CloseAsync().GetAwaiter().GetResult();
+    using (var seed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        remove(seed);
+        seed.Execute("INSERT INTO AutomationReceipt(InstanceId,RequestId,Digest,Result,BatchId) VALUES('i','r','d','unchanged','b')");
+        if (sourceVersion >= 30)
+            seed.Execute("""
+                INSERT INTO AutomationJob(JobId,InstanceId,Kind,GrantRevision,PolicyRevision,Tier,State,Version,Payload,
+                    Created,LeaseUntil,Heartbeat,Stage) VALUES('j','i','doctor',1,2,2,'paused',7,'{}',10,0,10,'files')
+                """);
+        seed.Execute($"PRAGMA main.user_version={sourceVersion}");
+        // 冲突对象阻断索引创建，验证表和版本号在同一事务回滚。
+        seed.Execute($"CREATE TABLE {index} (Id INTEGER)");
+    }
+    string? backup = null;
+    try
+    {
+        OpenLibrary(folder, local, value => backup = value).CloseAsync().GetAwaiter().GetResult();
+        throw new InvalidOperationException($"{table} interruption not exercised");
+    }
+    catch (SQLiteException error) when (error.Message.Contains(index, StringComparison.Ordinal)) { }
+    using (var failed = new SQLiteConnection(path, SQLiteOpenFlags.ReadWrite))
+    {
+        CheckVersionAndHealth(failed, sourceVersion);
+        Check(failed.ExecuteScalar<int>("SELECT COUNT(*) FROM pragma_table_info(?)", table) == 0,
+            $"failed {table} DDL rolled back");
+        failed.Execute($"DROP TABLE {index}");
+    }
+    string? retry = null;
+    var upgraded = OpenLibrary(folder, local, value => retry = value);
+    try
+    {
+        var db = upgraded.GetConnection();
+        CheckVersionAndHealth(db, currentVersion);
+        Check(backup != null && retry == backup, $"v{sourceVersion} backup reused");
+        Check(db.ExecuteScalar<int>("SELECT COUNT(*) FROM AutomationReceipt WHERE Result='unchanged' AND BatchId='b' AND Command IS NULL") == 1 &&
+              db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('AutomationJob','AutomationJobItem','SmartPlaylistRule','AutomationResource','AutomationWork','AutomationTransferLedger')") == 6 &&
+              db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?", index) == 1,
+              $"{table} schema and receipt");
+        if (sourceVersion >= 30)
+            Check(db.ExecuteScalar<int>("SELECT Version FROM AutomationJob WHERE JobId='j' AND Stage='files' AND State='paused'") == 7,
+                "v30 job identity retained");
+    }
+    finally { upgraded.CloseAsync().GetAwaiter().GetResult(); }
+    string copy = Path.Combine(root, $"v{sourceVersion}-restored.db");
+    File.Copy(backup!, copy);
+    using (var restored = new SQLiteConnection(copy, SQLiteOpenFlags.ReadOnly))
+    {
+        CheckVersionAndHealth(restored, sourceVersion);
+        Check(restored.ExecuteScalar<string>("SELECT Result FROM AutomationReceipt WHERE RequestId='r'") == "unchanged" &&
+            restored.ExecuteScalar<int>("SELECT COUNT(*) FROM pragma_table_info(?)", table) == 0, $"v{sourceVersion} restored receipt");
+    }
+    OpenLibrary(folder, local, _ => throw new InvalidOperationException($"Repeated {table} backup")).CloseAsync().GetAwaiter().GetResult();
+    Console.WriteLine($"PASS v{sourceVersion} receipt, DDL rollback, independent backup restore, reuse, v{currentVersion} reopen");
+}
+
+void RemoveWorkSchema(SQLiteConnection db)
+{
+    db.Execute("DROP TRIGGER IF EXISTS AutomationResource_Delete");
+    db.Execute("DROP TABLE IF EXISTS AutomationResource");
+    db.Execute("DROP TABLE IF EXISTS AutomationWork");
+    db.Execute("DROP TABLE IF EXISTS AutomationTransferLedger");
+}
+
+void RemoveSmartSchema(SQLiteConnection db)
+{
+    RemoveWorkSchema(db);
+    foreach (string table in new[] { "Music", "Song", "WebDavSource", "PlaybackHistory" })
+        foreach (string operation in new[] { "INSERT", "UPDATE", "DELETE" })
+            db.Execute($"DROP TRIGGER IF EXISTS SmartPlaylistRule_{table}_{operation}");
+    db.Execute("DROP TRIGGER IF EXISTS SmartPlaylistRule_Delete");
+    db.Execute("DROP TABLE IF EXISTS SmartPlaylistRule");
+}
+
+void RemoveJobSchema(SQLiteConnection db)
+{
+    RemoveSmartSchema(db);
+    db.Execute("DROP TABLE IF EXISTS AutomationJobItem");
+    db.Execute("DROP TABLE IF EXISTS AutomationJob");
+}
+
+void RemoveCollectionSchema(SQLiteConnection db)
+{
+    RemoveJobSchema(db);
+    db.Execute("DROP TRIGGER IF EXISTS AutomationFavorite_Rebind");
+    db.Execute("DROP TRIGGER IF EXISTS AutomationFavorite_Revoke");
+    db.Execute("DROP INDEX IF EXISTS IX_AutomationReceipt_Expiry");
+    foreach (var column in new[] { "Command", "ExpiresAt", "OutputDigest" })
+        db.Execute($"ALTER TABLE AutomationReceipt DROP COLUMN {column}");
+    foreach (var table in new[] { "AutomationFavoriteScope", "AutomationFavoriteOwner", "AutomationFavoriteIntent" })
+        db.Execute($"DROP TABLE {table}");
+}
+
 Console.WriteLine("PASS published migration, injected interruption, verified backup reuse, independent restore, same-generation reopen and non-empty v27 trimmed upgrade.");
 return;
 

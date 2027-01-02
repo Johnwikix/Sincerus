@@ -15,8 +15,14 @@ namespace AudioPlayer.Decode;
 internal sealed unsafe class DsdRawReader : IDisposable
 {
     private FfmpegHttpInput? _network;
+    private LocalFileInput? _local;
+    internal bool HasReadAhead => _local?.ReadAhead != null;
     public bool CanSeek { get; private set; } = true;
-    public void CancelIo() => _network?.Cancel();
+    public void CancelIo()
+    {
+        _network?.Cancel();
+        _local?.Cancel();
+    }
     private AVFormatContext* _fmt;
     private AVPacket* _pkt;
     private int _streamIndex = -1;
@@ -31,7 +37,7 @@ internal sealed unsafe class DsdRawReader : IDisposable
     /// <summary>Native DSD 位率（DSD64=2822400）。</summary>
     public int DsdBitRate => ByteRatePerChannel * 8;
 
-    public bool Open(string path, PlaybackSource? source = null, CancellationToken cancellationToken = default)
+    public bool Open(string path, PlaybackSource? source = null, CancellationToken cancellationToken = default, bool readAhead = false)
     {
         Dispose();
         try
@@ -56,12 +62,18 @@ internal sealed unsafe class DsdRawReader : IDisposable
                     fmt = _network.AllocateContext(&options);
                     _fmt = fmt;
                 }
+                else if (readAhead && (_local = LocalFileInput.TryOpen(path, cancellationToken)) != null)
+                {
+                    fmt = _local.AllocateContext();
+                    _fmt = fmt;
+                }
                 result = ffmpeg.avformat_open_input(&fmt, path, null, &options);
                 _fmt = fmt;
             }
             finally { ffmpeg.av_dict_free(&options); }
             if (result < 0 || fmt == null) return false;
             CanSeek = (source?.CanSeek ?? true) && (fmt->pb == null || (fmt->pb->seekable & ffmpeg.AVIO_SEEKABLE_NORMAL) != 0);
+            DsfPacket.LimitProbe(_fmt);
             if (ffmpeg.avformat_find_stream_info(_fmt, null) < 0) return false;
 
             int si = ffmpeg.av_find_best_stream(_fmt, AVMediaType.AVMEDIA_TYPE_AUDIO, -1, -1, null, 0);
@@ -71,6 +83,7 @@ internal sealed unsafe class DsdRawReader : IDisposable
 
             if (!IsRawDsdCodec(par->codec_id)) return false;
 
+            _local?.EnableReadAhead(_fmt, si);
             ByteRatePerChannel = par->sample_rate > 0 ? par->sample_rate : 0;
             Channels = par->ch_layout.nb_channels > 0 ? par->ch_layout.nb_channels : 2;
             _planar = par->codec_id is AVCodecID.AV_CODEC_ID_DSD_LSBF_PLANAR or AVCodecID.AV_CODEC_ID_DSD_MSBF_PLANAR;
@@ -145,6 +158,7 @@ internal sealed unsafe class DsdRawReader : IDisposable
             ffmpeg.av_packet_unref(_pkt);
         }
 
+        if (_planar) DsfPacket.TrimPadding(_fmt->streams[_streamIndex], _pkt);
         int size = _pkt->size;
         if (size <= 0) { ffmpeg.av_packet_unref(_pkt); return 0; }
         int channels = Channels;
@@ -193,6 +207,8 @@ internal sealed unsafe class DsdRawReader : IDisposable
         _wavpack = null;
         if (_pkt != null) { AVPacket* p = _pkt; _pkt = null; ffmpeg.av_packet_free(&p); }
         if (_fmt != null) { AVFormatContext* f = _fmt; _fmt = null; ffmpeg.avformat_close_input(&f); }
+        _local?.Dispose();
+        _local = null;
         _network?.Dispose();
         _network = null;
     }

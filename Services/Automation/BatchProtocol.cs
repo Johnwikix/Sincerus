@@ -12,10 +12,11 @@ internal sealed record BatchCommand(string Action, string Id, string? PlanHash =
 {
     [JsonIgnore] internal bool Writes => Action is not ("show" or "status" or "request" or "undo-plan" or "list");
 
+    internal static bool ValidId(string id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 80 &&
+            id.AsSpan().IndexOfAnyExcept("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") < 0;
+
     internal void Validate(Query query)
     {
-        static bool ValidId(string id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 80 &&
-            id.AsSpan().IndexOfAnyExcept("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") < 0;
         if (!ValidId(Id) || RequestId != null && !ValidId(RequestId) ||
             Action is not ("stage" or "seal" or "show" or "status" or "apply" or "resume" or "pause" or "cancel"
                 or "undo-plan" or "undo" or "request" or "list") || Frame is < 0 or >= 500 || Frames is < 1 or > 500 ||
@@ -29,7 +30,7 @@ internal sealed record BatchCommand(string Action, string Id, string? PlanHash =
             throw new InvalidDataException("invalid_arguments");
         if (OnlyFields != null)
             foreach (string key in OnlyFields.Split(','))
-                if (key is not ("translation" or "lyrics") && Array.IndexOf(LibraryReader.Fields, key) < 0)
+                if (key is not ("translation" or "lyrics" or "pronunciation") && Array.IndexOf(LibraryReader.Fields, key) < 0)
                     throw new InvalidDataException("invalid_arguments");
     }
 }
@@ -84,7 +85,11 @@ internal sealed record TranslationPlan(string PathHash, LyricsFileBaseline? File
 
 internal sealed record PlanItem(Proposal Proposal, int SongId, string FileKey, TranslationSource? Source,
     Dictionary<string, string?>? Before, MetadataPlan? Edit = null,
-    LyricsPlan? Lyrics = null, TranslationPlan? Translation = null);
+    LyricsPlan? Lyrics = null, TranslationPlan? Translation = null, LyricEdit? LyricEdit = null);
+
+// v3 以原文档为补偿边界。语言轨独立修改时仍沿用 translation 字段的归属与撤销。
+internal sealed record LyricEdit(string Track, string? NativeTranslation = null, string? Binding = null,
+    TranslationRowSnapshot[]? Rebound = null, string? RawTranslation = null);
 
 internal sealed record BatchEntry(int Ordinal, int MusicId, string State, string? Field = null, string? Before = null,
     string? After = null, string? Evidence = null, Proposal? Proposal = null, EditPreview? Edit = null,

@@ -71,7 +71,7 @@ public sealed partial class TestApp
                 [new("/dav/music-old/hidden.flac", "hidden.flac", false, 10, "v1", null)]);
             Check(restored[0].Id == outside.Id && restored[0].IsFavorite && (await db.GetVisibleMusicAsync()).Count == 4,
                 "expanded scan restores same track identity");
-            await db.MarkRemoteSourceScannedAsync(first.Id, "second");
+            await db.CompleteCatalogSyncAsync(first, "second", CancellationToken.None);
             visible = await db.GetVisibleMusicAsync();
             Check(visible.Count == 4 && visible.Single(m => m.Id == inside.Id).IsMissing, "unobserved track stays visible as missing, while out-of-scope files stay hidden");
 

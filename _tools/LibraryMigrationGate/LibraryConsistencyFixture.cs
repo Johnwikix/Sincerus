@@ -21,6 +21,7 @@ internal static partial class LibraryMsixHost
     private static int _tryRename;
     private static int _lockUndo;
     private static string? _savedSplitDigest;
+    private static string? _savedSplitHeader;
 
     internal static FileStream? OccupyUndoFile(string path) =>
         Interlocked.Exchange(ref _lockUndo, 0) == 0 ? null : File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
@@ -145,17 +146,27 @@ internal static partial class LibraryMsixHost
                 if (!(await service.Lyrics.GetAsync(19)).Document.Original.Content.Contains("Legacy"))
                     throw new Exception("Lost legacy lyrics");
                 break;
-            case "v25-split":
+            case "legacy-split-digest":
                 await db.RunInTransactionAsync(connection =>
                 {
                     _savedSplitDigest = connection.ExecuteScalar<string>("SELECT AfterDigest FROM AutomationGroupOperation WHERE BatchId='split'");
                     connection.Execute("UPDATE AutomationGroupOperation SET AfterDigest='legacy_v25_digest' WHERE BatchId='split'");
                 });
                 break;
+            case "v25-split":
+                // 旧摘要在当前计划中仅影响对应条目。整批拒绝旧分组计划还依赖旧版计划头。
+                await db.RunInTransactionAsync(connection =>
+                {
+                    _savedSplitHeader = connection.ExecuteScalar<string>("SELECT Header FROM AutomationBatch WHERE BatchId='split'");
+                    connection.Execute("UPDATE AutomationBatch SET Header=json_set(Header,'$.planVersion',1) WHERE BatchId='split'");
+                });
+                break;
             case "restore-v28-split":
                 await db.RunInTransactionAsync(connection =>
                 {
                     connection.Execute("UPDATE AutomationGroupOperation SET AfterDigest=? WHERE BatchId='split'", _savedSplitDigest);
+                    connection.Execute("UPDATE AutomationBatch SET Header=? WHERE BatchId='split'", _savedSplitHeader);
+                    _savedSplitHeader = null;
                     _savedSplitDigest = null;
                 });
                 break;

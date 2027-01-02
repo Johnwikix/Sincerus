@@ -20,7 +20,9 @@ internal sealed record SettingsCommand(
     string? Category = null,
     string[]? Keys = null,
     Dictionary<string, JsonElement>? Values = null,
-    bool? DryRun = null)
+    bool? DryRun = null,
+    string? View = null,
+    bool? Details = null)
 {
     [JsonIgnore] internal bool Writes => Action is "set" or "reset";
     [JsonIgnore] internal bool Mutates => Writes && DryRun != true;
@@ -52,6 +54,7 @@ internal sealed record SettingsCommand(
     internal void Validate()
     {
         static InvalidDataException Invalid() => new("invalid_arguments");
+        if (View != null && (Action != "get" || View is not ("saved" or "live"))) throw Invalid();
         switch (Action)
         {
             case "list":
@@ -126,7 +129,11 @@ internal sealed record SettingItem(
     int[]? AllowedInts = null,
     double[]? AllowedNumbers = null,
     bool? RestartRequired = null,
-    bool? LicenseRestricted = null);
+    bool? LicenseRestricted = null,
+    bool? OfflineRead = null,
+    bool? OfflineWrite = null,
+    string? LicenseStatus = null,
+    string? UnavailableReason = null);
 
 internal sealed record SettingChange(
     string Key,
@@ -140,7 +147,10 @@ internal sealed record SettingsResult(
     bool? DryRun = null,
     List<SettingItem>? Items = null,
     List<SettingChange>? Changes = null,
-    bool? Persisted = null);
+    bool? Persisted = null,
+    string? View = null,
+    string? EffectiveAt = null,
+    string[]? BlockingKeys = null);
 
 internal static class SettingsJson
 {

@@ -47,7 +47,7 @@ public sealed record RemoteSyncPlaylists(IReadOnlyList<RemoteLocalPlaylist> Loca
     string AccountKey = "");
 public sealed record RemoteTrackChoice(string Guid, string Name);
 public sealed record RemoteSyncIssue(long Id, string Kind, string Title, bool CanKeepLocal, bool CanUseRemote, bool CanRetry,
-    int SongId = 0, int LocalPlaylistId = 0, string? RemoteGuid = null);
+    int SongId = 0, int LocalPlaylistId = 0, string? RemoteGuid = null, string? Revision = null);
 public enum RemoteIssueResolution { KeepLocal = 1, UseRemote = 2, Retry = 3 }
 
 internal static class RemoteSyncStore
@@ -405,15 +405,15 @@ internal static class RemoteSyncStore
         }
     }
 
-    internal static void RecordPlaylistInsert(SQLiteConnection db, PlayList playlist)
+    internal static void RecordPlaylistInsert(SQLiteConnection db, PlayList playlist, bool requireAccount = false)
     {
         AdvanceRevision(db);
         if (playlist.CreationOrigin is not (PlaylistCreationOrigin.Local or PlaylistCreationOrigin.M3u8)) return;
         db.Execute("""
             INSERT OR IGNORE INTO RemoteSyncPlaylistCreateIntent(SourceId,LocalId,AccountKey)
             SELECT c.SourceId,?,c.AccountKey FROM RemoteSyncSource c JOIN WebDavSource s ON s.Id=c.SourceId
-            WHERE s.Enabled=1 AND c.PlaylistsEnabled=1
-            """, playlist.Id);
+            WHERE s.Enabled=1 AND c.PlaylistsEnabled=1 AND (?=0 OR c.AccountKey<>'')
+            """, playlist.Id, requireAccount);
     }
 
     internal static void RecordPlaylistRemoval(SQLiteConnection db, int playlistId, int entryId)

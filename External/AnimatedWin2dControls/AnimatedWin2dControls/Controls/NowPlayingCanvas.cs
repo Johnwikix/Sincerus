@@ -29,11 +29,15 @@ namespace AnimatedWin2dControls.Controls
     /// 合成宿主：单一 <see cref="CanvasAnimatedControl"/> 在同一 DrawingSession 内依次绘制
     /// 流体/雪/雾/雨背景栈与高级歌词，根治多交换链合成竞争导致的掉帧。
     /// </summary>
-    [TemplatePart(Name = PartCanvasName, Type = typeof(CanvasAnimatedControl))]
+    [TemplatePart(Name = CanvasHostPart, Type = typeof(Border))]
     [TemplatePart(Name = HdrPanelPart, Type = typeof(CanvasSwapChainPanel))]
     public sealed partial class NowPlayingCanvas : Control, IDisposable
     {
-        private const string PartCanvasName = "PART_Canvas";
+        private const string CanvasHostPart = "PART_CanvasHost";
+
+        // Set before applying the template. The window owns this slot across playback page expiry.
+        // Unloading and reloading a Win2D game loop leaves a dispatcher behind, even when paused.
+        public Border? SharedCanvasHost { get; set; }
 
         // ── 背景侧依赖属性 ────────────────────────────────────────────────────
 
@@ -377,20 +381,20 @@ namespace AnimatedWin2dControls.Controls
             _advanced = enabled;
             if (_canvas is null) return;
 
-            _canvas.IsHitTestVisible = enabled && _isActive;
+            // Keep pointer routing on the foreground control, including when the canvas is a sibling.
             IsHitTestVisible = enabled && _isActive;
             if (enabled)
             {
-                _canvas.PointerWheelChanged -= OnCanvasPointerWheelChanged;
-                _canvas.PointerMoved -= OnCanvasPointerMoved;
-                _canvas.PointerExited -= OnCanvasPointerExited;
-                _canvas.PointerEntered -= OnCanvasPointerEntered;
-                _canvas.Tapped -= OnCanvasTapped;
-                _canvas.PointerWheelChanged += OnCanvasPointerWheelChanged;
-                _canvas.PointerMoved += OnCanvasPointerMoved;
-                _canvas.PointerExited += OnCanvasPointerExited;
-                _canvas.PointerEntered += OnCanvasPointerEntered;
-                _canvas.Tapped += OnCanvasTapped;
+                PointerWheelChanged -= OnCanvasPointerWheelChanged;
+                PointerMoved -= OnCanvasPointerMoved;
+                PointerExited -= OnCanvasPointerExited;
+                PointerEntered -= OnCanvasPointerEntered;
+                Tapped -= OnCanvasTapped;
+                PointerWheelChanged += OnCanvasPointerWheelChanged;
+                PointerMoved += OnCanvasPointerMoved;
+                PointerExited += OnCanvasPointerExited;
+                PointerEntered += OnCanvasPointerEntered;
+                Tapped += OnCanvasTapped;
                 _canvas.TargetElapsedTime = TimeSpan.FromMilliseconds(1000.0 / _coordinator.TargetFrameRate);
                 if (IsLoaded && !_coordinatorAttached)
                 {
@@ -400,11 +404,11 @@ namespace AnimatedWin2dControls.Controls
             }
             else
             {
-                _canvas.PointerWheelChanged -= OnCanvasPointerWheelChanged;
-                _canvas.PointerMoved -= OnCanvasPointerMoved;
-                _canvas.PointerExited -= OnCanvasPointerExited;
-                _canvas.PointerEntered -= OnCanvasPointerEntered;
-                _canvas.Tapped -= OnCanvasTapped;
+                PointerWheelChanged -= OnCanvasPointerWheelChanged;
+                PointerMoved -= OnCanvasPointerMoved;
+                PointerExited -= OnCanvasPointerExited;
+                PointerEntered -= OnCanvasPointerEntered;
+                Tapped -= OnCanvasTapped;
                 if (_coordinatorAttached)
                 {
                     _coordinator.Detach();
@@ -664,7 +668,20 @@ namespace AnimatedWin2dControls.Controls
 
             _advanced = EnableAdvancedLyrics;
             SyncStateFromProperties();
-            _canvas = GetTemplateChild(PartCanvasName) as CanvasAnimatedControl;
+            var host = SharedCanvasHost ?? GetTemplateChild(CanvasHostPart) as Border;
+            _canvas = host?.Child as CanvasAnimatedControl;
+            if (_canvas is null && host is not null)
+            {
+                _canvas = new CanvasAnimatedControl
+                {
+                    Name = "PART_Canvas",
+                    ClearColor = Colors.Transparent,
+                    Paused = true,
+                    // A parked canvas must not keep a second graphics device and driver threads alive.
+                    UseSharedDevice = SharedCanvasHost is not null
+                };
+                host.Child = _canvas;
+            }
             _hdrPanel = GetTemplateChild(HdrPanelPart) as CanvasSwapChainPanel;
 
             if (_canvas != null)
@@ -673,6 +690,11 @@ namespace AnimatedWin2dControls.Controls
                 _coordinator.LyricsRegion = LyricsRegion;
 
                 _canvas.CreateResources += OnCanvasCreateResources;
+                if (_canvas.ReadyToDraw)
+                {
+                    _sdrDevice = _canvas.Device;
+                    _canvasResourcesReady = true;
+                }
                 AttachFrameEvents();
 
                 // 简单歌词模式：宿主对指针透明，让上方 XAML 歌词覆层接管输入。
@@ -697,11 +719,11 @@ namespace AnimatedWin2dControls.Controls
             }
             _canvas.CreateResources -= OnCanvasCreateResources;
             DetachFrameEvents();
-            _canvas.PointerWheelChanged -= OnCanvasPointerWheelChanged;
-            _canvas.PointerMoved -= OnCanvasPointerMoved;
-            _canvas.PointerExited -= OnCanvasPointerExited;
-            _canvas.PointerEntered -= OnCanvasPointerEntered;
-            _canvas.Tapped -= OnCanvasTapped;
+            PointerWheelChanged -= OnCanvasPointerWheelChanged;
+            PointerMoved -= OnCanvasPointerMoved;
+            PointerExited -= OnCanvasPointerExited;
+            PointerEntered -= OnCanvasPointerEntered;
+            Tapped -= OnCanvasTapped;
         }
 
         private void AttachFrameEvents()
@@ -818,7 +840,7 @@ namespace AnimatedWin2dControls.Controls
                 _sdrFrameEnabled = canPresentSdr;
                 // A paused swap chain retains its last frame. HDR-only image mode needs
                 // the window's image to show through until the new panel has presented.
-                canvas.Opacity = _sdrAllowed && !_hdrPresented ? 1 : 0;
+                canvas.Opacity = _isActive && !_pausedByVisibility && _sdrAllowed && !_hdrPresented ? 1 : 0;
                 canvas.Paused = !canPresentSdr;
             }
 
@@ -1149,10 +1171,10 @@ namespace AnimatedWin2dControls.Controls
             }
             var canvas = _canvas;
             DetachCanvasEvents();
-            // Win2D controls contain native event sources. Removing the
-            // CanvasAnimatedControl from the visual tree breaks the XAML/C++
-            // reference cycle when this host is actually unloaded.
-            canvas?.RemoveFromVisualTree();
+            if (SharedCanvasHost is null)
+                canvas?.RemoveFromVisualTree();
+            else if (canvas is not null)
+                canvas.Opacity = 0;
             _canvas = null;
             ResetSdrCover();
             SetSceneCover(null);

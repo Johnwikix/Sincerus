@@ -70,6 +70,7 @@ namespace WinUIMusicPlayer.ViewModel
         }
 
         public event Action? SongsSourceChanged;
+        internal void NotifyVersionAvailabilityChanged() { }
         public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
         public TestState State { get; } = new();
         public List<Music> SongsSource { get; } = [];
@@ -134,7 +135,18 @@ namespace WinUIMusicPlayer.Model
 {
     public static class AppSettings
     {
-        public static string MusicCoverCache { get; set; } = "";
+        private static long _cacheRevision;
+        internal static long CacheRevision => Interlocked.Read(ref _cacheRevision);
+        public static string MusicCoverCache
+        {
+            get => field;
+            set
+            {
+                if (string.Equals(field, value, StringComparison.OrdinalIgnoreCase)) return;
+                field = value;
+                Interlocked.Increment(ref _cacheRevision);
+            }
+        } = "";
         public static string[] ArtistSplitters => [];
     }
     public static class AppData { public static string SystemLanguage => "en"; }

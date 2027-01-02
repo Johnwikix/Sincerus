@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "quick",
+  "quickPresets": [
+    {
+      "id": "quiet",
+      "name": "Quiet Listening",
+      "compressor": { "thresholdDb": -22, "ratio": 2.5, "makeupDb": 2 }
+    }
+  ]
+}

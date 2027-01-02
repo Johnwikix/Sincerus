@@ -39,8 +39,8 @@ namespace WinUIMusicPlayer.ViewModel
         private void InitalizeOption()
         {
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutPlayItem"), Tag = "Play", Command = PlayCommand });
-            MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutFavoriteItem"), Tag = "AddToFavour", Command = AddToFavourCommand });
-            MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToPlaylistItem"), Tag = "AddToPlayList", Children = [] });
+            MenuOptions.Add(new() { Title = ToolUtils.GetString("CancelFavorite"), Tag = "AddToFavour", Command = AddToFavourCommand });
+            MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToPlaylistItem"), Tag = "AddToPlayList", Command = AddToPlayListCommand });
             MenuOptions.Add(new()
             {
                 Title = ToolUtils.GetString("FlyoutConvertItem"),
@@ -58,23 +58,13 @@ namespace WinUIMusicPlayer.ViewModel
         [RelayCommand]
         private void PrepareMenu()
         {
-            UpdateAlbumMenuOptionsPlayList();
             UpDateUsbDeviceMenuflyout();
             ToolUtils.UpdateMusicMenuAvailability(MenuOptions, SelectedMusics, SelectedMusic);
+            MusicCommands.UpdateSaveOptions(MenuOptions, SelectedMusics, SelectedMusic, removeOnly: true);
         }
 
         public void UpDateUsbDeviceMenuflyout()
             => ToolUtils.UpdateUsbSendMenu(MenuOptions, TransmitFileToUsbCommand);
-
-        public void UpdateAlbumMenuOptionsPlayList()
-        {
-            var option = MenuOptions.AsValueEnumerable().FirstOrDefault(a => (string)a.Tag == "AddToPlayList");
-            option?.Children.Clear();
-            foreach (var item in AppViewModel.AllPlayList)
-            {
-                option?.Children.Add(new() { Title = item.Name, PlaylistOrigin = item.CreationOrigin, Tag = item.Id, Command = AddToPlayListCommand });
-            }
-        }
 
         public bool CanLocateCurrentTrack(Music? current, int itemCount)
             => itemCount > 0 && CurrentTrackLookup.Find(AppViewModel.FavoriteSongs, current) is not null;
@@ -239,25 +229,12 @@ namespace WinUIMusicPlayer.ViewModel
             }
         }
         [RelayCommand]
-        private void AddToFavour()
-        {
-            if (SelectedMusics.Count > 0)
-            {
-                foreach (var music in SelectedMusics)
-                {
-                    MusicCommands.UpdateFavouriteCommand.Execute(music);
-                }
-            }
-        }
+        private Task AddToFavour()
+            => MusicCommands.ChangeSelectionFavoritesAsync(SelectedMusics, SelectedMusic, removeOnly: true);
 
         [RelayCommand]
-        private void AddToPlayList(int playListId)
-        {
-            if (SelectedMusics.Count > 0)
-            {
-                _ = _musicDatabaseService.AddMusicListToPlayList(SelectedMusics, playListId);
-            }
-        }
+        private Task AddToPlayList()
+            => MusicCommands.SaveToPlaylistAsync(MusicCommands.Snapshot(SelectedMusics, SelectedMusic));
 
         [RelayCommand]
         public void AddToCurrentPlayList()

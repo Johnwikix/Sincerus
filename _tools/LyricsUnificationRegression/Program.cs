@@ -245,17 +245,7 @@ Check(parser.Parse(parser.Import("[00:01.000]A\n[00:01.000]B", "[00:01.000]T"), 
 Check(parser.Parse(parser.Import("[00:01.000]A\n[00:01.200]B", "[00:01.100]T"), 3000).All(line => line.Translation == ""), "ambiguous near-match leaves translation unattached");
 Check(parser.Parse(parser.Import("[00:01.000]A<00:01.500>B"), 3000)[0].Words[^1].EndMs == 1500, "enhanced LRC without a closing timestamp preserves the legacy instant final word");
 Check(!parser.HasLyrics(new(new("<!DOCTYPE tt [<!ENTITY e SYSTEM 'file:///secret'>]><tt xmlns='http://www.w3.org/ns/ttml'><body><p begin='1'> &e; </p></body></tt>", LyricsFormat.Ttml), null)), "external XML entities rejected");
-string samples = Path.Combine(Path.GetTempPath(), "music-player-lyrics-issue27");
-foreach (var sample in new[] { ("32505618.ttml", 0), ("32552336.ttml", 450) })
-{
-    string file = Path.Combine(samples, sample.Item1);
-    if (!File.Exists(file)) { Console.WriteLine("SKIP external issue sample: " + file); continue; }
-    var imported = parser.Import(await File.ReadAllTextAsync(file), preferredLanguage: "de-DE");
-    var lines = parser.Parse(imported, 300000);
-    Check(lines.Length == 27 && lines.Count(line => line.Translation.Length > 0) == 27 && lines.Sum(line => line.Words.Length) == sample.Item2,
-        $"issue #27 {sample.Item1}: 27 original + 27 translations + {sample.Item2} words in non-Chinese locale");
-    Check(parser.Parse(parser.Import(imported.Original.Content, imported.TranslationLrc), 300000).Length == 27, "split TTML can be saved and reimported");
-}
+int skippedSamples = await TtmlIssue27Checks.RunAsync(parser, Check);
 
 var online = new LyricsOnlineSearch { Handler = (_, _, _) => Task.FromResult<LyricsDocument?>(qrc) };
 var resolver = new WinUIMusicPlayer.Services.LyricsRefreshService(new(db, parser), parser, online, new(),
@@ -359,4 +349,4 @@ await resolver.SetLyrics(new() { Path = emptyAutomaticPath }, default);
 Check(online.Calls == 3, "empty automatic cache does not suppress a legitimate search");
 await SourcePriorityChecks.RunAsync(parser, Check);
 await db.CloseAsync();
-Console.WriteLine($"{checks} checks passed; SQLite artifacts: {folder}");
+Console.WriteLine($"{checks} checks passed, {skippedSamples} optional external TTML samples skipped. SQLite artifacts at {folder}");

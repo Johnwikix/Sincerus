@@ -34,12 +34,12 @@ static async Task RunTestsAsync()
         notifications++;
     };
     await service.InitializeAsync();
-    var preferences = new IpcSetting { IsDopEnabled = true, ExperimentalSurround51 = true,
+    var preferences = new IpcSetting { MqaCoreEnabled = true, IsDopEnabled = true, ExperimentalSurround51 = true,
         ExperimentalAtmosPassthrough = true, IsEqualizerEnabled = true, Volume = 0.75f,
         OutputMode = "WasapiExclusiveEvent" };
     var effective = preferences;
     service.ApplyOutputRestrictions(ref effective);
-    Check(effective.IsDopEnabled && effective.ExperimentalSurround51 && effective.ExperimentalAtmosPassthrough,
+    Check(effective.MqaCoreEnabled && effective.IsDopEnabled && effective.ExperimentalSurround51 && effective.ExperimentalAtmosPassthrough,
         "Active trial restricted advanced output");
     Check(context.WindowInitialized && context.Queries == 1, "First query did not use initialized context");
     Check(service.CanPurchase && !service.IsRestricted && service.TrialRemainingDays == 3, "Trial purchase eligibility");
@@ -63,7 +63,7 @@ static async Task RunTestsAsync()
     Check(service.State == AppLicenseState.FullLicense && !service.CanPurchase && !service.IsRestricted, "Purchase retained stale restriction");
     effective = preferences;
     service.ApplyOutputRestrictions(ref effective);
-    Check(effective.IsDopEnabled && effective.ExperimentalSurround51 && effective.ExperimentalAtmosPassthrough,
+    Check(effective.MqaCoreEnabled && effective.IsDopEnabled && effective.ExperimentalSurround51 && effective.ExperimentalAtmosPassthrough,
         "Purchase did not restore all advanced output preferences");
     Console.WriteLine("PASS: in-flight old license + Store event + purchase coalesce, await fresh result and unlock.");
 
@@ -96,16 +96,20 @@ static async Task RunTestsAsync()
     Console.WriteLine("PASS: convolution-only DSP overlay, free effects, reset preservation, configurable feature groups.");
     effective = preferences;
     service.ApplyOutputRestrictions(ref effective);
-    Check(!effective.IsDopEnabled && !effective.ExperimentalSurround51 && !effective.ExperimentalAtmosPassthrough,
+    Check(!effective.MqaCoreEnabled && !effective.IsDopEnabled && !effective.ExperimentalSurround51 && !effective.ExperimentalAtmosPassthrough,
         "Inactive license did not gate all advanced output modes");
-    Check(preferences.IsDopEnabled && preferences.ExperimentalSurround51 && preferences.ExperimentalAtmosPassthrough
+    Check(preferences.MqaCoreEnabled && preferences.IsDopEnabled && preferences.ExperimentalSurround51 && preferences.ExperimentalAtmosPassthrough
         && effective.IsEqualizerEnabled && effective.Volume == preferences.Volume && effective.OutputMode == preferences.OutputMode,
         "Output gate changed saved preferences or unrelated playback settings");
     var onlyDsd = preferences;
     LicensePolicy.ApplyOutputRestrictions(ref onlyDsd, LicenseFeature.DsdBitstream);
-    Check(!onlyDsd.IsDopEnabled && onlyDsd.ExperimentalSurround51 && onlyDsd.ExperimentalAtmosPassthrough,
+    Check(!onlyDsd.IsDopEnabled && onlyDsd.MqaCoreEnabled && onlyDsd.ExperimentalSurround51 && onlyDsd.ExperimentalAtmosPassthrough,
         "Removing output features from the policy must restore them independently");
-    Console.WriteLine("PASS: DSD/5.1/Atmos output gate, full/trial restoration and preference preservation.");
+    var onlyMqa = preferences;
+    LicensePolicy.ApplyOutputRestrictions(ref onlyMqa, LicenseFeature.MqaCore);
+    Check(!onlyMqa.MqaCoreEnabled && onlyMqa.IsDopEnabled && onlyMqa.ExperimentalSurround51 && onlyMqa.ExperimentalAtmosPassthrough,
+        "MQA Core feature flag must gate only MQA Core independently");
+    Console.WriteLine("PASS: MQA Core/DSD/5.1/Atmos output gate, full/trial restoration and preference preservation.");
     context.Query = () => throw new IOException("Store unavailable");
     await service.RefreshAsync();
     Check(service.IsRestricted, "Query failure changed known restriction");
@@ -142,7 +146,7 @@ static async Task RunTestsAsync()
         "Initial failure must stay restricted while keeping a purchase entry (fail-closed)");
     effective = preferences;
     unavailable.ApplyOutputRestrictions(ref effective);
-    Check(!effective.IsDopEnabled && !effective.ExperimentalSurround51 && !effective.ExperimentalAtmosPassthrough,
+    Check(!effective.MqaCoreEnabled && !effective.IsDopEnabled && !effective.ExperimentalSurround51 && !effective.ExperimentalAtmosPassthrough,
         "Store-unavailable license did not gate advanced output");
     unavailable.Dispose();
     // Sideloaded packages share the Store product identity (PFN): licensing follows the

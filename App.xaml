@@ -15,7 +15,7 @@
                 <ResourceDictionary Source="/Style/FloatingCommandStyle.xaml" />
                 <ResourceDictionary Source="/Style/GroupStyleHeader.xaml" />
                 <ResourceDictionary Source="/Style/SilderDictionary.xaml" />
-                <ResourceDictionary Source="/Style/ComboBoxNMenuFlyoutStyle.xaml" />
+                <local:ComboBoxNMenuFlyoutStyle />
                 <ResourceDictionary Source="/Style/ColorStyle.xaml" />
                 <ResourceDictionary Source="/Style/TitleBarButtonStyle.xaml" />
                 <ResourceDictionary Source="/Style/SettingsStyle.xaml" />

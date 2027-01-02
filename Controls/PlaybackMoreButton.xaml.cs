@@ -38,10 +38,11 @@ public sealed partial class PlaybackMoreButton : UserControl
         InitializeComponent();
 
         // WinUI tracks radio groups per UI thread, including menus from other playback bars.
-        AssignRadioGroup(QuickPresets);
         AssignRadioGroup(UpsamplingOptions);
         AssignRadioGroup(PlaybackRateOptions);
     }
+
+    internal void StopTrackingBindings() => Bindings.StopTracking();
 
     private static void AssignRadioGroup(MenuFlyoutSubItem submenu)
     {
@@ -50,6 +51,9 @@ public sealed partial class PlaybackMoreButton : UserControl
             item.GroupName = group;
     }
 
+    public static Visibility DownloadVisibility(Music? music) =>
+        BindUtils.BoolToVisibilityConverter(MusicDownloadService.IsCandidate(music));
+
     public static bool IsOptionSelected(int currentIndex, int itemIndex) => currentIndex == itemIndex;
 
     private async void OnMenuOpening(object sender, object args)
@@ -57,7 +61,10 @@ public sealed partial class PlaybackMoreButton : UserControl
         _menuOpen = true;
         UpdateOverflowMenuItems();
         _session ??= App.Services.GetRequiredService<EditorSessions>().Attach(ViewModel.StopAsync);
+        ViewModel.QuickPresetOptionsChanged -= UpdateQuickPresets;
+        ViewModel.QuickPresetOptionsChanged += UpdateQuickPresets;
         _ = ViewModel.OnViewLoadedAsync(trackCorrectionDevices: false);
+        UpdateQuickPresets();
         await Task.WhenAll(RefreshOutputDeviceMenuAsync(), FavoriteTransfer.RefreshMenuAsync());
     }
 
@@ -90,7 +97,8 @@ public sealed partial class PlaybackMoreButton : UserControl
 
     private void OnPlaybackChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is nameof(ViewModel.AppViewModel.DisplayedPlaybackMusic) or null or "")
+        if (args.PropertyName is nameof(ViewModel.AppViewModel.DisplayedPlaybackMusic)
+            or nameof(ViewModel.AppViewModel.IsInitialized) or null or "")
             TrackFavourite();
     }
 
@@ -102,7 +110,7 @@ public sealed partial class PlaybackMoreButton : UserControl
         if (_favouriteMusic is not null) _favouriteMusic.PropertyChanged += OnFavouriteChanged;
         item.CommandParameter = _favouriteMusic;
         item.Command = _favouriteMusic?.UpdateFavouriteCommand;
-        item.IsEnabled = _favouriteMusic is not null;
+        item.IsEnabled = _favouriteMusic is not null && item.Command?.CanExecute(_favouriteMusic) == true;
         UpdateFavouriteLabel();
     }
 
@@ -116,7 +124,7 @@ public sealed partial class PlaybackMoreButton : UserControl
     {
         if (_favouriteItem is not { } item) return;
         bool favourite = _favouriteMusic?.IsFavorite == true;
-        item.Text = BindUtils.FavouriteStatusToTextConverter(favourite);
+        item.Text = BindUtils.FavoriteActionName(_favouriteMusic, favourite);
         ((FontIcon)item.Icon).Glyph = BindUtils.FavouriteGlyphConverter(favourite);
     }
 
@@ -186,6 +194,7 @@ public sealed partial class PlaybackMoreButton : UserControl
     private void OnMenuClosed(object sender, object args)
     {
         _menuOpen = false;
+        ViewModel.QuickPresetOptionsChanged -= UpdateQuickPresets;
         StopTrackingFavourite();
         // Keep the editor active until the menu item finishes dispatching its selection.
         DispatcherQueue.TryEnqueue(async () => await EndSessionIfIdleAsync());
@@ -194,6 +203,7 @@ public sealed partial class PlaybackMoreButton : UserControl
     private async void OnUnloaded(object sender, RoutedEventArgs args)
     {
         _menuOpen = false;
+        ViewModel.QuickPresetOptionsChanged -= UpdateQuickPresets;
         StopTrackingFavourite();
         MoreButton.Flyout.Hide();
         await EndSessionIfIdleAsync();
@@ -216,6 +226,29 @@ public sealed partial class PlaybackMoreButton : UserControl
     private async void ExportFavorites_Click(object sender, RoutedEventArgs args)
     {
         if (XamlRoot is { } root) await FavoriteTransfer.ExportAsync(new FavoriteM3u8Dialogs(root));
+    }
+
+    private void UpdateQuickPresets()
+    {
+        var items = QuickPresets.Items;
+        if (items.Count != ViewModel.QuickPresetCount)
+        {
+            items.Clear();
+            for (int i = 0; i < ViewModel.QuickPresetCount; i++)
+            {
+                var item = new RadioMenuFlyoutItem { Text = ViewModel.QuickPresetName(i) };
+                item.Click += ApplyPreset_Click;
+                items.Add(item);
+            }
+            AssignRadioGroup(QuickPresets);
+        }
+        int selected = ViewModel.QuickPresetIndex;
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = (RadioMenuFlyoutItem)items[i];
+            item.IsEnabled = ViewModel.CanApplyQuickPreset(i);
+            if (item.IsChecked != (selected == i)) item.IsChecked = selected == i;
+        }
     }
 
     private void ApplyPreset_Click(object sender, RoutedEventArgs args) =>

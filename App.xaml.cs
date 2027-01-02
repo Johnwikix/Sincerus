@@ -6,7 +6,6 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.Globalization;
 using Serilog;
-using Serilog.Events;
 using System;
 using System.Diagnostics;
 using System.Globalization;
@@ -21,6 +20,7 @@ using WinUIMusicPlayer.DesktopLyrics;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.Lyrics;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View;
 using WinUIMusicPlayer.ViewModel;
@@ -40,42 +40,14 @@ namespace WinUIMusicPlayer
 
         internal static readonly CueValidationLog CueWarnings = new(Path.Combine(LogDirectory, "CueWarnings.cache"));
 
-        private static bool IsAnalysisFailure(LogEvent entry) =>
-            entry.Properties.TryGetValue("SourceContext", out var context) &&
-            context is ScalarValue { Value: string category } &&
-            category == typeof(Services.AudioAnalysis.AudioAnalysisFailureLog).FullName;
-
-        internal static Serilog.Core.Logger CreateFileLogger(string logDirectory)
-        {
-            Directory.CreateDirectory(logDirectory);
-            return new LoggerConfiguration()
-                .MinimumLevel.Information()
-                .WriteTo.Logger(config => config.Filter.ByExcluding(IsAnalysisFailure).WriteTo.File(
-                    Path.Combine(logDirectory, "WinUIMusicPlayer-.log"),
-                    rollingInterval: RollingInterval.Day,
-                    retainedFileCountLimit: 30,
-                    outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}"))
-                .WriteTo.Logger(config => config.Filter.ByIncludingOnly(IsAnalysisFailure).WriteTo.File(
-                    Path.Combine(logDirectory, "AudioAnalysisFailures-.log"),
-                    rollingInterval: RollingInterval.Day,
-                    fileSizeLimitBytes: 2 * 1024 * 1024,
-                    rollOnFileSizeLimit: true,
-                    retainedFileCountLimit: 14,
-                    outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}"))
-                .CreateLogger();
-        }
+        internal static Serilog.Core.Logger CreateFileLogger(string logDirectory) =>
+            ApplicationLogging.CreateFileLogger(logDirectory, typeof(Services.AudioAnalysis.AudioAnalysisFailureLog).FullName!);
 
         internal static IHost Build(AudioProcessService audio) => Host.CreateDefaultBuilder()
             .ConfigureLogging((context, logging) =>
             {
-                logging.ClearProviders();
                 Serilog.Log.Logger = CreateFileLogger(LogDirectory);
-                logging.AddSerilog(Serilog.Log.Logger);
-                // 设置日志级别
-                logging.SetMinimumLevel(LogLevel.Information);
-                logging.AddFilter("Microsoft", LogLevel.Warning);
-                logging.AddFilter("System", LogLevel.Warning);
-                logging.AddFilter("WinUIMusicPlayer", LogLevel.Information);
+                ApplicationLogging.Configure(logging, Serilog.Log.Logger);
             })
              .ConfigureServices((context, services) =>
              {
@@ -88,6 +60,7 @@ namespace WinUIMusicPlayer
                  services.AddSingleton(_ => new MqaBadgeService(AudioConverters.MqaFileProbe.Detect,
                      static () => Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path));
                  services.AddSingleton<PlaybackProgressService>();
+                 services.AddSingleton<ILocalRecordingResolver, LocalRecordingResolver>();
                  services.AddSingleton<PlaybackCoordinator>();
                  services.AddSingleton<WinUIMusicPlayer.Services.LastFm.LastFmApiClient>();
                  services.AddSingleton<WinUIMusicPlayer.Services.LastFm.ILastFmCredentialVault, WinUIMusicPlayer.Services.LastFm.WindowsLastFmCredentialVault>();
@@ -108,6 +81,10 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<WinUIMusicPlayer.Services.WebDav.WebDavTransport>();
                  services.AddSingleton<WinUIMusicPlayer.Services.WebDav.RemoteAudioCache>();
                  services.AddSingleton<WebDavLibraryService>();
+                 services.AddSingleton<DownloadLinkService>();
+                 services.AddSingleton<MusicDownloadBackend>();
+                 services.AddSingleton(sp => new MusicDownloadService(sp.GetRequiredService<MusicDownloadBackend>(),
+                     sp.GetRequiredService<AppLifecycle>(), sp.GetRequiredService<ShutdownCoordinator>()));
                  services.AddSingleton<WinUIMusicPlayer.Services.RemoteSources.IRemoteSyncApi, WinUIMusicPlayer.Services.RemoteSources.RemoteSyncApi>();
                  services.AddSingleton(sp => new RemoteSyncService(sp.GetRequiredService<MusicDatabaseService>(),
                      sp.GetRequiredService<WebDavLibraryService>(), sp.GetRequiredService<WinUIMusicPlayer.Services.RemoteSources.IRemoteSyncApi>(),
@@ -119,6 +96,8 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<ApplicationTasks>();
                  services.AddSingleton<UsbExportCoordinator>();
                  services.AddSingleton<SettingsCoordinator>();
+                 services.AddSingleton<ArtistImageService>();
+                 services.AddSingleton<ArtistCoverCommands>();
                  services.AddSingleton<ApplicationFontService>();
                  services.AddSingleton<HotKeyService>();
                  services.AddSingleton<ShellService>();
@@ -133,6 +112,13 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<SettingsSnapshotFactory>();
                  services.AddSingleton<StartupCoordinator>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Automation.SettingsAutomationService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.PlaylistAutomationService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.PlaybackAutomationService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.ControlAutomationService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.FavoritesAutomationService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.VersionsAutomationService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.ShadersAutomationService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Automation.MaintenanceAutomationService>();
                  services.AddSingleton<LibraryAccessViewModel>();
                  services.AddSingleton<ShutdownCoordinator>();
                  services.AddSingleton(audio);
@@ -146,7 +132,8 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<AudioConversionViewModel>();
                  services.AddHostedService<MetadataWriteService>();
                  services.AddSingleton(sp => new LibraryNavigationService(
-                     () => sp.GetRequiredService<MainPage>(), sp.GetRequiredService<ILogger<LibraryNavigationService>>()));
+                     () => sp.GetRequiredService<MainPage>(), sp.GetRequiredService<ILogger<LibraryNavigationService>>(),
+                     sp.GetRequiredService<WinUIMusicPlayer.Services.Online.OnlineDiscoveryService>()));
                  services.AddSingleton<MainWindow>();
                  services.AddSingleton<MainPage>();
                  services.AddSingleton<MainViewModel>();
@@ -186,6 +173,11 @@ namespace WinUIMusicPlayer
                  services.AddSingleton<StatsViewModel>();
                  services.AddSingleton(AnimatedWin2dControls.Background.BackgroundShaderRegistry.Default);
                  services.AddSingleton<WinUIMusicPlayer.Services.Shaders.BackgroundShaderPluginService>();
+                 services.AddSingleton(WinUIMusicPlayer.Services.RemoteSources.MusicSourceProviderRegistry.Default);
+                 services.AddSingleton<WinUIMusicPlayer.Services.SourcePlugins.MusicSourcePluginService>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Online.OnlinePlaybackResolver>();
+                 services.AddSingleton<WinUIMusicPlayer.Services.Online.OnlineDiscoveryService>();
+                 services.AddSingleton<DiscoverViewModel>();
                  services.AddSingleton<ListeningReportQuery>();
                  services.AddSingleton(sp =>
                  {
@@ -194,7 +186,8 @@ namespace WinUIMusicPlayer
                          sp.GetRequiredService<ILogger<ListeningReportViewModel>>(), sp.GetRequiredService<ShutdownCoordinator>(),
                          () => (theme.BackgroundShaderId, theme.PaletteAlgorithm),
                          id => theme.GetShaderParamsSnapshot(id),
-                         static (name, token) => ListeningReportImages.PickPathAsync(App.MainWindow.AppWindow.Id, name, token));
+                         static (name, token) => ListeningReportImages.PickPathAsync(App.MainWindow.AppWindow.Id, name, token),
+                         ListeningReportImages.PublishClipboard);
                  });
                  services.AddSingleton<PlaylistDetailViewModel>();
                  services.AddSingleton<SystemMediaControlsService>();
@@ -208,13 +201,34 @@ namespace WinUIMusicPlayer
                  });
                  services.AddSingleton<WinUIMusicPlayer.Services.Lyrics.LyricsParser>();
                  services.AddSingleton<WinUIMusicPlayer.Services.Lyrics.LyricsRomanizer>(_ => new());
-                 services.AddSingleton<WinUIMusicPlayer.Services.Lyrics.LyricsOnlineSearch>();
+                 services.AddSingleton<LyricsPluginTransport>();
+                 services.AddSingleton(sp =>
+                 {
+                     var transport = sp.GetRequiredService<LyricsPluginTransport>();
+                     return new LyricsProviderCatalog(sp.GetRequiredService<LrcService>(), PluginDirectories.Lyrics,
+                         transport.GetAsync, sp.GetRequiredService<ILogger<LyricsProviderCatalog>>(), transport.IsThrottled);
+                 });
+                 services.AddSingleton<LyricsOnlineSearch>();
                  services.AddSingleton<LyricsRefreshService>();
                  services.AddSingleton<IpcService>();
                  services.AddSingleton<LicenseService>();
                  services.AddSingleton<BassPlayerCommandService>();
                  services.AddSingleton<PlaybackStatsService>();
                  services.AddSingleton<MusicDatabaseService>();
+                 services.AddSingleton<MusicIdentityResolver>();
+                 services.AddSingleton<MusicStateIndex>();
+                 services.AddSingleton<OnlineTrackMaterializer>();
+                 services.AddSingleton<ITrackMaterializer>(sp => sp.GetRequiredService<OnlineTrackMaterializer>());
+                 services.AddSingleton<FavoriteService>();
+                 services.AddSingleton<PlaylistService>();
+                 services.AddSingleton<IPlaylistWriter>(sp => sp.GetRequiredService<PlaylistService>());
+                 services.AddSingleton<IMusicActionPublisher, MusicActionPublisher>();
+                 services.AddSingleton<MusicActionService>();
+                 services.AddSingleton<MusicActionProjection>();
+                 services.AddSingleton<IPlaylistPicker, PlaylistPicker>();
+                 services.AddSingleton(sp => new MusicActionUiService(sp.GetRequiredService<MusicActionService>(),
+                     sp.GetRequiredService<MusicActionProjection>(), sp.GetRequiredService<IPlaylistPicker>(),
+                     sp.GetRequiredService<AppLifecycle>()));
                  services.AddSingleton<LrcService>(sp =>
                  {
                      var service = new LrcService(sp.GetRequiredService<ILogger<LrcService>>());
@@ -228,6 +242,17 @@ namespace WinUIMusicPlayer
     {
         public static MainWindow MainWindow { get; set; }
         public static IServiceProvider Services { get; private set; }
+        // 无窗口任务和隔离夹具只装载标签读取所需的日志，不构建 UI、播放或网络服务。
+        internal static IDisposable UseMediaServices()
+        {
+            AudioMetadataTags.ConfigureTitleReading();
+            var provider = new ServiceCollection()
+                .AddSingleton<ILogger<AddFolderService>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<AddFolderService>.Instance)
+                .AddSingleton<ILogger<ToolUtils>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolUtils>.Instance)
+                .BuildServiceProvider();
+            Services = provider;
+            return provider;
+        }
         private static ILogger<App> _logger;
         private readonly SingleInstanceEndpoint _activation;
         private readonly Task<IHost> _hostInitialization;
@@ -327,12 +352,16 @@ namespace WinUIMusicPlayer
             try
             {
                 var shutdown = Services.GetRequiredService<ShutdownCoordinator>();
-                shutdown.RegisterStop(_activation.StopAsync);
+                shutdown.RegisterStop(() =>
+                {
+                    Program.Session?.Stopping();
+                    return _activation.StopAsync();
+                });
                 shutdown.RegisterStop(Services.GetRequiredService<MqaBadgeService>().StopAsync);
                 shutdown.RegisterCleanup(Services.GetRequiredService<AudioProcessService>().StopAsync);
                 var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
                 Services.GetRequiredService<NotificationService>().Initialize(() => dispatcher.TryEnqueue(() => HandleActivation(null)));
-                string? activatedFilePath = ActivationFileResolver.CapturePath();
+                string? activatedFilePath = Program.BackgroundStartup ? null : ActivationFileResolver.CapturePath();
                 if (activatedFilePath is not null)
                 {
                     Services.GetRequiredService<OneShotPlaybackService>().Begin(activatedFilePath);
@@ -343,6 +372,7 @@ namespace WinUIMusicPlayer
                 if (Services.GetRequiredService<AppLifecycle>().Phase == AppPhase.Stopping) return;
                 Services.GetRequiredService<ShutdownCoordinator>().HostStarted(() => host.StopAsync());
                 Services.GetRequiredService<StartupCoordinator>().EnableInteraction();
+                Program.Session?.Ready();
 
             }
             catch (OperationCanceledException) when (Services.GetRequiredService<AppLifecycle>().Phase == AppPhase.Stopping) { }
@@ -350,7 +380,8 @@ namespace WinUIMusicPlayer
             {
                 Services.GetRequiredService<AppLifecycle>().TransitionTo(AppPhase.Failed);
                 _logger?.LogCritical(ex, "应用程序启动失败: {Message}", ex.Message);
-                ShowStartupErrorBox(ex);
+                Program.Session?.RequireInteraction();
+                if (!Program.BackgroundStartup) ShowStartupErrorBox(ex);
                 ExitDuringStartup(1);
             }
         }

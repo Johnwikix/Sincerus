@@ -155,6 +155,7 @@ public sealed class ShaderQuarantineStore(string stateDirectory)
             var info = new FileInfo(QuarantinePath);
             if (!info.Exists)
             {
+                if (_cachedState is not null && _cachedStateWriteTicks == 0) return _cachedState;
                 _cachedState = new ShaderQuarantineState();
                 _cachedStateWriteTicks = 0;
                 _cachedStateLength = 0;

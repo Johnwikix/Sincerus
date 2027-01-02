@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -40,16 +39,17 @@ internal sealed partial class HomePolishWindow
                     viewport.Width = width + 48;
                     viewport.Height = viewportHeight;
                     viewport.Clip = new RectangleGeometry { Rect = new Rect(0, 0, viewport.Width, viewport.Height) };
-                    await Wait(() => carousel.IsLoaded && Math.Abs(((Grid)carousel.FindName("LayoutGrid")).ActualWidth - width) < 1);
+                    var grid = (Grid)carousel.FindName("LayoutGrid");
+                    await Wait(() => carousel.IsLoaded &&
+                        Math.Abs(grid.ActualWidth - grid.Padding.Left - grid.Padding.Right - width) < 1);
                     viewport.UpdateLayout();
                     await WaitRenderTickAsync();
                     await Task.Delay(60);
                     viewport.UpdateLayout();
                     await WaitRenderTickAsync();
                     carousel.Clip = new RectangleGeometry { Rect = new Rect(0, 0, carousel.ActualWidth, carousel.ActualHeight) };
-                    typeof(FeaturedCarousel).GetMethod("Carousel_PointerEntered", BindingFlags.NonPublic | BindingFlags.Instance)!
-                        .Invoke(carousel, [null, null]);
                     var slider = (Grid)carousel.FindName("SliderGrid");
+                    CarouselPointer.Enter(carousel, slider);
                     var collage = (Grid)carousel.FindName("ThumbnailGrid");
                     var left = (Button)carousel.FindName("PreviousButton");
                     var right = (Button)carousel.FindName("NextButton");

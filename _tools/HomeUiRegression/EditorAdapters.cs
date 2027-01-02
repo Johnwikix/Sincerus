@@ -29,7 +29,8 @@ internal sealed class FixtureEditorFactory(MusicDatabaseService database, AppVie
         return await ToolUtils.GetRawImage(music, true, token);
     }
     public Task<byte[]?> FindCoverAsync(Music music, CancellationToken token) => ToolUtils.GetRawImage(music, true, token);
-    public Task<byte[]?> ChooseCoverAsync(CancellationToken token) => Task.FromResult<byte[]?>(null);
+    internal byte[]? PickedCover { get; set; }
+    public Task<byte[]?> ChooseCoverAsync(CancellationToken token) => Task.FromResult(PickedCover);
     public Task ExportCoverAsync(byte[] cover, CancellationToken token) => File.WriteAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "exported-cover.bmp"), cover, token);
     public void OpenLocation(Music music) { }
     public void MetadataChanged() => app.NotifySongsSourceChanged();
@@ -53,6 +54,8 @@ namespace WinUIMusicPlayer.Services
     }
     public partial class MusicDatabaseService
     {
+        private readonly SemaphoreSlim _metadataGate = new(1, 1);
+        internal Task PublishLibraryChangesAsync() => Task.CompletedTask;
         public Task EditorSaveGate { get; set; } = Task.CompletedTask;
         public bool FailEditorSave { get; set; }
         public int EditorSavesStarted;

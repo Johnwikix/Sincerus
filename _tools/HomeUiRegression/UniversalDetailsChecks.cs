@@ -110,9 +110,8 @@ internal sealed partial class HomePolishWindow
             Assert(frame.BackStack.Count == 0 && frame.ForwardStack.Count == 0,
                 "detail presentation does not create Frame navigation history");
             database.PlaylistGate = playlistGate.Task;
-            first.PreparePlaylistMenuCommand.Execute(null);
-            var addMenu = first.PlaylistMenuItems.First(item => item.Title == playlist.Name);
-            var playlistWrite = ((IAsyncRelayCommand)addMenu.Command).ExecuteAsync(addMenu.Tag);
+            MusicCommands.DetailsPlaylistId = playlist.Id;
+            var playlistWrite = first.SavePlaylistCommand.ExecuteAsync(first.Music);
             navigation.CloseSongDetails();
             ConnectedAnimation? backCover = null, backTitle = null;
             bool coverBackDone = false, titleBackDone = false;

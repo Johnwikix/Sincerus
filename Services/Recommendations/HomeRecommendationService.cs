@@ -39,7 +39,8 @@ public sealed class HomeRecommendationService
     /// <summary>用指定召回源生成同一栏目策略的快照，允许在不改变候选资格的情况下做消融对照。</summary>
     internal HomeRecommendation Build(IReadOnlyList<RecommendationTrack> tracks, IReadOnlyList<HomeListening> history,
         DateTime nowUtc, int batch, CancellationToken token, IReadOnlyDictionary<int, float>? audio,
-        CommunitySignals? community, RecommendationSources sources, IReadOnlyList<HomeRecommendation>? recentRecommendations = null)
+        CommunitySignals? community, RecommendationSources sources, IReadOnlyList<HomeRecommendation>? recentRecommendations = null,
+        int? singleListLimit = null)
     {
         token.ThrowIfCancellationRequested();
         var listening = new Dictionary<int, HomeListening>(history.Count);
@@ -188,6 +189,9 @@ public sealed class HomeRecommendationService
             pool[i] = item with { Affinity = affinity, Score = affinity * multiplier };
         }
         Merge(pool, Drain(fallback));
+        // 单列调用沿用同一候选池和多样性窗口，不预扣首页其它栏目的名额。
+        if (singleListLimit is int limit)
+            return new(Select(pool, limit, token, [], new(StringComparer.OrdinalIgnoreCase), hasPreference), [], [], !hasPreference);
         var exploration = Drain(explore);
         Merge(exploration, Drain(representatives));
         var familiarPool = Drain(familiar);
@@ -402,7 +406,7 @@ public sealed class HomeRecommendationService
         return true;
     }
 
-    private static string[] FilterArtists(string[] values)
+    internal static string[] FilterArtists(string[] values)
     {
         bool unchanged = true;
         for (int i = 0; i < values.Length && unchanged; i++)

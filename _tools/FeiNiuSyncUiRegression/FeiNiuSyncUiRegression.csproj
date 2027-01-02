@@ -14,6 +14,7 @@
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../SourceFixtures/PresentationRegistry.cs" />
     <Page Include="../../View/SubView/Settings/RemoteSyncSettingsControl.xaml" Link="Views/RemoteSyncSettingsControl.xaml" />
     <Page Include="../../View/SubView/Settings/RemotePlaylistSettingsDialogContent.xaml" Link="Views/RemotePlaylistSettingsDialogContent.xaml" />
     <Compile Include="../../View/SubView/Settings/RemoteSyncSettingsControl.xaml.cs;../../View/SubView/Settings/RemotePlaylistSettingsDialogContent.xaml.cs" />

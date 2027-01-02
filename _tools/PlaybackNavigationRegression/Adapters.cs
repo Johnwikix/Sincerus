@@ -77,6 +77,8 @@ namespace WinUIMusicPlayer.Model
         public int SampleRate { get; set; }
         public bool PlaybackMqa { get; internal set => SetProperty(ref field, value); }
         public bool IsCueTrack { get; set; }
+        public bool IsCueContainer { get; set; }
+        public bool CueMappingActive { get; set; } = true;
         public string CuePath { get; set; } = "";
         public int CueTrackNo { get; set; }
         public long StartSample { get; set; }
@@ -89,6 +91,10 @@ namespace WinUIMusicPlayer.Model
         public int Id => id;
         public int SourceId => source;
         public bool IsRemote => source != 0;
+        public bool IsLiveStream { get; set; }
+        public string ImageHash { get; set; } = "";
+        public bool IsEphemeralOnline => OnlineTrack is not null;
+        public OnlineTrackPayload? OnlineTrack { get; set; }
         public bool IsRemoteOffline
         {
             get;
@@ -99,22 +105,22 @@ namespace WinUIMusicPlayer.Model
             get;
             set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(IsPlayable)); }
         }
-        public bool IsPlayable => !IsDetached && (IsRemoteCached || !IsMissing && !IsRemoteOffline);
+        public bool IsSourceDisabled { get; set; }
+        public bool IsPlayable => !IsDetached && !IsSourceDisabled && (IsRemoteCached || !IsMissing && !IsRemoteOffline);
     }
-    public enum RemoteSourceKind { WebDav, Jellyfin, Navidrome, FeiNiu }
-    public sealed record WebDavSource(int Id)
-    {
-        public bool Enabled => true;
-        public string Name => "Test source";
-        public string BaseUri => "http://127.0.0.1/dav/";
-        public RemoteSourceKind Kind { get; init; }
-    }
-    public sealed class WebDavCacheSettings { public bool Enabled { get; set; } public bool DiskLimitEnabled { get; set; } public int LimitGiB { get; set; } = 10; }
+    public sealed record OnlineTrackPayload(string IdentityKey, bool RequiresMetadataResolution = false,
+        int SourceId = 0, string ProviderId = "", string? SourceIdentity = null, bool IsLiveStream = false, string ExternalId = "",
+        string CoverId = "", string ExtraMetaJson = "");
     #if !REAL_WINUI
     public sealed class BulkObservableCollection<T> : System.Collections.ObjectModel.ObservableCollection<T>
     {
         public BulkObservableCollection() { }
         public BulkObservableCollection(IEnumerable<T> items) : base(items) { }
+        public void FillFrom(ReadOnlySpan<T> items)
+        {
+            Items.Clear();
+            InsertRange(0, items.ToArray());
+        }
         public void AddRange(IEnumerable<T> items) => InsertRange(Count, items);
         public void InsertRange(int index, IEnumerable<T> items)
         {
@@ -176,8 +182,10 @@ namespace WinUIMusicPlayer.ViewModel
             };
         }
         public bool CanPublishState => CanStartPlayback;
-        public bool IsPlaybackEngineReady => true;
+        public bool IsPlaybackEngineReady { get; set; } = true;
         public bool CanStartPlayback { get; set; } = true;
+        public bool MqaCoreAllowed { get; set; } = true;
+        partial void NotifyMqaCoreLicenseChanged();
         public BulkObservableCollection<Music> CurrentPlayingList { get => State.Queue.Playing; set => State.Queue.Replace(value); }
         public WinUIMusicPlayer.Utils.ToolUtils.PlayMode CurrentPlayMode { get => State.Queue.Mode; set => State.Queue.Mode = value; }
         public Music? CurrentPlayingMusic
@@ -251,7 +259,7 @@ namespace WinUIMusicPlayer.Services
 #if !REAL_REMOTE
     public sealed class MusicDatabaseService
     {
-        public Task<List<WebDavSource>> GetWebDavSourcesAsync() => Task.FromResult(new List<WebDavSource> { new(10) });
+        public Task<List<WebDavSource>> GetWebDavSourcesAsync() => Task.FromResult(new List<WebDavSource> { new() { Id = 10, Name = "Test source", BaseUri = "http://127.0.0.1/dav/" } });
         public Task<List<WebDavSource>> GetRemoteSourcesAsync() => GetWebDavSourcesAsync();
         public Task<Dictionary<int, int>> GetWebDavSourceTrackCountsAsync() => Task.FromResult(new Dictionary<int, int>());
         public Task<int> GetWebDavSourceTrackCountAsync(int sourceId) => Task.FromResult(0);
@@ -281,16 +289,28 @@ namespace WinUIMusicPlayer.Services
             if (!preserveInterruptedProgress && State is not null) State.ProgressSlider = 0;
         }
         public void PlayNextTrack() { if (Coordinator is { } coordinator) _ = coordinator.PlayNextAsync(); }
-        public Task PlayButton() => Task.CompletedTask;
+        public Func<bool, Task>? OnPlayButton;
+        public bool ControlSucceeded { get; set; } = true;
+        public bool LastPlayOnly { get; private set; }
+        public async Task<bool> PlayButton(bool pauseOnly = false, CancellationToken request = default, bool playOnly = false)
+        {
+            LastPlayOnly = playOnly;
+            if (OnPlayButton is { } apply) await apply(pauseOnly);
+            return ControlSucceeded;
+        }
         public void ChangeWaveChannelTime(long ms) { }
     }
     public sealed class IpcService
     {
         public List<(string Path, long Id)> PreparedOccurrences { get; } = [];
         public Func<Task>? PrepareOccurrenceReply { get; set; }
-        public async Task SetAudioOccurrenceAsync(string path, long playbackId)
+        public Func<Task<bool?>>? PauseReply { get; set; }
+        public Task<bool?> PauseAsync() => PauseReply?.Invoke() ?? Task.FromResult<bool?>(false);
+        public BassPlayerIpc.Shared.AudioInput LastPreparedInput { get; private set; }
+        public async Task SetAudioOccurrenceAsync(BassPlayerIpc.Shared.AudioInput input, long playbackId)
         {
-            PreparedOccurrences.Add((path, playbackId));
+            LastPreparedInput = input;
+            PreparedOccurrences.Add((input.Path, playbackId));
             if (PrepareOccurrenceReply != null) await PrepareOccurrenceReply();
             else await Task.Yield();
         }
@@ -371,9 +391,15 @@ namespace WinUIMusicPlayer.Services
     public sealed class PlaybackStatsService
     {
         public int Starts;
-        public void FlushSession() { }
-        public void StartSession(Music music) { }
-        public Task RecordPlaybackStartAsync(Music music) { Starts++; return Task.CompletedTask; }
+        public int Sessions, Resumes, Flushes;
+        public void FlushSession() => Flushes++;
+        public void StartSession(Music music) => Sessions++;
+        public void ResumeSession(Music music) => Resumes++;
+        public Task RecordPlaybackStartAsync(Music music)
+        {
+            Interlocked.Increment(ref Starts);
+            return Task.CompletedTask;
+        }
     }
     #if !REAL_REMOTE
     public sealed class RemotePlaybackService
@@ -382,15 +408,21 @@ namespace WinUIMusicPlayer.Services
         public int OpenDelayMs;
         public Func<Task>? StopReply;
         public bool NeedsStart { get; set; } = true;
+        internal bool IsResumingConfirmedOccurrence => false;
         public bool WantsPlay { get; private set; }
-        public Task SetIntentAsync(bool? playing)
+        internal async Task<bool> PauseAfterCancellationAsync()
+        {
+            await SetIntentAsync(false);
+            return true;
+        }
+        public Task<bool> SetIntentAsync(bool? playing, CancellationToken request = default)
         {
             if (playing.HasValue) WantsPlay = playing.Value;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
         public List<Music> Played { get; } = [];
         public Task StopSourceAsync(int sourceId) => Task.CompletedTask;
-        public event Action<Music, long, bool>? Failed;
+        public event Action<Music, long, bool, string>? Failed;
         public event Action<Music, BassPlayerIpc.Shared.ProgressSnapshot, bool>? PlaybackStarted;
         internal event Action<long, long, long>? TransitionCommitted { add { } remove { } }
         internal event Func<bool>? ReconcileTransition { add { } remove { } }
@@ -419,7 +451,7 @@ namespace WinUIMusicPlayer.Services
             WantsPlay = true;
             return ++_generation;
         }
-        public void Fail(Music music, bool advance = true) => Failed?.Invoke(music, _generation, advance);
+        public void Fail(Music music, bool advance = true) => Failed?.Invoke(music, _generation, advance, "PlaybackFailed");
         public Task StopAsync() => StopReply?.Invoke() ?? Task.Run(() => Thread.Sleep(StopDelayMs));
         public Task StopAsync(bool preserveFailedProgress)
         {
@@ -434,7 +466,7 @@ namespace WinUIMusicPlayer.Services
             return Task.CompletedTask;
         }
     }
-    public sealed class WebDavLibraryService
+    public sealed partial class WebDavLibraryService
     {
         public CancellationToken StoppingToken => CancellationToken.None;
         public event Action<WebDavScanStatus>? StatusChanged;
@@ -445,6 +477,7 @@ namespace WinUIMusicPlayer.Services
         public WinUIMusicPlayer.Services.WebDav.WebDavAvailability Availability { get; } = new();
         public List<int> Probes { get; } = [];
         public Func<WebDavSource, CancellationToken, Task<bool>> Probe { get; set; } = (_, _) => Task.FromResult(true);
+        internal void RefreshSourceAvailability(System.Collections.Generic.IReadOnlyList<WinUIMusicPlayer.Model.WebDavSource> sources) { }
         public bool IsSourceOffline(int source) => Offline.Contains(source);
         public WebDavScanStatus? GetStatus(int sourceId) => null;
         public void PublishAvailability(int sourceId, bool offline)
@@ -457,12 +490,12 @@ namespace WinUIMusicPlayer.Services
         public Task ScanAsync(WebDavSource source) => Task.CompletedTask;
         public Task CancelScanAsync(int sourceId) => Task.CompletedTask;
         public Task RemoveSourceAsync(WebDavSource source) => Task.CompletedTask;
-        public async Task<(WebDavSource, object)> ResolveAsync(Music music) { await Task.Yield(); return (new(music.SourceId), new()); }
+        public async Task<(WebDavSource, object)> ResolveAsync(Music music) { await Task.Yield(); return (new() { Id = music.SourceId }, new()); }
         public async Task<bool> CanPlayAsync(Music music, bool retryImmediately, CancellationToken token)
         {
             if (music.IsRemoteCached) return true;
             if (!retryImmediately && Availability.ShouldDefer(music.SourceId)) return false;
-            return await EnsureAvailableAsync(new(music.SourceId), token);
+            return await EnsureAvailableAsync(new() { Id = music.SourceId }, token);
         }
         public async Task<bool> EnsureAvailableAsync(WebDavSource source, CancellationToken token)
         {
@@ -477,7 +510,7 @@ namespace WinUIMusicPlayer.Services
     public static class WebDavText
     {
         public static string Error(string code) => code;
-        public static string SourceName(RemoteSourceKind kind) => kind.ToString();
+        public static string SourceName(WebDavSource source) => source.Kind.ToString();
     }
     #endif
 }

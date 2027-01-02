@@ -1,48 +1,16 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Threading;
-using System.Threading.Tasks;
-using SQLite;
 using SQLitePCL;
 using WinUIMusicPlayer.Model.Stats;
+using static WinUIMusicPlayer.Services.ListeningSql;
 
 namespace WinUIMusicPlayer.Services;
 
-internal sealed class ListeningReportQuery(MusicDatabaseService library)
+internal sealed partial class ListeningReportQuery
 {
-    internal async Task<ListeningReport> ReadAsync(ListeningReportRequest request, CancellationToken token)
-    {
-        await library.WhenInitialized.WaitAsync(token).ConfigureAwait(false);
-        string path = library.GetDbConnection().DatabasePath;
-        return await Task.Run(() => Read(path, request, token), token).ConfigureAwait(false);
-    }
-
-    internal static ListeningReport Read(string path, ListeningReportRequest request, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        using var connection = new SQLiteConnection(path, SQLiteOpenFlags.ReadOnly | SQLiteOpenFlags.FullMutex);
-        // 排行分组按曲库规模增长。私有只读连接使用小页面缓存，排序可溢写到临时文件。
-        connection.Execute("PRAGMA temp_store=FILE");
-        connection.Execute("PRAGMA temp.cache_size=-512");
-        connection.Execute("PRAGMA cache_size=-2048");
-        connection.ExecuteScalar<long>("PRAGMA mmap_size=0");
-        connection.BusyTimeout = TimeSpan.FromMilliseconds(400);
-        var handle = connection.Handle;
-        raw.sqlite3_progress_handler(handle, 4096, static state => ((CancellationToken)state).IsCancellationRequested ? 1 : 0, token);
-        try
-        {
-            ListeningReport? report = null;
-            connection.RunInTransaction(() => report = ReadSnapshot(connection, request, token));
-            return report!;
-        }
-        finally
-        {
-            raw.sqlite3_progress_handler(handle, 0, null, null);
-        }
-    }
-
-    private static ListeningReport ReadSnapshot(SQLiteConnection connection, ListeningReportRequest request, CancellationToken token)
+    internal static ListeningReport ReadSnapshot(sqlite3 handle, ListeningReportRequest request, CancellationToken token,
+        bool includeArtworkAndSongHistory = true)
     {
         ListeningPeriod period = request.Period;
         DateOnly start = period.Start;
@@ -62,11 +30,10 @@ internal sealed class ListeningReportQuery(MusicDatabaseService library)
             """;
         const string firstSql = "SELECT StartedAt FROM PlaybackHistory WHERE StartedAt >= 1 AND StartedAt < ?1 ORDER BY StartedAt LIMIT 1";
         const string latestSql = "SELECT StartedAt FROM PlaybackHistory WHERE StartedAt >= 1 AND StartedAt < ?1 ORDER BY StartedAt DESC LIMIT 1";
-        long firstTicks = connection.ExecuteScalar<long>(firstSql, nowTicks);
-        long latestTicks = connection.ExecuteScalar<long>(latestSql, nowTicks);
+        long firstTicks = ReadBoundary(handle, firstSql, nowTicks, token);
+        long latestTicks = ReadBoundary(handle, latestSql, nowTicks, token);
         token.ThrowIfCancellationRequested();
 
-        var handle = connection.Handle;
         int activeDays = 0;
         int streak = 0;
         int longestStreak = 0;
@@ -104,7 +71,7 @@ internal sealed class ListeningReportQuery(MusicDatabaseService library)
 
         int limit = period.IsMonthly ? 3 : 5;
         (ReportSong[] songs, long distinctSongs, ReportSongHistory? topSongHistory) = playCount > 0
-            ? ReadSongs(handle, start, dayStarts, endTicks, limit, token)
+            ? ReadSongs(handle, start, dayStarts, endTicks, includeArtworkAndSongHistory, limit, token)
             : ([], 0L, null);
         ReportRank[] artists = playCount > 0 ? ReadRanks(handle, ArtistsSql, startTicks, endTicks, limit, token) : [];
         ReportRank[] albums = playCount > 0 ? ReadRanks(handle, AlbumsSql, startTicks, endTicks, limit, token) : [];
@@ -115,6 +82,13 @@ internal sealed class ListeningReportQuery(MusicDatabaseService library)
             new(distinctSongs, longestStreak, weekdayCounts, hourCounts), songs, topSongHistory, artists, albums, monthlyArtists,
             firstTicks > 0 ? request.LocalDate(new(firstTicks, DateTimeKind.Utc)) : null,
             latestTicks > 0 ? request.LocalDate(new(latestTicks, DateTimeKind.Utc)) : null);
+    }
+
+    private static long ReadBoundary(sqlite3 handle, string sql, long nowTicks, CancellationToken token)
+    {
+        using var statement = Prepare(handle, sql, token);
+        Check(handle, raw.sqlite3_bind_int64(statement, 1, nowTicks), token);
+        return Step(handle, statement, token) ? raw.sqlite3_column_int64(statement, 0) : 0;
     }
 
     private static int FindDay(ReadOnlySpan<long> dayStarts, int index, long ticks)
@@ -130,7 +104,7 @@ internal sealed class ListeningReportQuery(MusicDatabaseService library)
     // MAX 为分组选择有标题的最近一行，附带同一行的可选封面。无 ID 旧数据按标签归组。
     private const string SongsSql = $"""
         SELECT substr(h.Title, 1, 256), COUNT(*) AS Plays,
-               substr(m.ImageHash, 1, 128), COUNT(*) OVER (), h.Id,
+               CASE WHEN ?4 THEN substr(m.ImageHash, 1, 128) END, COUNT(*) OVER (), h.Id,
                MAX(CASE WHEN trim(h.Title) <> '' THEN h.StartedAt ELSE 0 END)
         FROM PlaybackHistory AS h LEFT JOIN Music AS m ON m.Id=h.MusicId
         WHERE h.StartedAt >= ?1 AND h.StartedAt < ?2
@@ -147,7 +121,8 @@ internal sealed class ListeningReportQuery(MusicDatabaseService library)
         """;
 
     private static (ReportSong[] Songs, long DistinctSongs, ReportSongHistory? TopSongHistory) ReadSongs(
-        sqlite3 handle, DateOnly startDate, ReadOnlySpan<long> dayStarts, long end, int limit, CancellationToken token)
+        sqlite3 handle, DateOnly startDate, ReadOnlySpan<long> dayStarts, long end,
+        bool includeArtworkAndSongHistory, int limit, CancellationToken token)
     {
         var songs = new List<ReportSong>(limit);
         long distinctSongs = 0;
@@ -156,6 +131,7 @@ internal sealed class ListeningReportQuery(MusicDatabaseService library)
         {
             BindRange(handle, statement, dayStarts[0], end, token);
             Check(handle, raw.sqlite3_bind_int(statement, 3, limit), token);
+            Check(handle, raw.sqlite3_bind_int(statement, 4, includeArtworkAndSongHistory ? 1 : 0), token);
             while (Step(handle, statement, token))
             {
                 if (songs.Count == 0)
@@ -167,7 +143,9 @@ internal sealed class ListeningReportQuery(MusicDatabaseService library)
                     raw.sqlite3_column_text(statement, 2).utf8_to_string()));
             }
         }
-        var history = songs.Count > 0 ? ReadSongHistory(handle, startDate, dayStarts, end, topRow, token) : null;
+        var history = includeArtworkAndSongHistory && songs.Count > 0
+            ? ReadSongHistory(handle, startDate, dayStarts, end, topRow, token)
+            : null;
         return (songs.ToArray(), distinctSongs, history);
     }
 
@@ -264,39 +242,6 @@ internal sealed class ListeningReportQuery(MusicDatabaseService library)
             Check(handle, raw.sqlite3_reset(statement), token);
         }
         return leaders.ToArray();
-    }
-
-    private static string ReadText(sqlite3_stmt statement, int column)
-        => raw.sqlite3_column_text(statement, column).utf8_to_string() ?? string.Empty;
-
-    private static sqlite3_stmt Prepare(sqlite3 handle, string sql, CancellationToken token)
-    {
-        int result = raw.sqlite3_prepare_v2(handle, sql, out var statement);
-        if (result == raw.SQLITE_OK) return statement;
-        statement?.Dispose();
-        Check(handle, result, token);
-        throw new InvalidOperationException();
-    }
-
-    private static void BindRange(sqlite3 handle, sqlite3_stmt statement, long start, long end, CancellationToken token)
-    {
-        Check(handle, raw.sqlite3_bind_int64(statement, 1, start), token);
-        Check(handle, raw.sqlite3_bind_int64(statement, 2, end), token);
-    }
-
-    private static bool Step(sqlite3 handle, sqlite3_stmt statement, CancellationToken token)
-    {
-        int result = raw.sqlite3_step(statement);
-        if (result == raw.SQLITE_ROW) return true;
-        if (result != raw.SQLITE_DONE) Check(handle, result, token);
-        return false;
-    }
-
-    private static void Check(sqlite3 handle, int result, CancellationToken token)
-    {
-        if (result == raw.SQLITE_OK) return;
-        token.ThrowIfCancellationRequested();
-        throw new IOException(raw.sqlite3_errmsg(handle).utf8_to_string());
     }
 
     internal static DateTime StartOfDayUtc(DateOnly date, TimeZoneInfo zone)

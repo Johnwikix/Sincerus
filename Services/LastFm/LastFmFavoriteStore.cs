@@ -2,6 +2,9 @@ using SQLite;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using SQLitePCL;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,6 +45,80 @@ public sealed class LastFmFavoriteStore(Func<SQLiteAsyncConnection> connection, 
         return await CountAsync().ConfigureAwait(false);
     }
 
+    // Only the player can authenticate the account. The offline side records its generation,
+    // never an API key or user name. Disabled or stale generations cannot be claimed by a later login.
+    internal async Task<int> BindAutomationAsync(LastFmIdentity? identity, bool enabled)
+    {
+        await InitializeAsync().ConfigureAwait(false);
+        int pending = 0;
+        await connection().RunInTransactionAsync(db =>
+        {
+            string? apiKey = identity?.Credentials.ApiKey;
+            string? account = identity?.Account?.Name;
+            db.Execute("DELETE FROM LastFmFavoriteOutbox WHERE ApiKey<>? OR Account<>?", apiKey ?? "", AccountKey(account));
+            if (db.ExecuteScalar<int>("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='AutomationFavoriteOwner')") != 0)
+            {
+                string stamp = OwnerStamp(identity);
+                db.Execute("""
+                    INSERT INTO AutomationFavoriteOwner(Id,OwnerHash,Generation,Enabled) VALUES(1,?,1,?)
+                    ON CONFLICT(Id) DO UPDATE SET OwnerHash=excluded.OwnerHash,Enabled=excluded.Enabled,
+                        Generation=Generation+1
+                    WHERE OwnerHash<>excluded.OwnerHash OR Enabled<>excluded.Enabled
+                    """, stamp, enabled);
+                if (enabled && stamp.Length > 0)
+                    DrainAutomation(db, identity!, CancellationToken.None);
+            }
+            pending = db.ExecuteScalar<int>("SELECT COUNT(*) FROM LastFmFavoriteOutbox");
+        }).ConfigureAwait(false);
+        return pending;
+    }
+
+    private static string OwnerStamp(LastFmIdentity? identity)
+    {
+        if (identity?.Account is not { SessionKey.Length: > 0, Name.Length: > 0 } account) return "";
+        string input = $"{identity.Credentials.ApiKey}\n{AccountKey(account.Name)}\n{account.SessionKey}";
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
+    }
+
+    internal List<LastFmFavoriteChange> DrainAutomation(SQLiteConnection db, LastFmIdentity identity, CancellationToken token)
+    {
+        string stamp = OwnerStamp(identity);
+        if (stamp.Length == 0) return [];
+        var generation = db.ExecuteScalar<long>("SELECT Generation FROM AutomationFavoriteOwner WHERE Id=1 AND Enabled=1 AND OwnerHash=?", stamp);
+        if (generation <= 0) throw new InvalidOperationException("Favorite owner changed");
+        List<LastFmFavoriteChange> changes = [];
+        // sqlite-net Query may stop on an interrupted step. Never delete an incomplete read.
+        int code = raw.sqlite3_prepare_v2(db.Handle, """
+            SELECT m.Id,m.Title,m.Author,s.IsFavorite,s.FavoriteOrder,i.TrackKey
+            FROM AutomationFavoriteIntent i JOIN Song s ON s.Id=i.SongId
+            JOIN Music m ON m.Id=i.MusicId AND m.SongId=s.Id
+            WHERE i.Generation=? AND s.Revision=i.SongRevision AND s.IsFavorite=i.Loved
+              AND s.MergedIntoSongId IS NULL AND m.IsDetached=0 AND COALESCE(m.IsCueContainer,0)=0
+            ORDER BY i.EditRevision DESC
+            """, out var stmt);
+        using (stmt)
+        {
+            if (code != raw.SQLITE_OK || raw.sqlite3_bind_int64(stmt, 1, generation) != raw.SQLITE_OK)
+                throw new System.IO.InvalidDataException("storage_error");
+            while ((code = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+            {
+                token.ThrowIfCancellationRequested();
+                var track = new LastFmTrack(raw.sqlite3_column_text(stmt, 1).utf8_to_string()?.Trim() ?? "",
+                    raw.sqlite3_column_text(stmt, 2).utf8_to_string()?.Trim() ?? "", "", 0);
+                if (LastFmHistory.TrackKey(track.Title, track.Artist) != raw.sqlite3_column_text(stmt, 5).utf8_to_string()) continue;
+                changes.Add(new(raw.sqlite3_column_int(stmt, 0), track, raw.sqlite3_column_int(stmt, 3) != 0,
+                    raw.sqlite3_column_int(stmt, 4)));
+            }
+            token.ThrowIfCancellationRequested();
+            if (code != raw.SQLITE_DONE) throw new System.IO.InvalidDataException("storage_error");
+        }
+
+        if (changes.Count > 0)
+            PutBatch(db, identity.Credentials.ApiKey, AccountKey(identity.Account!.Name), changes, token);
+        db.Execute("DELETE FROM AutomationFavoriteIntent WHERE Generation=?", generation);
+        return changes;
+    }
+
     public async Task<int> SaveLocalAsync(LastFmFavoriteChange change, string? apiKey, string? account)
     {
         await InitializeAsync().ConfigureAwait(false);
@@ -64,7 +141,7 @@ public sealed class LastFmFavoriteStore(Func<SQLiteAsyncConnection> connection, 
 
     internal async Task<(int Pending, IReadOnlyList<LastFmFavoriteChange> Changes, T Result)> SaveLocalBatchAsync<T>(
         Func<SQLiteConnection, (IReadOnlyList<LastFmFavoriteChange> Changes, T Result)> apply,
-        string? apiKey, string? account, CancellationToken token)
+        string? apiKey, string? account, CancellationToken token, Action? beforeCommit = null)
     {
         await InitializeAsync().ConfigureAwait(false);
         (int Pending, IReadOnlyList<LastFmFavoriteChange> Changes, T Result) committed = default;
@@ -74,13 +151,17 @@ public sealed class LastFmFavoriteStore(Func<SQLiteAsyncConnection> connection, 
             var (changes, result) = apply(tx);
             if (changes.Count > 0)
             {
-                if (observeLocalBatch is not null) observeLocalBatch(tx, changes);
+                // The existing bulk observer records adds only. Unlove must preserve the explicit direction.
+                if (observeLocalBatch is not null && changes.All(static change => change.Loved))
+                    observeLocalBatch(tx, changes);
                 else foreach (var change in changes) observeLocalEdit?.Invoke(tx, change);
                 if (!string.IsNullOrEmpty(apiKey) && !string.IsNullOrEmpty(account))
                     PutBatch(tx, apiKey, AccountKey(account), changes, token);
             }
             token.ThrowIfCancellationRequested();
             committed = (tx.ExecuteScalar<int>("SELECT COUNT(*) FROM LastFmFavoriteOutbox"), changes, result);
+            token.ThrowIfCancellationRequested();
+            beforeCommit?.Invoke();
         }).ConfigureAwait(false);
         return committed;
     }

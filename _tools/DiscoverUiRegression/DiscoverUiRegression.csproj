@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.2-prerelease.261026.1-nogcpressure" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <Reference Include="WinUIEx" HintPath="$(Pub)/WinUIEx.dll" Private="false" />
+    <Reference Include="SQLite-net" HintPath="$(Pub)/SQLite-net.dll" Private="false" />
+    <Reference Include="SQLitePCLRaw.core" HintPath="$(Pub)/SQLitePCLRaw.core.dll" Private="false" />
+    <Reference Include="Microsoft.Extensions.Logging.Abstractions" HintPath="$(Pub)/Microsoft.Extensions.Logging.Abstractions.dll" Private="false" />
+    <Reference Include="Sincerus">
+      <HintPath>$(Pub)/Sincerus.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

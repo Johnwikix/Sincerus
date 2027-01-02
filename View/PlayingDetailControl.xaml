@@ -24,6 +24,7 @@
     <Grid Background="Transparent">
         <awc:NowPlayingCanvas
             x:Name="NowPlaying"
+            SharedCanvasHost="{x:Bind CanvasHost}"
             x:Load="{x:Bind ViewModel.IsBackgroundCreated, Mode=OneWay}"
             Loaded="NowPlaying_Loaded"
             SpectrumOptions="{x:Bind ViewModel.AppViewModel.PlaybackSpectrum.Options, Mode=OneWay}"
@@ -63,7 +64,13 @@
                 IsActive="{x:Bind ViewModel.IsLyricsActive, Mode=OneWay}"
                 RenderError="LyricsView_ExceptionInteracted"
                 LyricLineClicked="LyricsView_LyricInteracted"
-                UseTransparentPresentation="True" />
+                UseTransparentPresentation="True">
+                <lyrics:AdvanceLyricsCanvasControl.Template>
+                    <ControlTemplate TargetType="lyrics:AdvanceLyricsCanvasControl">
+                        <Image x:Name="PART_TransparentCanvas" Stretch="Fill" />
+                    </ControlTemplate>
+                </lyrics:AdvanceLyricsCanvasControl.Template>
+            </lyrics:AdvanceLyricsCanvasControl>
             <Grid
                 x:Name="LeftControlPanel"
                 Grid.Column="0"
@@ -310,13 +317,15 @@
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
+                            AutomationProperties.Name="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.AppViewModel.DisplayedPlaybackMusic, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.AppViewModel.DisplayedPlaybackMusic, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}"
                             Command="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic.UpdateFavouriteCommand, Mode=OneWay}"
                             CommandParameter="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}"
                             Style="{StaticResource MenuButtonStyle}">
                             <FontIcon
                                 FontSize="18"
                                 Foreground="Red"
-                                Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}" />
+                                Glyph="{x:Bind tools:BindUtils.FavoriteStateGlyph(ViewModel.AppViewModel.DisplayedPlaybackMusic, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}" />
                         </Button>
                         <Button
                             x:Name="FastBackwardButton"

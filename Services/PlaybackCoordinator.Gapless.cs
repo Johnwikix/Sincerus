@@ -23,6 +23,7 @@ public sealed partial class PlaybackCoordinator
         public long SelectionVersion = selectionVersion;
         public readonly Music From = from;
         public readonly Music Next = next;
+        public Music Requested { get; init; } = next;
         public readonly long EntryId = entryId;
         public readonly long Epoch = epoch;
         public readonly AudioInput Input = input;
@@ -58,7 +59,10 @@ public sealed partial class PlaybackCoordinator
     private bool _candidatePreserveAlbumBoundary;
     private long _candidateQueueVersion = -1, _candidateCurrentEntry, _candidateEntry;
     private PlayMode _candidateMode;
-    private Music? _candidateFrom, _candidateNext;
+    private Music? _candidateFrom, _candidateNext, _candidateRequest;
+    private long _candidateLibraryVersion;
+    private bool _candidateAllowsLocal;
+    private CancellationTokenSource? _recordingLookup;
     private long _manualNextVersion;
     private long _previewNextVersion;
 
@@ -237,7 +241,8 @@ public sealed partial class PlaybackCoordinator
         {
             long epoch = progress.Epoch;
             plan = new(++_nextToken, _selectionVersion, current, next, entryId, epoch, input,
-                settings.TransitionStyle, settings.CrossfadeMilliseconds, PreserveAlbumBoundary(current, next));
+                settings.TransitionStyle, settings.CrossfadeMilliseconds, PreserveAlbumBoundary(current, next))
+                { Requested = _intentMusic ?? next };
             _nextPlan = plan;
         }
 
@@ -425,7 +430,9 @@ public sealed partial class PlaybackCoordinator
     private void GaplessSourceChanged(int sourceId, bool enabled)
     {
         if (_disposed) return;
-        if (_nextPlan is { } plan && (plan.Next.SourceId == sourceId || plan.From.SourceId == sourceId))
+        if (_candidateRequest?.SourceId == sourceId) _candidateDirty = true;
+        if (_nextPlan is { } plan && (plan.Next.SourceId == sourceId || plan.From.SourceId == sourceId ||
+            plan.Requested.SourceId == sourceId))
         {
             _remoteUnavailable = enabled ? default : (plan.Epoch, plan.EntryId);
             if (!CancelManualNext()) CancelGaplessPlan();
@@ -486,6 +493,9 @@ public sealed partial class PlaybackCoordinator
 
     private void UnobserveCandidates()
     {
+        _recordingLookup?.Cancel();
+        _recordingLookup = null;
+        _candidateRequest = null;
         if (_candidateFrom != null) _candidateFrom.PropertyChanged -= CandidateMusicChanged;
         if (_candidateNext != null && _candidateNext != _candidateFrom)
             _candidateNext.PropertyChanged -= CandidateMusicChanged;
@@ -495,7 +505,9 @@ public sealed partial class PlaybackCoordinator
     {
         var queue = state.State.Queue;
         if (!_candidateDirty && _candidateQueueVersion == queue.Version && _candidateFrom == current
-            && _candidateCurrentEntry == queue.CurrentEntryId && _candidateMode == state.CurrentPlayMode) return;
+            && _candidateCurrentEntry == queue.CurrentEntryId && _candidateMode == state.CurrentPlayMode
+            && (_candidateRequest == null || recordings == null ||
+                _candidateLibraryVersion == recordings.LibraryVersion && _candidateAllowsLocal == recordings.CanPrefer(_candidateRequest))) return;
         UnobserveCandidates();
         _candidateDirty = false;
         _candidateQueueVersion = queue.Version;
@@ -507,8 +519,9 @@ public sealed partial class PlaybackCoordinator
         _candidatePreserveAlbumBoundary = false;
         if (_candidateMode == PlayMode.SingleLoop)
         {
-            _candidateNext = current;
             _candidateEntry = queue.CurrentEntryId;
+            _candidateNext = _activeIntent is { Requested.IsEphemeralOnline: true } active &&
+                active.Entry == _candidateEntry && active.Music == current ? active.Requested : current;
         }
         else
         {
@@ -529,6 +542,22 @@ public sealed partial class PlaybackCoordinator
                 if (_candidateNext.Id != exact) _candidateNext = state.FindById(exact);
                 if (_candidateNext is not null && !SongVersionPolicy.InScope(_candidateNext, queue.SourceScope(_candidateEntry))) _candidateNext = null;
             }
+            else if (_candidateNext.IsEphemeralOnline && queue.SourceScope(_candidateEntry) == -1 && recordings != null)
+            {
+                _candidateRequest = _candidateNext;
+                _candidateLibraryVersion = recordings.LibraryVersion;
+                _candidateAllowsLocal = recordings.CanPrefer(_candidateRequest);
+                if (_candidateAllowsLocal)
+                {
+                    _candidateNext = null;
+                    current.PropertyChanged += CandidateMusicChanged;
+                    _recordingLookup = CancellationTokenSource.CreateLinkedTokenSource(library.StoppingToken);
+                    var lookup = ResolveTransitionRecordingAsync(current, _candidateRequest, _recordingLookup);
+                    _candidateReleaseWork = _candidateReleaseWork.IsCompletedSuccessfully
+                        ? lookup : Task.WhenAll(_candidateReleaseWork, lookup);
+                    return;
+                }
+            }
             else if (_candidateNext.SongId > 0)
             {
                 var versions = OrderedVersions(_candidateNext, queue.SourceScope(_candidateEntry));
@@ -540,6 +569,44 @@ public sealed partial class PlaybackCoordinator
         {
             if (next != current) next.PropertyChanged += CandidateMusicChanged;
             _candidatePreserveAlbumBoundary = PreserveAlbumBoundary(current, next);
+        }
+    }
+
+    // Resolve once per candidate, never per progress sample. A late result cannot replace a newer plan.
+    private async Task ResolveTransitionRecordingAsync(Music current, Music request, CancellationTokenSource lookup)
+    {
+        var token = lookup.Token;
+        try
+        {
+            await Task.Yield();
+            token.ThrowIfCancellationRequested();
+            var versions = await LocalRecordingsAsync(request, token);
+            Music next = request;
+            if (versions != null)
+            {
+                foreach (var local in versions)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!await IsAvailableAsync(local, token)) continue;
+                    next = local;
+                    break;
+                }
+            }
+            if (lookup != _recordingLookup || token.IsCancellationRequested || _disposed) return;
+            _candidateNext = next;
+            if (next != current) next.PropertyChanged += CandidateMusicChanged;
+            _candidatePreserveAlbumBoundary = PreserveAlbumBoundary(current, next);
+            RefreshGaplessPlan();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            logger.LogWarning("过渡录音准备失败 ({ExceptionType})", ex.GetType().Name);
+        }
+        finally
+        {
+            if (lookup == _recordingLookup) _recordingLookup = null;
+            lookup.Dispose();
         }
     }
 
@@ -655,7 +722,8 @@ public sealed partial class PlaybackCoordinator
                     (CandidateLeadMilliseconds + settings.CrossfadeMilliseconds) * progress.PlaybackRate))
                 return;
             plan = new(++_nextToken, _selectionVersion, current, next, _candidateEntry, progress.Epoch, input,
-                settings.TransitionStyle, settings.CrossfadeMilliseconds, preserveAlbumBoundary);
+                settings.TransitionStyle, settings.CrossfadeMilliseconds, preserveAlbumBoundary)
+                { Requested = _candidateRequest ?? next };
             _nextPlan = plan;
             _planConfirmed = false;
             _planSending = false;
@@ -667,7 +735,9 @@ public sealed partial class PlaybackCoordinator
     }
 
     private static bool CanPrepareTransition(Music music)
-        => !music.IsDetached && (music.IsRemote || music.IsPlayable && !string.IsNullOrEmpty(music.Path));
+        => !music.IsDetached && !music.IsLiveStream &&
+            music.OnlineTrack?.RequiresMetadataResolution != true &&
+            (music.IsRemote || music.IsPlayable && !string.IsNullOrEmpty(music.Path));
 
     private async Task SendGaplessPlanAsync(NextPlan plan)
     {
@@ -954,10 +1024,10 @@ public sealed partial class PlaybackCoordinator
                 _playingGeneration = remote.CommitTransition(promoted is null ? null : plan.Next, promoted, confirmed);
             else _playingGeneration = 0;
             state.State.Playback.CanSeekRemote = false;
-            state.State.Queue.SelectEntry(plan.EntryId, plan.Next);
-            BeginVersionIntent(plan.Next, plan.EntryId, state.State.Queue.RequestedVersion(plan.EntryId) > 0, true);
+            state.State.Queue.SelectEntry(plan.EntryId, plan.Next, plan.Requested);
+            BeginVersionIntent(plan.Requested, plan.EntryId, state.State.Queue.RequestedVersion(plan.EntryId) > 0, true);
             _versionConfirmed = true;
-            _activeIntent = (plan.Next, plan.EntryId, _intentExact, _intentMayAdvance, true);
+            _activeIntent = (plan.Next, plan.EntryId, _intentExact, _intentMayAdvance, true, plan.Requested);
             _activeSelectionVersion = _selectionVersion;
             _playingVersion = _selectionVersion;
             state.CurrentPlayingMusic = plan.Next;
@@ -1009,6 +1079,9 @@ public sealed partial class PlaybackCoordinator
         var superseded = _supersededHandoff?.Plan;
         state.State.Playback.TransitionPresentation = null;
         _cancellingPlan = null;
+        _cancelSending = false;
+        _candidateDirty = true;
+        _remoteUnavailable = default;
         _supersededHandoff = null;
         _gaplessCancellationSettled?.TrySetResult();
         _gaplessCancellationSettled = null;

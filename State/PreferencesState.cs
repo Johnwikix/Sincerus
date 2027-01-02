@@ -47,6 +47,9 @@ public sealed class PreferencesState : ObservableObject
     public bool EnableLightWave { get => Appearance.EnableLightWave; set => Appearance.EnableLightWave = value; }
     public int Latency { get => Audio.Latency; set => Audio.Latency = value; }
     public string DefaultPlayListComboBoxTag { get => General.DefaultPlayListComboBoxTag; set => General.DefaultPlayListComboBoxTag = value; }
+    public string PlaylistViewMode { get => General.PlaylistViewMode; set => General.PlaylistViewMode = value; }
+    public string PlaylistSortMode { get => General.PlaylistSortMode; set => General.PlaylistSortMode = value; }
+    public string OnlinePlaybackQuality { get => General.OnlinePlaybackQuality; set => General.OnlinePlaybackQuality = value; }
     public EffectComboBoxItem Win2dTextEffectType { get => Appearance.Win2dTextEffectType; set => Appearance.Win2dTextEffectType = value; }
     public bool IsFolderWatchEnabled { get => General.IsFolderWatchEnabled; set => General.IsFolderWatchEnabled = value; }
     public bool IsMusicInfoVisible { get => Appearance.IsMusicInfoVisible; set => Appearance.IsMusicInfoVisible = value; }
@@ -68,6 +71,7 @@ public sealed class PreferencesState : ObservableObject
     public string LyricsSourceOrder { get => Lyrics.LyricsSourceOrder; set => Lyrics.LyricsSourceOrder = value; }
     public string ArtistSplitSymbols { get => General.ArtistSplitSymbols; set => General.ArtistSplitSymbols = value; }
     public bool IsAutoCoverEnabled { get => General.IsAutoCoverEnabled; set => General.IsAutoCoverEnabled = value; }
+    public bool IsAutoArtistImageEnabled { get => General.IsAutoArtistImageEnabled; set => General.IsAutoArtistImageEnabled = value; }
     public bool IsRunningBackend { get => General.IsRunningBackend; set => General.IsRunningBackend = value; }
     public bool IsCustomAppSize { get => Appearance.IsCustomAppSize; set => Appearance.IsCustomAppSize = value; }
     public int AppWidth { get => Appearance.AppWidth; set => Appearance.AppWidth = value; }

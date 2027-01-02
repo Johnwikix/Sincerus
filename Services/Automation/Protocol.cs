@@ -11,7 +11,8 @@ namespace WinUIMusicPlayer.Services.Automation;
 
 internal sealed record ReadPolicy(string Sources, string Formats, bool Separate, string Language, string CacheLanguage,
     string Location = "", long WriteUntil = 0, bool? RequireFileApproval = null, bool AllowFileWrites = false,
-    string CacheRoot = "", bool PronunciationEnabled = false, string PronunciationLanguages = "");
+    string CacheRoot = "", bool PronunciationEnabled = false, string PronunciationLanguages = "",
+    string ArtistSplitSymbols = ", ; / 、 & feat. :", bool AutoArtistImage = true, bool? AutoLyrics = null);
 internal sealed record Registration(string LibraryId, string InstanceId, long GrantRevision, long PolicyRevision,
     int Access, string PackageFamily, string PhysicalKey, ReadPolicy Policy, int Schema, int SongSchema, int Protocol);
 internal sealed record Line(int Id, string Text);
@@ -25,19 +26,79 @@ internal sealed record Proposal(int MusicId, long? MetadataRevision = null, Dict
 }
 internal sealed record Query(string Command, int Limit = 20, string? Cursor = null, string? Missing = null,
     int MusicId = 0, string Target = "zh-CN", Proposal[]? Items = null, int Protocol = 1, BatchCommand? Batch = null,
-    string? Search = null, CompactOptions? Compact = null, string? Prepare = null, SettingsCommand? Settings = null)
+    string? Search = null, CompactOptions? Compact = null, string? Prepare = null, SettingsCommand? Settings = null,
+    bool? IncludeRemote = null, PlaylistCommand? Playlist = null,
+    PlaybackCommand? Playback = null, StatsCommand? Stats = null,
+    FavoritesCommand? Favorites = null, VersionsCommand? Versions = null,
+    ShadersCommand? Shaders = null, MaintenanceCommand? Maintenance = null,
+    string? Genre = null, string? Artist = null, string? Album = null,
+    int? YearMin = null, int? YearMax = null, bool? Favorite = null,
+    int? SourceId = null, string? Format = null, int? MinSampleRate = null, int? MinBitDepth = null,
+    CapabilityQuery? Capabilities = null, string? RequestId = null, string? IfRevision = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DryRun = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CollectionMetadata = false, string? PlaylistInputStamp = null,
+    CatalogCommand? Catalog = null, ArtCommand? Art = null, JobCommand? Jobs = null,
+    DiscoveryCommand? Discovery = null, SmartCommand? Smart = null, LyricCommand? Lyric = null, ControlCommand? Control = null, TransferCommand? Transfer = null)
 {
     internal void Validate()
     {
+        if (PlaylistInputStamp != null && (Playlist?.Content == null || PlaylistInputStamp.Length != 64 ||
+            PlaylistInputStamp.AsSpan().IndexOfAnyExcept("0123456789ABCDEF") >= 0))
+            throw new InvalidDataException("invalid_arguments");
+        if (Command == "capabilities" && (Capabilities is not { Access: >= 1 and <= 3 } ||
+            Capabilities.Command != null && !AutomationCommands.IsKnown(Capabilities.Command) ||
+            Limit != 20 || Target != "zh-CN"))
+            throw new InvalidDataException("invalid_arguments");
+        if ((Command == "catalog") != (Catalog != null) || (Command == "art") != (Art != null) ||
+            (Command == "jobs") != (Jobs != null) || (Command == "discovery") != (Discovery != null) ||
+            (Command == "smart") != (Smart != null) || (Command == "lyric") != (Lyric != null) ||
+            (Command == "control") != (Control != null) || (Command == "transfer") != (Transfer != null) ||
+            Command is "catalog" or "art" or "jobs" or "discovery" or "smart" or "lyric" or "control" or "transfer" && (Limit != 20 || Target != "zh-CN" || CollectionMetadata || DryRun || IfRevision != null))
+            throw new InvalidDataException("invalid_arguments");
+        Catalog?.Validate();
+        Art?.Validate();
+        Jobs?.Validate(RequestId);
+        Discovery?.Validate(RequestId);
+        Smart?.Validate();
+        Lyric?.Validate(RequestId);
+        Control?.Validate(RequestId);
+        Transfer?.Validate(RequestId);
         if (Command == "batch" && Batch != null) Batch.Validate(this);
         if (Command == "settings" && Settings != null) Settings.Validate();
-        if (Protocol != 1 || (Command == "batch") != (Batch != null) || (Command == "settings") != (Settings != null) ||
-            Command is not ("status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings")
+        if (Command == "playlists" && Playlist != null) Playlist.Validate();
+        if (Command == "playback" && Playback != null) Playback.Validate();
+        if (Command == "stats" && Stats != null) Stats.Validate();
+        if (Command == "favorites" && Favorites != null) Favorites.Validate();
+        if (Command == "versions" && Versions != null) Versions.Validate();
+        if (Command == "shaders" && Shaders != null) Shaders.Validate();
+        if (Command == "maintenance" && Maintenance != null) Maintenance.Validate();
+        bool hasTrackFilters = Genre != null || Artist != null || Album != null || YearMin != null ||
+            YearMax != null || Favorite != null || SourceId != null || Format != null ||
+            MinSampleRate != null || MinBitDepth != null;
+        if (Protocol != 1 || (Command == "capabilities") != (Capabilities != null) || (Command == "batch") != (Batch != null) || (Command == "settings") != (Settings != null) ||
+            (Command == "playlists") != (Playlist != null) ||
+            (Command == "playback") != (Playback != null) ||
+            (Command == "stats") != (Stats != null) ||
+            (Command == "favorites") != (Favorites != null) ||
+            (Command == "versions") != (Versions != null) ||
+            (Command == "shaders") != (Shaders != null) ||
+            (Command == "maintenance") != (Maintenance != null) ||
+            Command is not ("catalog" or "art" or "jobs" or "discovery" or "smart" or "lyric" or "control" or "transfer" or "capabilities" or "status" or "tracks" or "missing" or "export" or "original_missing" or "audio_export" or "preview" or "batch" or "compact" or "settings" or "playlists" or "playback" or "stats" or "favorites" or "versions" or "shaders" or "maintenance")
             || Limit is < 1 or > 100 || Cursor?.Length > 256 || Missing?.Length > 256
             || string.IsNullOrWhiteSpace(Target) || Target.Length > 64 || Target.Trim() != Target || Target.Any(char.IsControl)
             || (Command is "export" or "audio_export" ? MusicId <= 0 : MusicId != 0)
             || (Command == "preview" || Batch?.Action == "stage" ? Items is not { Length: > 0 and <= 16 } : Items is not null)
             || (Missing is not null && Command != "tracks") || (Cursor is not null && Command is not ("tracks" or "missing" or "original_missing"))
+            || (IncludeRemote is not null && Command != "tracks")
+            || (hasTrackFilters && Command != "tracks")
+            || (Genre is not null && (string.IsNullOrWhiteSpace(Genre) || Genre.Length > 128 || Genre.Any(char.IsControl)))
+            || (Artist is not null && (string.IsNullOrWhiteSpace(Artist) || Artist.Length > 128 || Artist.Any(char.IsControl)))
+            || (Album is not null && (string.IsNullOrWhiteSpace(Album) || Album.Length > 128 || Album.Any(char.IsControl)))
+            || (YearMin is < 1000 or > 9999) || (YearMax is < 1000 or > 9999)
+            || (YearMin.HasValue && YearMax.HasValue && YearMin.Value > YearMax.Value)
+            || (SourceId is < 0)
+            || (Format is not null && (Format.Length is < 1 or > 16 || !Format.All(char.IsAsciiLetterOrDigit)))
+            || (MinSampleRate is <= 0) || (MinBitDepth is <= 0)
             || (Search is not null && (Command != "tracks" || string.IsNullOrWhiteSpace(Search) || Search.Length > 128 || Search.Any(char.IsControl)))
             || (Compact is not null && Command != "compact")
             || (Prepare is not null && (Command != "audio_export" || Prepare is not ("auto" or "always" or "none"))))
@@ -98,7 +159,8 @@ internal sealed record Query(string Command, int Limit = 20, string? Cursor = nu
 }
 
 internal sealed record TrackInfo(int MusicId, int SongId, long MetadataRevision, string Title, string Artist, string Album,
-    bool AdditionalMetadataRead, Dictionary<string, string>? Fields, string? TaskId = null);
+    bool AdditionalMetadataRead, Dictionary<string, string>? Fields, string? TaskId = null,
+    int? SourceId = null, int? CueTrackNo = null);
 internal sealed record TranslationTask(string TaskId, string OriginalHash, string SourceHash, string Target,
     string Source, string OwnerKind, int OwnerId, long Revision, Line[] Lines, int ParserVersion = 1, string? SourceOrder = null);
 internal sealed record AudioTask(string TaskId, string AudioPath, string Format, long DurationMs, long SizeBytes,
@@ -113,12 +175,23 @@ internal sealed record ReadItem(TrackInfo? Track, string State, TranslationTask?
     AudioTask? Audio = null, LyricsPreview? LyricsEdit = null);
 internal sealed record Page(string LibraryId, string InstanceId, long GrantRevision, long PolicyRevision,
     int Access, string Location, int Schema, int SongSchema, List<ReadItem> Items, string? Cursor = null, long? WriteUntil = null,
-    bool? AllowFileWrites = null);
+    bool? AllowFileWrites = null, int? EffectiveTier = null);
 internal sealed record Reply(string Code, Page? Data = null, string? Route = null, int Protocol = 1, BatchResult? Batch = null,
-    CompactReport? Compact = null, SettingsResult? Settings = null);
+    CompactReport? Compact = null, SettingsResult? Settings = null, PlaylistResult? Playlist = null,
+    PlaybackResult? Playback = null, StatsResult? Stats = null,
+    FavoritesResult? Favorites = null, VersionsResult? Versions = null,
+    ShadersResult? Shaders = null, MaintenanceResult? Maintenance = null,
+    CapabilityResult? Capabilities = null, string? Revision = null, string? Publication = null,
+    string? RequestId = null, bool? DryRun = null, string? ReceiptState = null, long? ExpiresAt = null,
+    CatalogResult? Catalog = null, ArtResult? Art = null, JobResult? Jobs = null,
+    DiscoveryResult? Discovery = null, SmartResult? Smart = null, LyricResult? Lyric = null,
+    AppControlResult? App = null, OutputControlResult? Output = null, DspControlResult? Dsp = null, TransferResult? Transfer = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(JobItem))]
+[JsonSerializable(typeof(JobPlan))]
+[JsonSerializable(typeof(BackupManifest))]
 [JsonSerializable(typeof(Registration))]
 [JsonSerializable(typeof(ReadPolicy))]
 [JsonSerializable(typeof(Proposal[]))]
@@ -151,6 +224,94 @@ internal sealed record Reply(string Code, Page? Data = null, string? Route = nul
 [JsonSerializable(typeof(SettingsResult))]
 [JsonSerializable(typeof(SettingItem))]
 [JsonSerializable(typeof(SettingChange))]
+[JsonSerializable(typeof(PlaylistCommand))]
+[JsonSerializable(typeof(PlaylistResult))]
+[JsonSerializable(typeof(PlaylistSummaryInfo))]
+[JsonSerializable(typeof(List<PlaylistSummaryInfo>))]
+[JsonSerializable(typeof(PlaylistRemoteBindingInfo))]
+[JsonSerializable(typeof(List<PlaylistRemoteBindingInfo>))]
+[JsonSerializable(typeof(PlaylistTrackItemInfo))]
+[JsonSerializable(typeof(List<PlaylistTrackItemInfo>))]
+[JsonSerializable(typeof(PlaylistExportInfo))]
+[JsonSerializable(typeof(PlaylistImportInfo))]
+[JsonSerializable(typeof(RemoteSyncSourceSummary))]
+[JsonSerializable(typeof(List<RemoteSyncSourceSummary>))]
+[JsonSerializable(typeof(RemoteLocalPlaylistInfo))]
+[JsonSerializable(typeof(List<RemoteLocalPlaylistInfo>))]
+[JsonSerializable(typeof(RemotePlaylistItemInfo))]
+[JsonSerializable(typeof(List<RemotePlaylistItemInfo>))]
+[JsonSerializable(typeof(RemoteSyncRunInfo))]
+[JsonSerializable(typeof(PlaybackCommand))]
+[JsonSerializable(typeof(PlaybackTrackBrief))]
+[JsonSerializable(typeof(PlaybackStatusInfo))]
+[JsonSerializable(typeof(PlaybackQueueItemInfo))]
+[JsonSerializable(typeof(List<PlaybackQueueItemInfo>))]
+[JsonSerializable(typeof(PlaybackResult))]
+[JsonSerializable(typeof(StatsCommand))]
+[JsonSerializable(typeof(StatsTopSongInfo))]
+[JsonSerializable(typeof(List<StatsTopSongInfo>))]
+[JsonSerializable(typeof(StatsTopNameInfo))]
+[JsonSerializable(typeof(List<StatsTopNameInfo>))]
+[JsonSerializable(typeof(StatsDailyCountInfo))]
+[JsonSerializable(typeof(List<StatsDailyCountInfo>))]
+[JsonSerializable(typeof(StatsSummaryInfo))]
+[JsonSerializable(typeof(StatsReportSongInfo))]
+[JsonSerializable(typeof(List<StatsReportSongInfo>))]
+[JsonSerializable(typeof(StatsReportRankInfo))]
+[JsonSerializable(typeof(List<StatsReportRankInfo>))]
+[JsonSerializable(typeof(StatsReportMonthlyArtistInfo))]
+[JsonSerializable(typeof(List<StatsReportMonthlyArtistInfo>))]
+[JsonSerializable(typeof(StatsReportInfo))]
+[JsonSerializable(typeof(StatsHistoryItemInfo))]
+[JsonSerializable(typeof(List<StatsHistoryItemInfo>))]
+[JsonSerializable(typeof(StatsUnplayedTrackInfo))]
+[JsonSerializable(typeof(List<StatsUnplayedTrackInfo>))]
+[JsonSerializable(typeof(StatsBucketInfo))]
+[JsonSerializable(typeof(List<StatsBucketInfo>))]
+[JsonSerializable(typeof(StatsAudioProfileInfo))]
+[JsonSerializable(typeof(StatsResult))]
+[JsonSerializable(typeof(FavoritesCommand))]
+[JsonSerializable(typeof(FavoriteItemInfo))]
+[JsonSerializable(typeof(List<FavoriteItemInfo>))]
+[JsonSerializable(typeof(FavoriteM3u8ExportInfo))]
+[JsonSerializable(typeof(FavoriteM3u8ImportInfo))]
+[JsonSerializable(typeof(FavoritesResult))]
+[JsonSerializable(typeof(VersionsCommand))]
+[JsonSerializable(typeof(SongVersionMemberInfo))]
+[JsonSerializable(typeof(List<SongVersionMemberInfo>))]
+[JsonSerializable(typeof(SongVersionGroupInfo))]
+[JsonSerializable(typeof(List<SongVersionGroupInfo>))]
+[JsonSerializable(typeof(VersionsResult))]
+[JsonSerializable(typeof(ShadersCommand))]
+[JsonSerializable(typeof(ShaderParameterOptionInfo))]
+[JsonSerializable(typeof(List<ShaderParameterOptionInfo>))]
+[JsonSerializable(typeof(ShaderParameterInfo))]
+[JsonSerializable(typeof(List<ShaderParameterInfo>))]
+[JsonSerializable(typeof(ShaderSummaryInfo))]
+[JsonSerializable(typeof(List<ShaderSummaryInfo>))]
+[JsonSerializable(typeof(ShaderDetailInfo))]
+[JsonSerializable(typeof(ShaderDiagnosticInfo))]
+[JsonSerializable(typeof(List<ShaderDiagnosticInfo>))]
+[JsonSerializable(typeof(ShadersResult))]
+[JsonSerializable(typeof(Dictionary<string, double>))]
+[JsonSerializable(typeof(MaintenanceCommand))]
+[JsonSerializable(typeof(LocalFolderSummaryInfo))]
+[JsonSerializable(typeof(List<LocalFolderSummaryInfo>))]
+[JsonSerializable(typeof(RemoteSourceBriefInfo))]
+[JsonSerializable(typeof(List<RemoteSourceBriefInfo>))]
+[JsonSerializable(typeof(ScanStatusInfo))]
+[JsonSerializable(typeof(ScanTriggerInfo))]
+[JsonSerializable(typeof(SyncSourceStatusInfo))]
+[JsonSerializable(typeof(List<SyncSourceStatusInfo>))]
+[JsonSerializable(typeof(SyncIssueInfo))]
+[JsonSerializable(typeof(List<SyncIssueInfo>))]
+[JsonSerializable(typeof(AnalysisStatusInfo))]
+[JsonSerializable(typeof(CacheStatsInfo))]
+[JsonSerializable(typeof(CacheTrimInfo))]
+[JsonSerializable(typeof(MaintenanceResult))]
+[JsonSerializable(typeof(List<int>))]
+[JsonSerializable(typeof(List<long>))]
+[JsonSerializable(typeof(long[]))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(bool))]
@@ -165,7 +326,7 @@ internal partial class AutomationJson : JsonSerializerContext;
 internal static class Wire
 {
     // 只在新的发布夹具通过后更新支持的数据库代次。
-    internal const int SupportedMain = 28;
+    internal const int SupportedMain = 35;
     internal const int SupportedSong = 7;
     internal const int MaxBytes = 4 * 1024 * 1024;
 

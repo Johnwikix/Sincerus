@@ -9,6 +9,9 @@
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN;REAL_WINUI</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Model/WebDavSource.cs" />
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <Compile Include="../../Services/RemoteSources/MusicSourceModels.cs;../SourceFixtures/SourceRegistry.cs" />
     <ProjectReference Include="../../External/BassPlayerIpc.Shared/BassPlayerIpc.Shared.csproj" />
     <Compile Include="../../Services/PlaybackPresentationClock.cs" />
     <Compile Include="../../ViewModel/AppViewModel.Mqa.cs" />
@@ -26,6 +29,7 @@
     <Compile Include="../../Services/PlaybackCoordinator.cs;../../Services/PlaybackCommands.cs;../../Services/ApplicationTasks.cs;../../Services/AppLifecycle.cs;../../Services/ShutdownCoordinator.cs" />
     <Compile Include="../../Services/AutoAdvanceGate.cs" />
     <Compile Include="../../ViewModel/Pages/WebDavSourcesViewModel.cs" />
+    <Compile Include="../../Services/Automation/AutomationAudioCache.Store.cs" />
     <Compile Include="../../Helper/CacheSizeCalculator.cs;../PlaybackNavigationRegression/CacheSizeRegression.cs" />
   </ItemGroup>
 </Project>

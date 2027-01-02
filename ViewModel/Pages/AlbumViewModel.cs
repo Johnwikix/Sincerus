@@ -16,24 +16,20 @@ namespace WinUIMusicPlayer.ViewModel
     public class AlbumViewModel : ObservableObject
     {
         public bool IsInDetailMode { get; set => SetProperty(ref field, value); }
-        private readonly MusicDatabaseService _musicDatabaseService;
         private MusicBrowseViewModel MusicBrowseViewModel { get; }
         public AppViewModel AppViewModel { get; }
         public WinUIMusicPlayer.State.AppState State => AppViewModel.State;
 
-        public AlbumViewModel(MusicBrowseViewModel musicBrowseViewModel, AppViewModel appViewModel, MusicDatabaseService musicDatabaseService)
+        public AlbumViewModel(MusicBrowseViewModel musicBrowseViewModel, AppViewModel appViewModel)
         {
             MusicBrowseViewModel = musicBrowseViewModel;
             AppViewModel = appViewModel;
-            _musicDatabaseService = musicDatabaseService;
         }
 
         internal ObservableCollection<MenuModel> CreateMenu(Music group)
         {
             string album = group.Album;
-            return MusicGroupCommands.BuildMenu(AppViewModel, group, FindSongs(album),
-                () => AddToFavour(album),
-                playlistId => AddToPlayList(album, playlistId),
+            return MusicGroupCommands.BuildMenu(group, FindOrderedSongs(album),
                 target => TransmitFileToUsb(album, target),
                 () => new AlbumDetailWindow(group).Activate());
         }
@@ -135,16 +131,6 @@ namespace WinUIMusicPlayer.ViewModel
             }
             await MusicBrowseViewModel.PlayMusic(music: first, IsChangeList: true);
         }
-
-        private void AddToFavour(string album)
-        {
-            var songs = FindSongs(album).OrderByDescending(m => m.DiskNumber).ThenByDescending(m => m.TrackNumber);
-            foreach (var song in songs)
-                MusicCommands.AddToFavouriteCommand.Execute(song);
-        }
-
-        private void AddToPlayList(string album, int playListId)
-            => _ = _musicDatabaseService.AddMusicListToPlayList(FindOrderedSongs(album), playListId);
 
         private Task TransmitFileToUsb(string album, UsbSendTarget? target) => target?.Device is null
             ? Task.CompletedTask

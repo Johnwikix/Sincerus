@@ -17,7 +17,8 @@ public sealed partial class RemoteSyncService
         SELECT k.RemoteGuid FROM RemoteSyncPlaylistKnown k JOIN PlayList p ON p.Id=k.ImportedCopyId WHERE k.AccountKey=?1
         """;
 
-    public async Task<RemoteSyncPlaylists> GetPlaylistsAsync(int sourceId, CancellationToken token = default)
+    public async Task<RemoteSyncPlaylists> GetPlaylistsAsync(int sourceId, CancellationToken token = default,
+        bool allowEnroll = true)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, token);
         token = linked.Token;
@@ -28,7 +29,7 @@ public sealed partial class RemoteSyncService
             var local = await Db.QueryAsync<PlayList>("SELECT * FROM PlayList ORDER BY SortOrder,Id").ConfigureAwait(false);
             if (!worker.Settings.PlaylistsEnabled)
                 return new(local.Select(playlist => new RemoteLocalPlaylist(playlist.Id, playlist.Name, false, playlist.CreationOrigin)).ToArray(), []);
-            var run = await OpenSyncRunAsync(worker, token).ConfigureAwait(false);
+            var run = await OpenSyncRunAsync(worker, token, allowEnroll: allowEnroll).ConfigureAwait(false);
             var bindings = await ReadBindingsAsync(run).ConfigureAwait(false);
             var unavailable = await ReadUnavailablePullGuidsAsync(run).ConfigureAwait(false);
             var remote = await _api.GetPlaylistsAsync(run.Source, token, run.Settings.AccountKey).ConfigureAwait(false);
@@ -252,8 +253,8 @@ public sealed partial class RemoteSyncService
     }
 
     public Task DeletePlaylistPairAsync(int sourceId, int localId, string expectedRemoteGuid, string expectedAccountKey,
-        CancellationToken cancellationToken = default) =>
-        ChangePlaylistAsync(sourceId, async run =>
+        CancellationToken cancellationToken = default, Func<SQLiteConnection, string, string, bool>? authorize = null) =>
+        ChangeAccountStateAsync(sourceId, async run =>
         {
             if (expectedAccountKey.Length == 0 || !string.Equals(run.Settings.AccountKey, expectedAccountKey, StringComparison.Ordinal))
                 throw new RemoteSyncException(RemoteSyncFailure.AccountChanged);
@@ -280,6 +281,7 @@ public sealed partial class RemoteSyncService
                     throw new RemoteSyncException(RemoteSyncFailure.Forbidden);
                 if (!string.Equals(RemoteSyncStore.ComputePlaylistDeleteSnapshot(db, localId), deleteSnapshot, StringComparison.Ordinal))
                     throw new RemoteSyncException(RemoteSyncFailure.Rejected);
+                if (authorize != null && !authorize(db, deleteSnapshot, remoteDeleteSnapshot)) return;
                 db.Execute("""
                     UPDATE RemoteSyncPlaylistBinding SET DeleteRequested=1,DeleteSnapshot=?,DeleteSourceId=?,
                         DeleteSourceRevision=?,DeleteAutoRevision=?,DeleteRemoteSnapshot=? WHERE AccountKey=? AND LocalId=?
@@ -288,7 +290,7 @@ public sealed partial class RemoteSyncService
                 if (ReadOperation(db, run.Scope, "Delete", localId, expectedRemoteGuid) is { Attempted: false })
                     DeleteOperation(db, run.Scope, "Delete", localId, expectedRemoteGuid);
             }).ConfigureAwait(false);
-        }, requireIdentity: true, cancellationToken);
+        }, requireIdentity: true, requirePlaylists: true, cancellationToken, requestSync: authorize == null);
 
     private Task ChangePlaylistAsync(int sourceId, Func<SyncRun, Task> action, bool requireIdentity, CancellationToken token) =>
         ChangeAccountStateAsync(sourceId, action, requireIdentity, requirePlaylists: true, token);
@@ -312,7 +314,7 @@ public sealed partial class RemoteSyncService
     }
 
     private async Task<SyncRun> OpenSyncRunAsync(SourceWorker worker, CancellationToken token, bool requireIdentity = true,
-        bool requirePlaylists = true)
+        bool requirePlaylists = true, bool allowEnroll = true)
     {
         var settings = worker.Settings;
         if (!settings.Enabled || requirePlaylists && !settings.PlaylistsEnabled)
@@ -320,8 +322,19 @@ public sealed partial class RemoteSyncService
         var source = await GetSourceAsync(settings.SourceId).ConfigureAwait(false);
         if (requireIdentity)
         {
+            if (!allowEnroll && settings.AccountKey.Length == 0)
+                throw new RemoteSyncException(RemoteSyncFailure.Authentication);
             var identity = await _api.GetIdentityAsync(source, token).ConfigureAwait(false);
-            settings = await VerifyOrEnrollAsync(worker, source, identity, token).ConfigureAwait(false);
+            if (!allowEnroll)
+            {
+                if (identity.Kind != source.Kind ||
+                    !string.Equals(settings.AccountKey, identity.AccountKey, StringComparison.Ordinal))
+                    throw new RemoteSyncException(RemoteSyncFailure.AccountChanged);
+            }
+            else
+            {
+                settings = await VerifyOrEnrollAsync(worker, source, identity, token).ConfigureAwait(false);
+            }
         }
         if (settings.AccountKey.Length == 0) throw new RemoteSyncException(RemoteSyncFailure.Authentication);
         return new(settings, source, Capabilities(source.Kind), RemoteSyncStore.Scope(settings), token);
@@ -338,6 +351,7 @@ public sealed partial class RemoteSyncService
         RemoteSourceKind.FeiNiu => PlaylistCreationOrigin.FeiNiu,
         RemoteSourceKind.Jellyfin => PlaylistCreationOrigin.Jellyfin,
         RemoteSourceKind.Navidrome => PlaylistCreationOrigin.Navidrome,
+        RemoteSourceKind.Plugin => PlaylistCreationOrigin.RemotePlugin,
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
@@ -366,6 +380,7 @@ public sealed partial class RemoteSyncService
             {
                 Name = snapshot.Playlist.Name,
                 CreationOrigin = bind ? CreationOrigin(run.Source.Kind) : PlaylistCreationOrigin.Local,
+                OriginProviderId = bind ? run.Source.EffectiveProviderId : "",
                 SortOrder = db.ExecuteScalar<int>("SELECT COALESCE(MAX(SortOrder),0)+1 FROM PlayList")
             };
             db.Insert(playlist);

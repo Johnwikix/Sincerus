@@ -1,10 +1,14 @@
-# Jellyfin 与 Navidrome 回归
+# Jellyfin、Navidrome、飞牛音乐与 WebDAV 回归
 
-从仓库根目录运行以下命令。测试链接生产协议、SQLite 曲库写入和迁移代码，使用隔离数据库和固定 HTTP 响应。
+从仓库根目录运行以下命令。测试链接生产协议、SQLite 曲库写入和迁移代码，使用隔离数据库、固定 HTTP 响应和仅监听 `127.0.0.1` 随机端口的测试服务。
 
 ```powershell
 dotnet run --project _tools/RemoteCatalogRegression -c Release
 ```
+
+使用 `dotnet run --project _tools/RemoteCatalogRegression -c Release -- headless-providers` 单独检查无窗口同步。三种媒体协议使用临时账号进行认证、目录枚举、只读权限和换号检查。服务端添加曲目后断开 TCP 连接，测试重新创建同步服务、并发重试、远端删除和冲突解决。WebDAV 仅验证带认证的目录列举。
+
+在隔离测试发布上运行 `_tools/LibraryMigrationGate/Msix.ps1 -ProvidersOnly`，按该脚本传入 `-Publish`、`-MakeAppx` 和 `-ScratchRoot`。脚本通过测试包专属的临时 Windows 凭据运行四种来源的扫描及三种协议的歌单读写，重置数据库和服务后比较在线和离线 CLI 结果，退出时清除凭据和包。运行前需缓存此工程的 NuGet 依赖。回环测试不读取真实账号，也不验证特定服务端版本的兼容性。
 
 使用 `dotnet run --project _tools/RemoteCatalogRegression -c Release -- catalog-storage-gate` 单独执行 Navidrome 曲库重复扫描、收藏和歌单同步检查。固定 HTTP 输入只访问进程内测试端点。`REMOTE_CATALOG_STORAGE_GATE_JSON` 记录目录和同步前后各表行数、撤销与队列等选定列的载荷，以及主库和 WAL 的长度。断言允许新的目录运行标记和成功时间，并核对曲目标识和已同步的业务状态。
 

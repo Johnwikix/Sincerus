@@ -1,4 +1,4 @@
-# 播放列表卡片封面回归
+# 播放列表总览与封面回归
 
 Windows x64 的独立 WinUI 测试程序，不读取或修改用户音乐库、设置及封面缓存。测试窗口放在屏幕外，结果写到可执行文件同目录的 `result.txt`，失败时退出码为 1。
 
@@ -6,40 +6,125 @@ Windows x64 的独立 WinUI 测试程序，不读取或修改用户音乐库、�
 
 1.2.5.0 的卡片通过 `PlayListCoverMusicConverter(Id)` 读取歌曲映射，绑定只监听不变的 ID。`47bc32a6` 为提前显示主界面而调整了启动顺序，卡片可能在映射加载前完成首次绑定，后续数据到达没有对应属性通知。
 
-测试链接生产 `PlayListPage.xaml`、`PlayList`、`PlaylistSummaryProjection`、`LibraryQueries`、`LibraryState` 和 `AlbumCoverBehavior`，使用真实 WinUI 绑定、Dispatcher、可视树、可见性调度和 WIC 解码。测试图片来自隔离目录中的 PNG 文件，适配器替代实际音频文件的封面提取、应用服务和导航。详情使用生产 XAML，在独立宿主中发布封面来源。
+测试直接编译生产 `PlayListPage.xaml` 及页面事件、`BrowseHost`、`PlayListViewModel`、排序与摘要投影、重排事务、资源和封面行为。使用真实 WinUI 控件、Dispatcher、WIC 和内存 SQLite。应用服务、筛选后的播放候选、文件选择、确认结果和播放器由适配器提供，详情使用生产 XAML，`PlaylistDetailAdapters.cs` 提供测试 ViewModel 和占位歌曲行。真实歌曲行的命令绑定与回收可用 [HomeUiRegression](../HomeUiRegression/PlaylistRowChecks.cs) 的 `--playlist-row` 场景验证。[ManualLocationUiRegression](../ManualLocationUiRegression/LibraryCoverChecks.cs) 在收藏列表滚动至索引 300、切页返回与回顶后，核对歌曲标题的自动化名称、调用模式及三个行按钮的命令参数。本宿主通过自动化对等方调用行及按钮，并在实际控件上重放拖放造成的集合修改。物理鼠标拖放、键盘导航、音频输出和完整应用集成仍需单独验证。
 
-覆盖：
-
-- 卡片先显示，歌曲库与映射异步到达；ID 和已有歌曲数量不变时也刷新图片。
-- 空索引失效、失效歌曲映射、空歌单、新歌单。
-- 歌单详情固定页头在首屏显示封面，跟踪封面来源的更换与清空。
-- 歌曲数量不变的排序、音乐库删除、移除全部成员。
-- UI 线程属性通知；SQLite 映射忽略 `CoverMusic`，无需数据库迁移。
+- 卡片和列表先显示，歌曲库与映射异步到达。验证封面更新、失效映射、缺失的 M3U8 曲目、详情页头、通知栏和悬停动画。
+- 检查两种布局和四种排序、CJK 名称、同名与改名、筛选播放、菜单、全选、切换手排、确认删除、失败回滚、重试、外部更新与关闭时等待提交。
+- 同尺寸异色封面在网格和列表中交替绑定，校验渲染后的像素及借用的位图身份。检查可见封面独占、不同页面隔离、离页清空、重新进入和池的尺寸、数量与字节上限。
+- 用 48 个歌单、16 万条关系检查切换不重扫摘要和手排的菜单刷新次数。另用 5000 个歌单检查合并改名、同 ID 替换和停止订阅。
+- 用 500 个歌单检查滚动、布局切换、详情返回和页面回收。滚到索引 150 后，在同帧内切走再切回或进入手排编辑，原项应仍可见。主动排序后立即换布局则回到首项。
+- 与系统默认控件对比页头高度，在宽窄窗口及换行临界点检查排序弹层开合、选项变化时的位置，并核对行内悬停和按压动画。
 
 ## 构建与运行
 
-在仓库根目录使用 PowerShell：
+在仓库根目录使用 PowerShell 7 和 .NET 11。将输出放在新的独立临时目录。
 
 ```powershell
-dotnet build _tools/PlaylistCoverRegression/PlaylistCoverRegression.csproj -c Release
-$coverTestExe = Join-Path $PWD '_tools/PlaylistCoverRegression/bin/Release/net11.0-windows10.0.26100.0/win-x64/PlaylistCoverRegression.exe'
-$coverTest = Start-Process -FilePath $coverTestExe -WindowStyle Hidden -PassThru
-if (-not $coverTest.WaitForExit(20000)) { $coverTest.Kill(); throw 'Test timed out' }
-Get-Content (Join-Path (Split-Path $coverTestExe) 'result.txt')
-if ($coverTest.ExitCode -ne 0) { throw "Test failed: $($coverTest.ExitCode)" }
+$work = Join-Path $PWD ("artifacts/playlist-" + [Guid]::NewGuid().ToString("N"))
+$out = Join-Path $work 'app'
+$build = Join-Path $work 'build'
+dotnet publish _tools/PlaylistCoverRegression/PlaylistCoverRegression.csproj -c Release -r win-x64 -p:Platform=x64 -p:PublishTrimmed=true -p:PublishReadyToRun=true --self-contained --artifacts-path $build -o $out
+if ($LASTEXITCODE) { throw 'Publish failed' }
+$exe = Join-Path $out 'PlaylistCoverRegression.exe'
+$run = Start-Process -FilePath $exe -WorkingDirectory $out -WindowStyle Hidden -PassThru
+if (-not $run.WaitForExit(60000)) { $run.Kill(); throw 'Test timed out' }
+Get-Content (Join-Path $out 'result.txt')
+if ($run.ExitCode -ne 0) { throw "Test failed with exit code $($run.ExitCode)" }
 ```
 
-## 旧页面对照
+记录结果后，确认本次创建的 `$work` 不再使用并清理。若要复现 1.2.5.0 的历史封面问题，使用引入生产页面后置之前的宿主和对应 XAML 进行对照。当前页面和后置必须配套编译。
 
-仅提取 1.2.5.0 的原始 XAML 到已排除的诊断目录，不回退工作区：
+## 隔离长测口径
 
-```powershell
-New-Item -ItemType Directory -Force artifacts/playlist-cover-before | Out-Null
-git show 1b0c40a0:View/PlayListPage.xaml | Set-Content -Encoding utf8 artifacts/playlist-cover-before/PlayListPage.xaml
-$legacyPage = Join-Path $PWD 'artifacts/playlist-cover-before/PlayListPage.xaml'
-dotnet build _tools/PlaylistCoverRegression/PlaylistCoverRegression.csproj -c Release --no-restore "-p:PlaylistPageXaml=$legacyPage" -p:IntermediateOutputPath=obj/Legacy/ -p:OutputPath=bin/Legacy/
-```
+上面的回归宿主负责功能断言。以下测量使用额外的主工程诊断副本，使用真实的歌单页和详情 ViewModel。复测时先在临时目录复制源码，保留应用资源、XAML、DI 服务与 `BrowseHost`，改用独立启动入口和非打包测试窗口，跳过用户库、设置和音频服务。进程采用 Release/x64、剪裁、ReadyToRun、项目指定的 Satori 与 Segment Heap。窗口不激活，1720×1180 像素，150% 缩放下内容区约 1132×749 DIP。
 
-用上面的运行步骤启动 `_tools/PlaylistCoverRegression/bin/Legacy/PlaylistCoverRegression.exe`。预期在 `late mapping updates existing card without changing Id or persisted SongCount` 断言失败、退出码为 1；默认生产页面通过。这项对照隔离的是绑定刷新缺陷，不等同于运行完整的旧版应用。
+1. 准备 2,400 首含中日英标题的合成曲目和 96 个歌单，每个 120 首，共 11,520 条关联。封面路径沿用基线的 `album0.manual` 到 `album95.manual`，轮换项目内 `default_cover_black.png` 和 `default_cover_white.png`。此命名不满足 `WebDavCachePaths.IsVersionCoverKey`，会绕过缩略图缓存。确认首屏实际显示 `WriteableBitmap`。
+2. 每轮从网格自定义顺序开始，切到列表，名称升序、降序，再切回网格，按添加顺序、自定义顺序排序。奇数轮在列表降序时进入详情，偶数轮回到网格自定义后进入详情。每种布局轮换前四项。通过自动化对等方触发行点击，用页面的 `CollapseDetail()` 返回。每步等待渲染和实际首行标题匹配，再停 180 ms。详情进入和返回各停 470 ms，检查 120 首、首个已实现行的曲目 ID 和转场结束状态。
+3. 预热 6 轮，再跑 240 轮。每 10 轮回到网格自定义、详情关闭状态，等 390 ms 和一次渲染后采样，留 380 ms 供外部默认堆快照。末批后停止操作，保留渲染回调，累计等待 1、5、15、30、60 秒分别采样。全程不强制回收。进程提交采用 `GetProcessMemoryInfo.PrivateUsage`，托管堆提交采用 `GC.GetGCMemoryInfo().TotalCommittedBytes`，单位均为 MiB。
+4. 独立短测同样预热后跑 10 轮，在诊断副本统计 `PlaylistOverviewItem` 实例化、`CoverLoadQueue.CreateArtwork` 实际新建 `WriteableBitmap` 和像素复制次数，扣除预热。构造数和像素总量不代表仍在使用的内存。
 
-2026-09-23：旧页面对照按预期失败，修复后的全部场景通过。主程序默认输出路径及独立输出路径的 x64 Release 构建均为 0 错误；验证命令关闭了包签名与符号包，未修改发布默认值。
+### 同机对照
+
+各阶段和峰值为进程提交量（MiB）。最后两列是从预热结束到第 240 轮的累计托管分配和 Gen 2 回收次数。每行是一次独立运行，回收时机可能有差异。
+
+| 版本 | 预热后 | 60 轮 | 120 轮 | 180 轮 | 240 轮 | 峰值 | 停 60 秒 | 托管分配 MiB | Gen 2 次数 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `754a82c8` | 283.1 | 396.4 | 790.2 | 827.6 | 970.6 | 997.1 | 978.2 | 5848.1 | 477 |
+| `f425c46c` | 244.5 | 381.0 | 510.8 | 643.1 | 766.0 | 773.5 | 723.4 | 13194.8 | 2307 |
+| 详情行圆角优化后 | 244.8 | 329.1 | 409.3 | 495.6 | 574.4 | 582.6 | 533.3 | 13265.8 | 2357 |
+
+`754a82c8` 和 `f425c46c` 执行 240 轮分别用时 768 和 608 秒，不含预热和停操作观察。`f425c46c` 第 130 至 240 轮按每 10 轮的样本拟合，进程提交量仍平均每轮增加 2.17 MiB。外部探针在预热、第 240 轮和停止操作 60 秒后分别枚举默认堆，容量恰好为 16 KiB 的已用块均为 498 个，基线为 937、8,263、8,263 个。`f425c46c` 中小于 16 KiB 的已用块总量仍从 42.63 增至 299.61 MiB，停止操作后为 298.21 MiB。
+
+在滚动位置修复前的独立短测中，扣除预热后，基线 `754a82c8` 新建 2,003 个模板、1,224 张位图，复制 1,224 次。复用浏览投影和位图池后新建 0 个模板、20 张位图，复制 1,195 次。以上为 10 轮内实际构造和写入的次数。
+
+补测时将同一批 PNG 改名为 `正整数-64位大写十六进制摘要.manual`（按每个 PNG 的 SHA-256 生成）并使用新缓存目录。修复滚动位置前的优化版预热 6 轮后，接下来的 20 轮命中内存像素 796 次、磁盘缩略图 2,414 次，解码原图 10 次。与同版原路径的前 20 轮相比，扣除预热的托管分配从 1,145 MiB 降至 326 MiB，Gen 2 回收从 177 次降至 8 次。默认堆小于 16 KiB 的已用块总量仍从 43.61 增至 66.15 MiB。此对照独立于 240 轮数据。
+
+定位修复前还做了独立的详情对照。每组预热 4 轮，再往返详情 20 轮。只看进程默认堆中小于 16 KiB 的已用块，交替打开四个 120 首歌单、每次实现 19 行时增加 14.84 MiB，固定打开同一歌单时增加 9.30 MiB，交替打开四个单曲歌单、每次只实现 1 行时增加 2.31 MiB。仅在诊断副本把歌曲行封面圆角设为 0，重复 19 行交替场景仍增加 14.78 MiB。默认堆包含其他原生对象，这些差值无法指向具体控件或证明永久泄漏。
+
+### 详情行逐控件对照
+
+以 `f425c46c` 为起点，在同一诊断构建里按环境变量切换条件，每组单独启动进程。混合预热 4 轮，再从网格轮换进入前四个歌单并返回，共 6 轮。固定组从预热开始只打开第一项。每次核对首曲 ID，并逐一检查 19 个已加载的完整宽度歌曲行，确认七个按钮、`RowTrackBadges` 的加载状态和实际圆角值。
+
+诊断副本用一次性 `x:Bind` 将指定控件的 `CornerRadius` 置零，保留内容不变。内容对照则在行绑定初始化后折叠三个 `AutoScrollView` 和三个 `FontIcon`，保留按钮和圆角。时长、列表项也在此时单独设置。封面只改 `CoverThumbnail`，徽标和列表项也只改控件自身的半径，未遍历其内部模板。
+
+下表为回到网格后第 6 轮与预热末的默认堆快照差值。块大小采用堆分配器报告的字节数。已用块增量包含其他原生对象，不能直接折算成某个控件的大小。
+
+| 详情单项对照 | 小于 16 KiB 的已用块增量（MiB） | 688 B 块净增数 | 304 B 块净增数 |
+|---|---:|---:|---:|
+| 保留原样 | 4.519 | 1467 | 1460 |
+| 收藏按钮去圆角 | 4.000 | 1238 | 1231 |
+| 标题按钮去圆角 | 3.826 | 1237 | 1231 |
+| 歌手按钮去圆角 | 3.892 | 1237 | 1231 |
+| 专辑按钮去圆角 | 3.825 | 1238 | 1231 |
+| 加入播放队列按钮去圆角 | 3.859 | 1237 | 1231 |
+| 打开位置按钮去圆角 | 3.770 | 1188 | 1181 |
+| 封面去圆角 | 4.369 | 1405 | 1399 |
+| `TrackBadges` 去圆角 | 4.500 | 1468 | 1460 |
+| `ListViewItem` 去圆角 | 4.527 | 1465 | 1459 |
+| 折叠六个按钮内的文字与图标 | 4.065 | 1465 | 1459 |
+| 折叠时长 | 4.382 | 1405 | 1399 |
+| 固定打开同一歌单 | 2.677 | 762 | 778 |
+| 固定打开同一歌单并去掉六个按钮圆角 | 0.706 | 76 | 93 |
+
+单独去掉任一行按钮的圆角，两类块的净增量都明显减少。仅折叠按钮内容时，块数与基线相近。固定同一歌单时，六个按钮一起去圆角，688 B 块减少 686 个、304 B 块减少 685 个，接近 19 行 × 6 轮 × 6 个按钮。该数量关系支持进一步检查按钮圆角裁剪，不能据此断言某个按钮更重或这些分配永久无法释放。
+
+把背景圆角移到独立的空 `Border`、让 `ContentPresenter` 与其同级，在隔离副本试验后再做长测。短测候选与最终样式的区别是菜单按钮仍重复设置父样式已有的动画参数，空边框使用显式闭合标签。
+
+用同一组 4 轮混合预热，再轮换四个歌单往返详情 20 轮。两列内存差值均相对预热末，块数取第 20 轮相对预热末的净增量。
+
+| 20 轮对照 | 小于 16 KiB 的净增量（MiB） | 停 15 秒后（MiB） | 688 B 块 | 304 B 块 | 368 B 块 |
+|---|---:|---:|---:|---:|---:|
+| 原模板 | 14.666 | 15.033 | 4,734 | 4,773 | 9,392 |
+| 保留圆角的候选模板 | 2.124 | 2.694 | 325 | 304 | 396 |
+| 原模板只去六个按钮的圆角 | 2.230 | 2.696 | 322 | 301 | 400 |
+
+另在独立进程中针对原模板和候选模板采集 ETW，使用匹配的 `Microsoft.UI.Xaml` 符号，两次均无丢失事件或缓冲。混合预热 4 轮后进出详情 6 轮，每 2 轮采样。只统计第 2 轮到第 6 轮标记之间产生、停止操作 15 秒后仍存活的默认堆小于 16 KiB 的请求。全部来源的存活字节从 6,257,749 降至 4,339,575。按调用栈和请求大小分组，取存活字节最多的 3,000 组（分别覆盖 98.8% 和 98.6%）。其中包含 `HWCompTreeNodeWinRT::UpdateRoundedCornerClipVisual` 的组可见经 `dcompi.dll` 的合成调用，合计存活字节从 703,728 降至 112,200，296 B 和 360 B 两种请求都从 743 个降至 89 个。这里按分配事件的请求大小统计，与上表的堆块大小和全堆净增量口径不同。
+
+### 正式按钮模板复测
+
+主工程诊断副本沿用上面的长测口径，`BtnStyle.xbf`、`MusicListRowControl.xbf` 和 `PlaylistDetailControl.xbf` 与同批正式构建的文件哈希逐一相同。另起进程做渲染预检，确认实际详情行的六个按钮都使用应用字典里的 `MusicRowButtonStyle` 或 `MusicRowMenuButtonStyle`，保留系统焦点视觉和半径为 5 DIP 的空背景边框，内容与背景同级。完整长测关闭预检，包含预热共切换布局 492 次、切换排序 984 次、进出详情 246 次，完成 492 次转场。每次详情都验证首曲和行加载状态，平均实现 19 行。跑完计量段 240 轮用时 635.1 秒。
+
+以下对比 `f425c46c` 与本次实际模板。进程提交量来自进程自身，默认堆通过独立进程同步取样，不开启 ETW。内存单位为 MiB，净增量均从预热末算起，展示值分别四舍五入。默认堆已用块是按分配器口径统计的已分配字节数，默认堆提交已包含在进程提交量中。
+
+| 指标 | 预热后 | 第 240 轮 | 停 60 秒 | 240 轮净增 | 停 60 秒后净增 |
+|---|---:|---:|---:|---:|---:|
+| 原模板 · 进程提交 | 244.52 | 765.96 | 723.43 | 521.44 | 478.91 |
+| 新模板 · 进程提交 | 244.84 | 574.43 | 533.27 | 329.58 | 288.43 |
+| 原模板 · 默认堆提交 | 90.84 | 360.29 | 357.66 | 269.45 | 266.82 |
+| 新模板 · 默认堆提交 | 91.76 | 204.08 | 201.43 | 112.32 | 109.67 |
+| 原模板 · 默认堆已用块 | 74.78 | 331.50 | 330.48 | 256.72 | 255.70 |
+| 新模板 · 默认堆已用块 | 72.86 | 172.63 | 171.75 | 99.77 | 98.89 |
+| 原模板 · 其中小于 16 KiB | 42.63 | 299.61 | 298.21 | 256.98 | 255.58 |
+| 新模板 · 其中小于 16 KiB | 38.62 | 144.21 | 142.71 | 105.58 | 104.08 |
+
+停止操作 60 秒后，相比上版，进程提交净增量减少 39.8%，默认堆中小于 16 KiB 的已用块净增量减少 59.3%。第 130 至第 240 轮按 10 轮一批的样本拟合，进程提交量从每轮增加 2.17 MiB 降至 1.38 MiB。计量段两次测试的 GC 累计暂停时间分别为 19.6 秒和 26.4 秒，未测量最长单次暂停。该对照每版仅含一次长测，操作耗时差异还需重复测试确认。后半程仍有持续增长。
+
+同一个正式模板诊断版再起三个独立进程。各混合预热 4 轮，只执行一种操作 20 轮，最后停止操作 15 秒。所有增量均相对预热末。
+
+| 单项操作 | 小于 16 KiB 的净增量（MiB） | 停 15 秒后（MiB） | 688 B 块净增数 | 304 B 块净增数 |
+|---|---:|---:|---:|---:|
+| 网格中轮换前四项，进详情再返回 | 2.182 | 2.574 | 323 | 302 |
+| 从网格切到列表再切回 | 2.394 | 2.561 | 662 | 687 |
+| 网格中依次切名称升序、降序、添加顺序、自定义 | 0.965 | 1.556 | 12 | −8 |
+
+两类块的计数在停止操作 15 秒后与第 20 轮相同。布局切换本身可复现一部分增长。混合长测中 688 B 已用块从预热后的 1,757 个增至第 240 轮的 35,359 个，平均每轮约增加 140 个，明显高于单项结果相加。不同操作会改变后续渲染状态，无法用单项结果直接分摊混合增长。

@@ -3,6 +3,28 @@ using static WinUIMusicPlayer.Utils.ToolUtils;
 
 namespace WinUIMusicPlayer.Model
 {
+    /// <summary>跨重启保留队列中的非直播临时在线曲目快照（只保存稳定曲目 ID 与元数据，不保存签名音频链接）。</summary>
+    public sealed class SavedOnlineQueueItem
+    {
+        public long EntryId { get; set; }
+        public int SourceId { get; set; }
+        public string ProviderId { get; set; } = "";
+        public string ExternalId { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Author { get; set; } = "";
+        public string Album { get; set; } = "";
+        public double DurationMs { get; set; }
+        public string? Isrc { get; set; }
+        public string? PreferredQuality { get; set; }
+        public string Extension { get; set; } = "";
+        public int BitRate { get; set; }
+        public string CoverId { get; set; } = "";
+        public string ImageHash { get; set; } = "";
+        public string ExtraMetaJson { get; set; } = "";
+        public bool RequiresMetadataResolution { get; set; }
+        public string? SourceIdentity { get; set; }
+    }
+
     public class SavePlayState
     {
         /// <summary>获取或设置队列存档版本；旧 JSON 默认零。</summary>
@@ -19,6 +41,8 @@ namespace WinUIMusicPlayer.Model
         public long[]? QueueEntryIds { get; set; }
         public long[]? QueueOrderIds { get; set; }
         public int[]? QueueMusicIds { get; set; }
+        /// <summary>队列中临时在线点播条目的轻量快照（对应 QueueMusicIds == 0 的出现项）。</summary>
+        public SavedOnlineQueueItem[]? QueueOnlineItems { get; set; }
         public long CurrentQueueEntryId { get; set; }
         public double Volume { get; set; } = 50;
         public string SortOrder { get; set; } = "DefaultOrder";
@@ -44,6 +68,7 @@ namespace WinUIMusicPlayer.Model
             QueueEntryIds = state?.QueueEntryIds;
             QueueOrderIds = state?.QueueOrderIds;
             QueueMusicIds = state?.QueueMusicIds;
+            QueueOnlineItems = state?.QueueOnlineItems;
         }
     }
 }

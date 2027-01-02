@@ -57,6 +57,7 @@ namespace WinUIMusicPlayer
         public Microsoft.UI.Windowing.AppWindow AppWindow { get; } = new();
         public (int X, int Y, int Width, int Height) TrackedBounds { get; set; }
         public bool HasTrackedBounds { get; set; }
+        public bool MaximizeOnFirstShow { get; set; }
     }
 }
 

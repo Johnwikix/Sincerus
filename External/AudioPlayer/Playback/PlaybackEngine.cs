@@ -325,7 +325,10 @@ public sealed partial class PlaybackEngine : IDisposable
         if (OutputMode == "ASIO" && _output is AsioOutput asio && !asio.IsFailed)
         {
             if (asio.SourceKind != RenderKind.Pcm) return false;
-            if (asio.SourceChannels != next.Channels || asio.DeviceIndex != BassASIODeviceId) return false;
+            if (asio.SourceChannels != next.Channels) return false;
+            if (WasapiEndpointId?.StartsWith("asio:", StringComparison.OrdinalIgnoreCase) == true
+                ? !string.Equals(asio.DeviceId, WasapiEndpointId, StringComparison.OrdinalIgnoreCase)
+                : asio.DeviceIndex != BassASIODeviceId) return false;
             next.ConfigureDsp(ResolveDsp(asio.DeviceId));
             var source = new GaplessSource(next);
             if (!asio.AttachSource(source)) return false;
@@ -651,7 +654,7 @@ public sealed partial class PlaybackEngine : IDisposable
             case "ASIO":
             {
                 var output = new AsioOutput();
-                if (output.Start(BassASIODeviceId, OutputSource(session), id => PrepareOutputDsp(session, id))) return output;
+                if (output.Start(BassASIODeviceId, OutputSource(session), id => PrepareOutputDsp(session, id), WasapiEndpointId)) return output;
                 output.Dispose();
                 return null;
             }
@@ -743,6 +746,16 @@ public sealed partial class PlaybackEngine : IDisposable
         return IsPlaying && _output != null && !_output.IsFailed;
     }
 
+    // SMTC 和命令行的显式播放可能紧跟选曲到达，必须在控制锁内按引擎实际状态判断。
+    public void Resume()
+    {
+        lock (_streamLock)
+        {
+            if (IsPlaying || (_session is null && _requestedInput is null)) return;
+            ResumeCore();
+        }
+    }
+
     public void PlayButton()
     {
         lock (_streamLock)
@@ -765,8 +778,9 @@ public sealed partial class PlaybackEngine : IDisposable
         CancelGapless();
         if (_streamSlots.TryGetValue(_requestedStream, out var pending)) pending.WantsPlay = false;
         if (_streamSlots.TryGetValue(_currentStream, out var current)) current.WantsPlay = false;
+        // 设备失效等待重建时 IsPlaying 也可能为 false，显式暂停仍须取消自动恢复。
+        _recovery = null;
         if (!IsPlaying) return;
-        _recovery = null; // 用户暂停：接管，自动恢复计划作废
         if (IsFadingEnabled && _session is { Kind: RenderKind.Pcm, Gain: not null } && _output is { IsFailed: false })
         {
             // 淡出（bass：按下即通知，音频在后台淡完）。渲染领先可闻播放一个端点缓冲，
@@ -1056,6 +1070,13 @@ public sealed partial class PlaybackEngine : IDisposable
                     TransitionPlaybackRate = incoming.PlaybackRate,
                 };
             }
+            // Rendering can promote the incoming session while we sample device latency.
+            // Skip this tick instead of publishing an outgoing position with no preview.
+            if (_gaplessSource is { } source && source.Current != session)
+            {
+                snapshot = default;
+                return false;
+            }
             return true;
         }
         finally { Monitor.Exit(_streamLock); }
@@ -1315,14 +1336,26 @@ public sealed partial class PlaybackEngine : IDisposable
 
     // ─────────────── 设备枚举（IPC 面） ───────────────
 
-    public (int id, string name, string endpoint)[] GetWasapiDevices()
+    // Capture all fields while the same playback occurrence and output are still active.
+    internal OutputEvidence GetOutputEvidence()
     {
-        var list = WasapiDeviceList.Enumerate();
-        return list.Devices.Select(d => (d.Index, d.FriendlyName, d.Id)).ToArray();
+        lock (_streamLock)
+        {
+            var state = GetDspState();
+            var current = state.ConfirmedOutput is null ? null : _session;
+            return new(state, current != null && _currentStream == Guid.Empty ? _activePlaybackId : 0,
+                current?.DecoderInputRate ?? 0, current?.DecoderOutputRate ?? 0, current?.SampleRate ?? 0);
+        }
     }
 
-    public (int id, string name, string endpoint)[] GetAsioDevices()
-        => Win32.EnumerateAsioDrivers().Select((d, i) => (i, d.Name, "asio:" + d.Clsid.ToString("D"))).ToArray();
+    public (int id, string name, string endpoint, bool isDefault)[] GetWasapiDevices()
+    {
+        var list = WasapiDeviceList.Enumerate();
+        return list.Devices.Select(d => (d.Index, d.FriendlyName, d.Id, d.IsDefault)).ToArray();
+    }
+
+    public (int id, string name, string endpoint, bool isDefault)[] GetAsioDevices()
+        => Win32.EnumerateAsioDrivers().Select((d, i) => (i, d.Name, "asio:" + d.Clsid.ToString("D"), false)).ToArray();
 
     // ─────────────── 结束看门狗 ───────────────
 

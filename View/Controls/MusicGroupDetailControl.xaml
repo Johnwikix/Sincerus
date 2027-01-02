@@ -36,46 +36,74 @@
             Margin="10,0,10,10"
             ColumnDefinitions="Auto,*"
             RowDefinitions="Auto,Auto">
-            <Border
-                x:Name="DetailCoverBorder"
+            <Grid
                 Grid.Row="0"
                 Grid.Column="0"
                 HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                x:FieldModifier="public"
-                CornerRadius="{x:Bind ViewModel.CoverCornerRadius, Mode=OneWay}">
-                <Grid>
-                    <Grid
-                        x:Name="AlbumCoverImage"
-                        Width="150"
-                        Height="150"
-                        Canvas.ZIndex="1">
-                        <Image
-                            x:Name="DetailCoverImage"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            Canvas.ZIndex="1"
-                            Stretch="UniformToFill">
-                            <interactivity:Interaction.Behaviors>
-                                <behaviors:AlbumCoverBehavior Music="{x:Bind ViewModel.CoverSource, Mode=OneWay}" />
-                            </interactivity:Interaction.Behaviors>
-                        </Image>
+                VerticalAlignment="Center">
+                <Border
+                    x:Name="DetailCoverBorder"
+                    x:FieldModifier="public"
+                    CornerRadius="{x:Bind ViewModel.CoverCornerRadius, Mode=OneWay}">
+                    <Grid>
+                        <Grid
+                            x:Name="AlbumCoverImage"
+                            Width="150"
+                            Height="150"
+                            Canvas.ZIndex="1">
+                            <Image
+                                x:Name="DetailCoverImage"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Canvas.ZIndex="1"
+                                Stretch="UniformToFill">
+                                <interactivity:Interaction.Behaviors>
+                                    <behaviors:AlbumCoverBehavior
+                                        ArtistName="{x:Bind ViewModel.CoverArtistName, Mode=OneWay}"
+                                        Music="{x:Bind ViewModel.CoverSource, Mode=OneWay}" />
+                                </interactivity:Interaction.Behaviors>
+                            </Image>
+                        </Grid>
+                        <Grid
+                            x:Name="DetailCoverPlaceholder"
+                            Width="150"
+                            Height="150"
+                            Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
+                            Canvas.ZIndex="0">
+                            <FontIcon
+                                x:Name="DetailCoverPlaceholderIcon"
+                                Canvas.ZIndex="0"
+                                FontSize="50"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="{x:Bind ViewModel.CoverGlyph, Mode=OneWay}" />
+                        </Grid>
                     </Grid>
-                    <Grid
-                        x:Name="DetailCoverPlaceholder"
-                        Width="150"
-                        Height="150"
-                        Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
-                        Canvas.ZIndex="0">
-                        <FontIcon
-                            x:Name="DetailCoverPlaceholderIcon"
-                            Canvas.ZIndex="0"
-                            FontSize="50"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Glyph="{x:Bind ViewModel.CoverGlyph, Mode=OneWay}" />
-                    </Grid>
-                </Grid>
-            </Border>
+                </Border>
+                <Button
+                    x:Name="ArtistCoverButton"
+                    x:Uid="ManualArtistMenu"
+                    Width="36"
+                    Height="36"
+                    Margin="4,0,4,4"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    Style="{StaticResource CircularButtonStyle}"
+                    Visibility="{x:Bind ViewModel.ArtistCoverMenuVisibility, Mode=OneWay}">
+                    <FontIcon Glyph="&#xE70F;" FontSize="14" />
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem
+                                x:Uid="ManualArtistCover"
+                                Command="{x:Bind ViewModel.ChooseArtistCoverCommand}"
+                                CommandParameter="{x:Bind ViewModel.CoverArtistName, Mode=OneWay}" />
+                            <MenuFlyoutItem
+                                x:Uid="RestoreArtistCover"
+                                Command="{x:Bind ViewModel.ResetArtistCoverCommand}"
+                                CommandParameter="{x:Bind ViewModel.CoverArtistName, Mode=OneWay}" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
             <Grid x:Name="DetailTextGrid" Grid.Row="0" Grid.Column="1" Width="Auto" RowDefinitions="Auto,*,*,Auto">
                 <localControls:AutoScrollView
                     Grid.Row="0"
@@ -135,17 +163,14 @@
                         </Button.Content>
                     </Button>
                     <Button
-                        x:Name="AddToPlayListBtn"
-                        Click="AddToPlayListBtn_Click">
+                        Command="{x:Bind ViewModel.SaveAllToPlaylistCommand, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('MusicActionSaveLoaded')}">
                         <Button.Content>
                             <StackPanel Orientation="Horizontal">
                                 <FontIcon Glyph="&#xE710;" />
-                                <TextBlock x:Uid="AddTo" Margin="10,0,0,0" />
+                                <TextBlock Text="{x:Bind tools:ToolUtils.GetString('MusicActionSaveLoaded')}" Margin="10,0,0,0" TextWrapping="Wrap" />
                             </StackPanel>
                         </Button.Content>
-                        <Button.Flyout>
-                            <MenuFlyout x:Name="PlayList" />
-                        </Button.Flyout>
                     </Button>
                     <Button
                         Command="{x:Bind ViewModel.AlbumInfoChangedCommand, Mode=OneWay}"

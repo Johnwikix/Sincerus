@@ -4,6 +4,7 @@ avformat rebuilt 2026-09-22 with build/ffmpeg-dsf-seek.patch (fixed-block DSF ra
 avcodec and avformat rebuilt 2026-12-03 with the DTS demuxer and the Core-only DCA parser and decoder.
 The DCA decoder outputs classic DTS Core as PCM, including the compatibility core of DTS-HD streams.
 DTS extensions cannot be decoded. The DSF seek patch is included.
+avformat rebuilt 2027-01-02 with the Matroska/WebM demuxer (matroska); DSF seek and DTS Core patches remain included.
 Source, toolchain, configuration and SHA-256: BUILD.md and ../../../build/ffmpeg-network.sh.
-Compared against previous audioplayer DLLs by native av_codec_iterate, av_demuxer_iterate, av_muxer_iterate and avio_enum_protocols: identical codecs/demuxers/muxers; adds httpproxy, removes no input protocols.
+Compared against original imported audioplayer DLLs by native av_codec_iterate, av_demuxer_iterate, av_muxer_iterate and avio_enum_protocols: adds dts and matroska (matroska,webm) demuxers, Core-only dca decoder, and httpproxy; removes no codecs, demuxers, muxers or input protocols.
 TLS: Windows Schannel; external codecs statically linked.

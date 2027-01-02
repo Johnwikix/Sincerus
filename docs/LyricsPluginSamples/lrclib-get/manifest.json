@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "lrclib-get",
+  "name": "LRCLIB · Get",
+  "endpoint": "https://lrclib.net/api/get",
+  "query": {
+    "track_name": "title",
+    "artist_name": "artist",
+    "album_name": "album",
+    "duration": "durationSeconds"
+  },
+  "lyrics": "syncedLyrics"
+}

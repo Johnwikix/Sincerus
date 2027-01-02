@@ -65,9 +65,9 @@ namespace WinUIMusicPlayer.View.Controls
             ViewModel = new MusicGroupDetailViewModel(
                 App.Services.GetRequiredService<MusicBrowseViewModel>(),
                 App.Services.GetRequiredService<AppViewModel>(),
-                App.Services.GetRequiredService<MusicDatabaseService>(),
                 App.Services.GetRequiredService<ILogger<MusicGroupDetailViewModel>>(),
-                App.Services.GetRequiredService<ApplicationTasks>());
+                App.Services.GetRequiredService<ApplicationTasks>(),
+                App.Services.GetRequiredService<ArtistCoverCommands>());
             this.InitializeComponent();
             DetailInfoBar.SizeChanged += OnHeaderSizeChanged;
             _centering = new ListViewCentering(MusicListView);
@@ -224,26 +224,6 @@ namespace WinUIMusicPlayer.View.Controls
                 }
             }
             e.Handled = true;
-        }
-
-        private async void AddToPlayListBtn_Click(object sender, RoutedEventArgs e)
-        {
-            PlayList.Items.Clear();
-            var db = App.Services.GetRequiredService<MusicDatabaseService>();
-            var list = ViewModel.Songs;
-            foreach (var playlist in ViewModel.AppViewModel.AllPlayList)
-            {
-                var menuItem = new MenuFlyoutItem
-                {
-                    Text = playlist.Name
-                };
-                MenuFlyoutExtensions.ApplyPlaylistOrigin(menuItem, playlist.CreationOrigin);
-                menuItem.Click += async (s, args) =>
-                {
-                    await db.AddMusicListToPlayList(list, playlist.Id);
-                };
-                PlayList.Items.Add(menuItem);
-            }
         }
 
         private void AutoScrollHover_PointerEntered(object sender, PointerRoutedEventArgs e)

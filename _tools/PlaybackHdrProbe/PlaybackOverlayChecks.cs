@@ -26,12 +26,13 @@ public sealed partial class ProbeApp
     {
         var model = new AppViewModel { DisplayedPlaybackMusic = new object(), IsFluidBackgroundEnabled = true, BackgroundShaderIndex = 2 };
         WinUIMusicPlayer.App.MainWindow = window;
-        var host = new ContentControl
+        var content = new ContentControl
         {
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalContentAlignment = VerticalAlignment.Stretch,
-            Visibility = Visibility.Collapsed
+            VerticalContentAlignment = VerticalAlignment.Stretch
         };
+        var slot = new Border { IsHitTestVisible = false };
+        var host = new Grid { Visibility = Visibility.Collapsed, Children = { slot, content } };
         var browser = new PlaybackBrowseSurface();
         var cover = browser.Cover;
         model.LyricPageBackgroundHash = Path.Combine(AppContext.BaseDirectory, "Assets", "Album.png");
@@ -50,12 +51,12 @@ public sealed partial class ProbeApp
         bool anchored = false;
         long request = 0, started = 0, finished = 0, hidden = 0;
         int created = 0, completed = 0, revealed = 0;
-        using var overlay = new PlaybackOverlay(host, Create, NullLogger<PlaybackOverlay>.Instance, browser, cover,
-            () => fade.CanPreview(model.LyricPageBackgroundHash) ? pixels : null);
+        using var overlay = new PlaybackOverlay(content, Create, NullLogger<PlaybackOverlay>.Instance, browser, cover,
+            () => fade.CanPreview(model.LyricPageBackgroundHash) ? pixels : null, host);
         PlayingDetailControl Create()
         {
             created++;
-            return new PlayingDetailControl(model);
+            return new PlayingDetailControl(model, slot);
         }
 
         void Open(int duration)
@@ -116,7 +117,7 @@ public sealed partial class ProbeApp
 
         async Task CheckAnchorsAsync(string operation)
         {
-            var page = (PlayingDetailControl)host.Content;
+            var page = (PlayingDetailControl)content.Content;
             var scene = ElementCompositionPreview.GetElementVisual(host);
             var underlay = ElementCompositionPreview.GetElementVisual(browser);
             var thumbnail = ElementCompositionPreview.GetElementVisual(cover);
@@ -152,7 +153,7 @@ public sealed partial class ProbeApp
                 if (resizeDuringMotion) await ResizeAsync(1500, 850);
                 await CheckAnchorsAsync("reopen after resize");
                 await WaitUntilAsync(() => completed == before + 1, "resized playback revealed");
-                if (slowCover && !ShowsThumbnail((PlayingDetailControl)host.Content))
+                if (slowCover && !ShowsThumbnail((PlayingDetailControl)content.Content))
                     throw new InvalidOperationException("Hiding the playback bar also hid its borrowed cover.");
             }
             finally
@@ -160,7 +161,7 @@ public sealed partial class ProbeApp
                 ToolUtils.RawCoverGate = null;
                 release?.TrySetResult();
             }
-            var page = (PlayingDetailControl)host.Content;
+            var page = (PlayingDetailControl)content.Content;
             if (slowCover)
                 await WaitUntilAsync(() => page.Cover.IsCoverSettled(model.LyricPageBackgroundHash!) && !ShowsThumbnail(page),
                     "full cover replaced the borrowed thumbnail");
@@ -170,15 +171,18 @@ public sealed partial class ProbeApp
                 throw new InvalidOperationException("Stale playback mode or footer visibility.");
             if (page.ViewModel.IsLyricsActive && page.StandaloneLyrics is not { IsActive: true, UseTransparentPresentation: true })
                 throw new InvalidOperationException("Lyrics-only playback did not activate its transparent surface.");
+            if (page.ViewModel.IsLyricsActive && (FindChild<CanvasAnimatedControl>(page.StandaloneLyrics!, "PART_Canvas") is not null
+                || slot.Child is CanvasAnimatedControl { Paused: false } or CanvasAnimatedControl { Opacity: > 0 }))
+                throw new InvalidOperationException("Lyrics-only playback kept an animated background.");
             await CloseAsync(280, resizeDuringMotion);
         }
 
         Open(400);
-        await WaitUntilAsync(() => completed == 1 && host.Content is PlayingDetailControl { IsLoaded: true },
+        await WaitUntilAsync(() => completed == 1 && content.Content is PlayingDetailControl { IsLoaded: true },
             "cold overlay");
         if (browser.IsHitTestVisible) throw new InvalidOperationException("Browser received input through playback.");
-        var view = (PlayingDetailControl)host.Content;
-        var canvas = FindChild<CanvasAnimatedControl>(view.BackgroundCanvas!, "PART_Canvas")
+        var view = (PlayingDetailControl)content.Content;
+        var canvas = slot.Child as CanvasAnimatedControl
             ?? throw new InvalidOperationException("Missing SDR renderer.");
         await WaitUntilAsync(() => view.SceneCoverPixelWidth > 0, "real scene artwork");
         var scene = new SceneFrames(view.BackgroundCanvas!);
@@ -225,7 +229,7 @@ public sealed partial class ProbeApp
         {
             if (browser.BarVisibility != Visibility.Visible || !host.IsHitTestVisible || !browser.IsHitTestVisible || host.Opacity != 1)
                 throw new InvalidOperationException("Unexpected input or opacity after dismissal.");
-            if (host.Content is PlayingDetailControl page && ShowsThumbnail(page))
+            if (content.Content is PlayingDetailControl page && ShowsThumbnail(page))
                 throw new InvalidOperationException("Thumbnail preview retained after dismissal.");
             foreach (var element in new FrameworkElement[] { host, browser, cover })
             {
@@ -235,9 +239,13 @@ public sealed partial class ProbeApp
             }
         }
 
-        await WaitUntilAsync(() => host.Content is null, "expired control");
+        await WaitUntilAsync(() => content.Content is null, "expired control");
+        if (!canvas.IsLoaded || !canvas.Paused || canvas.Opacity != 0)
+            throw new InvalidOperationException("Expired page did not park its SDR surface.");
         Open(400);
         await WaitUntilAsync(() => completed == 8 && revealed == 7, "cold entrance after expiry");
+        if (!ReferenceEquals(slot.Child, canvas) || canvas.Paused || canvas.Opacity != 1)
+            throw new InvalidOperationException("Cold entrance replaced or failed to resume the SDR surface.");
         if (!anchored) throw new InvalidOperationException("Missing artwork motion after expiry.");
         await ResizeAsync(1250, 830);
         await CloseAsync(280);
@@ -255,7 +263,7 @@ public sealed partial class ProbeApp
         model.IsFluidBackgroundEnabled = false;
         // A cold lyrics-only page has no NowPlaying canvas yet. Reopening it
         // in shader mode has to wait for the newly loaded Win2D host.
-        await WaitUntilAsync(() => host.Content is null, "expire before lyrics-only activation");
+        await WaitUntilAsync(() => content.Content is null, "expire before lyrics-only activation");
         await ReopenAsync(1540, 860, slowCover: true);
         await ReopenAsync(830, 780, resizeDuringMotion: true);
         model.IsFluidBackgroundEnabled = true;
@@ -266,7 +274,9 @@ public sealed partial class ProbeApp
         model.WindowBackgroundImagePath = null;
         await ReopenAsync(1280, 900);
         overlay.Dispose();
-        if (host.Content is not null) throw new InvalidOperationException("Shutdown retained content.");
+        if (content.Content is not null) throw new InvalidOperationException("Shutdown retained content.");
+        slot.Child = null;
+        canvas.RemoveFromVisualTree();
         fade.Enable = false;
         Interaction.GetBehaviors(pixels).Remove(fade);
         Console.WriteLine("PASS cold, warm, paused, expired, cancelled, disabled motion, resize, delayed artwork, all backgrounds, shutdown");

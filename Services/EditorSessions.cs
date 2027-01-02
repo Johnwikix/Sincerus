@@ -11,6 +11,11 @@ public sealed class EditorSessions
     private readonly object _sync = new();
     private TaskCompletionSource? _writing;
 
+    internal bool IsEditing
+    {
+        get { lock (_sync) return _stopping || _writing != null || _active.Count != 0; }
+    }
+
     internal Task WaitForBatchAsync()
     {
         lock (_sync) return _writing?.Task ?? Task.CompletedTask;

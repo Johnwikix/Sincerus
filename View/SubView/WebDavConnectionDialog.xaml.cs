@@ -1,6 +1,10 @@
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
 using System;
+using System.Collections.Generic;
+using System.IO;
+using Microsoft.UI.Xaml.Media.Imaging;
+using QRCoder;
 using System.Collections.Specialized;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.ViewModel;
@@ -11,11 +15,15 @@ public sealed partial class WebDavConnectionDialog : ContentDialog
 {
     public WebDavConnectionViewModel ViewModel { get; }
     private readonly Func<WebDavSource, string?, bool> _submitSave;
+    private readonly Func<WebDavSource, IReadOnlyDictionary<string, string>?, bool>? _submitPluginSave;
     private bool _accepted, _closed;
-    internal WebDavConnectionDialog(WebDavConnectionViewModel viewModel, Func<WebDavSource, string?, bool> submitSave)
+
+    internal WebDavConnectionDialog(WebDavConnectionViewModel viewModel, Func<WebDavSource, string?, bool> submitSave,
+        Func<WebDavSource, IReadOnlyDictionary<string, string>?, bool>? submitPluginSave = null)
     {
         ViewModel = viewModel;
         _submitSave = submitSave;
+        _submitPluginSave = submitPluginSave;
         InitializeComponent();
         ViewModel.Folders.CollectionChanged += Folders_CollectionChanged;
         Closed += (_, _) =>
@@ -25,6 +33,16 @@ public sealed partial class WebDavConnectionDialog : ContentDialog
             ViewModel.Dispose();
         };
     }
+    public static BitmapImage? RenderQr(string address)
+    {
+        if (string.IsNullOrEmpty(address)) return null;
+        using var png = new MemoryStream(PngByteQRCodeHelper.GetQRCode(address, QRCodeGenerator.ECCLevel.M, 6));
+        using var stream = png.AsRandomAccessStream();
+        var bitmap = new BitmapImage();
+        bitmap.SetSource(stream);
+        return bitmap;
+    }
+
     private void Folders_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
         FolderTree.RootNodes.Clear();
@@ -55,6 +73,18 @@ public sealed partial class WebDavConnectionDialog : ContentDialog
     {
         if (_accepted) return;
         args.Cancel = true;
+        if (ViewModel.IsPlugin)
+        {
+            if (!ViewModel.TryPreparePluginSave(out var pluginSource, out var secrets)) return;
+            if (_submitPluginSave is null || !_submitPluginSave(pluginSource, secrets))
+            {
+                ViewModel.ShowSaveUnavailable(pluginSource.Name);
+                return;
+            }
+            _accepted = true;
+            args.Cancel = false;
+            return;
+        }
         if (!ViewModel.TryPrepareSave(out var source, out var password)) return;
         if (!_submitSave(source, password)) { ViewModel.ShowSaveUnavailable(source.Name); return; }
         _accepted = true;

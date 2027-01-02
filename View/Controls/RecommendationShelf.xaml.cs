@@ -49,6 +49,8 @@ public sealed partial class RecommendationShelf : UserControl
         Items.ElementPrepared += (_, args) => SetCoverRealized(args.Element, true);
         Unloaded += OnUnloaded;
     }
+    internal void ReleaseSongTemplates() => HomeSongItem.RecycleTemplates(Items);
+
     private static void SetCoverRealized(UIElement element, bool realized)
     {
         // ItemsRepeater may keep recycled data templates loaded under the shelf.

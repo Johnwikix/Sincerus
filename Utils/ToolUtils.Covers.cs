@@ -46,6 +46,9 @@ public partial class ToolUtils
                     return request.IsCurrent() ? new([], request) : null;
                 return request.IsCurrent() ? new(bytes, request) : null;
             }
+            // Never publish an automatically resolved cover under a missing manual image's key.
+            if (request.CoverOverridePath.EndsWith(".manual", StringComparison.OrdinalIgnoreCase))
+                return request.IsCurrent() ? new([], request) : null;
         }
         if (request.IsRemote)
         {
@@ -193,6 +196,12 @@ public partial class ToolUtils
         if (!WebDavCachePaths.IsCoverKey(imageHash)) return "";
         if (WebDavCachePaths.IsVersionCoverKey(imageHash))
         {
+            // ImageSwitcher and HDR rendering only have the published content key.
+            if (!string.IsNullOrWhiteSpace(AppSettings.MusicCoverCache))
+            {
+                var manual = ManualCoverStore.SongPath(AppSettings.MusicCoverCache, imageHash);
+                if (File.Exists(manual)) return manual;
+            }
             var database = App.Services.GetRequiredService<MusicDatabaseService>().GetDbConnection();
             string original = Path.Combine(Path.GetDirectoryName(database.DatabasePath)!, "VersionCovers", imageHash + ".bin");
             if (File.Exists(original) || PlaybackCoverImage.FindExistingDisplayPath(GetDisplayCoverCachePath(original)) is not null)
@@ -218,7 +227,8 @@ public partial class ToolUtils
     internal static string GetDisplayCoverCachePath(string rawPath)
     {
         string? directory = Path.GetDirectoryName(rawPath);
-        if (string.Equals(Path.GetFileName(directory), "VersionCovers", StringComparison.OrdinalIgnoreCase) &&
+        if ((rawPath.EndsWith(".manual", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(Path.GetFileName(directory), "VersionCovers", StringComparison.OrdinalIgnoreCase)) &&
             !string.IsNullOrWhiteSpace(AppSettings.MusicCoverCache))
             return Path.Combine(AppSettings.MusicCoverCache, "Cache", "Display",
                 Path.GetFileNameWithoutExtension(rawPath) + PlaybackCoverImage.CacheSuffix);

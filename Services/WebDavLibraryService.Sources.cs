@@ -12,19 +12,39 @@ namespace WinUIMusicPlayer.Services;
 
 public sealed partial class WebDavLibraryService
 {
+    private const string PluginVaultResource = "OriginalSoundPlayer.SourcePlugin";
     private readonly HashSet<Task> _sourceSaves = [];
     private readonly HashSet<int> _changingSources = [];
     private readonly SemaphoreSlim _sourceWrites = new(1, 1);
     private bool CanPublishCommittedSource => !_stop.IsCancellationRequested && _library?.CanPublishState != false;
 
+    private sealed class PluginSaveState
+    {
+        public bool Handled;
+        public bool RefreshScope;
+        public bool UpdateSecret;
+        public bool RemovePreviousSecret;
+        public string? SerializedSecrets;
+        public string? LinkedAccountError { get; set; }
+    }
+
     partial void CancelSyncOperations(int sourceId);
+    partial void PreparePluginSaveIdentity(WebDavSource source, bool isNew, PluginSaveState state);
+    partial void ValidateAndPreparePluginSecrets(WebDavSource source, WebDavSource? previous,
+        IReadOnlyDictionary<string, string>? pluginSecrets, PluginSaveState state);
 
     public Task SaveSourceAsync(WebDavSource source, string? password) =>
-        RunSourceOperationAsync(() => SaveSourceCoreAsync(source, password, scanAfterSave: false));
+        RunSourceOperationAsync(() => SaveSourceCoreAsync(source, password, pluginSecrets: null, scanAfterSave: false));
+
+    public Task SaveSourceAsync(WebDavSource source, IReadOnlyDictionary<string, string>? secrets) =>
+        RunSourceOperationAsync(() => SaveSourceCoreAsync(source, password: null, pluginSecrets: secrets, scanAfterSave: false));
 
     /// <summary>The save result includes scan registration. The scan itself belongs to the source service.</summary>
     internal Task SaveAndScanSourceAsync(WebDavSource source, string? password) =>
-        RunSourceOperationAsync(() => SaveSourceCoreAsync(source, password, scanAfterSave: true));
+        RunSourceOperationAsync(() => SaveSourceCoreAsync(source, password, pluginSecrets: null, scanAfterSave: true));
+
+    internal Task SaveAndScanSourceAsync(WebDavSource source, IReadOnlyDictionary<string, string>? secrets) =>
+        RunSourceOperationAsync(() => SaveSourceCoreAsync(source, password: null, pluginSecrets: secrets, scanAfterSave: true));
 
     private Task RunSourceOperationAsync(Func<Task> operation)
     {
@@ -44,16 +64,30 @@ public sealed partial class WebDavLibraryService
         return work;
     }
 
-    private async Task SaveSourceCoreAsync(WebDavSource source, string? password, bool scanAfterSave)
+    private async Task SaveSourceCoreAsync(WebDavSource source, string? password,
+        IReadOnlyDictionary<string, string>? pluginSecrets, bool scanAfterSave)
     {
         await _sourceWrites.WaitAsync(_stop.Token).ConfigureAwait(false);
         bool isNew = source.Id == 0;
         bool refreshScope = !isNew && source.Kind == RemoteSourceKind.WebDav;
+        var pluginState = new PluginSaveState();
         try
         {
-            source.BaseUri = WebDavTransport.NormalizeRoot(source.BaseUri).AbsoluteUri;
             if (string.IsNullOrWhiteSpace(source.Name)) throw new WebDavException("NameRequired");
             if (!Enum.IsDefined(source.Kind)) throw new WebDavException("SourceUnavailable");
+
+            if (source.Kind == RemoteSourceKind.Plugin)
+            {
+                PreparePluginSaveIdentity(source, isNew, pluginState);
+                if (!pluginState.Handled) throw new WebDavException("SourceUnavailable");
+                refreshScope = pluginState.RefreshScope;
+            }
+            else
+            {
+                source.ProviderId = BuiltInSourceProviderIds.FromKind(source.Kind);
+                source.BaseUri = WebDavTransport.NormalizeRoot(source.BaseUri).AbsoluteUri;
+            }
+
             WebDavSource? previous = null;
             foreach (var existing in await database.GetRemoteSourcesAsync().ConfigureAwait(false))
             {
@@ -63,7 +97,10 @@ public sealed partial class WebDavLibraryService
             }
             if (!isNew)
             {
-                ValidateReplacement(source, previous, source.BaseUri);
+                if (source.Kind != RemoteSourceKind.Plugin)
+                    ValidateReplacement(source, previous, source.BaseUri);
+                else if (previous is null || previous.Kind != RemoteSourceKind.Plugin)
+                    throw new WebDavException("SourceUnavailable");
                 lock (_gate) _changingSources.Add(source.Id);
                 CancelSyncOperations(source.Id);
                 await CancelScanAsync(source.Id).ConfigureAwait(false);
@@ -71,23 +108,38 @@ public sealed partial class WebDavLibraryService
                 source.ConfigurationRevision = checked(previous.ConfigurationRevision + 1);
                 source.LastScanUtc = previous.LastScanUtc;
             }
-            if (source.Kind != RemoteSourceKind.WebDav && string.IsNullOrWhiteSpace(source.UserName))
-                throw new WebDavException("AuthenticationRequired");
-            bool sameIdentity = previous is not null && previous.BaseUri == source.BaseUri && previous.UserName == source.UserName;
-            if (source.UserName.Length != 0 && password is null && !sameIdentity)
-                throw new WebDavException("AuthenticationRequired");
-            bool updateSecret = source.UserName.Length != 0 && password is not null &&
-                (!sameIdentity || TryReadSourceSecret(previous!) != password);
-            if (updateSecret && previous is not null) source.CredentialKey = Guid.NewGuid().ToString("N");
+
+            bool updateSecret;
+            if (source.Kind == RemoteSourceKind.Plugin)
+            {
+                ValidateAndPreparePluginSecrets(source, previous, pluginSecrets, pluginState);
+                updateSecret = pluginState.UpdateSecret;
+                if (updateSecret && previous is not null) source.CredentialKey = Guid.NewGuid().ToString("N");
+            }
+            else
+            {
+                if (source.Kind != RemoteSourceKind.WebDav && string.IsNullOrWhiteSpace(source.UserName))
+                    throw new WebDavException("AuthenticationRequired");
+                bool sameIdentity = previous is not null && previous.BaseUri == source.BaseUri && previous.UserName == source.UserName;
+                if (source.UserName.Length != 0 && password is null && !sameIdentity)
+                    throw new WebDavException("AuthenticationRequired");
+                updateSecret = source.UserName.Length != 0 && password is not null &&
+                    (!sameIdentity || TryReadSourceSecret(previous!) != password);
+                if (updateSecret && previous is not null) source.CredentialKey = Guid.NewGuid().ToString("N");
+            }
+
             bool provisionalCredential = false;
             try
             {
                 if (updateSecret)
                 {
-                    WriteSourceSecret(source, password!);
+                    if (source.Kind == RemoteSourceKind.Plugin)
+                        WritePluginSecretPayload(source, pluginState.SerializedSecrets ?? "{}");
+                    else
+                        WriteSourceSecret(source, password!);
                     provisionalCredential = true;
                 }
-                await database.SaveWebDavSourceAsync(source).ConfigureAwait(false);
+                await database.SaveWebDavSourceAsync(source, pluginState.LinkedAccountError).ConfigureAwait(false);
             }
             catch
             {
@@ -101,7 +153,10 @@ public sealed partial class WebDavLibraryService
             }
             if (previous is not null)
             {
-                if (source.UserName.Length == 0 || updateSecret) RemoveSourceSecret(previous);
+                bool shouldRemovePrevious = source.Kind == RemoteSourceKind.Plugin
+                    ? (pluginState.RemovePreviousSecret || updateSecret)
+                    : (source.UserName.Length == 0 || updateSecret);
+                if (shouldRemovePrevious) RemoveSourceSecret(previous);
                 try { OnSourceConfigurationChanged(previous, source.Enabled); }
                 catch (Exception ex)
                 {
@@ -170,8 +225,12 @@ public sealed partial class WebDavLibraryService
             throw new WebDavException("InvalidAddress");
     }
 
-    private static string VaultResource(WebDavSource source) => source.Kind == RemoteSourceKind.WebDav
-        ? "OriginalSoundPlayer.WebDav" : "OriginalSoundPlayer.MediaCatalog";
+    private static string VaultResource(WebDavSource source) => source.Kind switch
+    {
+        RemoteSourceKind.WebDav => "OriginalSoundPlayer.WebDav",
+        RemoteSourceKind.Plugin => PluginVaultResource,
+        _ => "OriginalSoundPlayer.MediaCatalog"
+    };
 
     private static string? TryReadSourceSecret(WebDavSource source)
     {
@@ -190,10 +249,28 @@ public sealed partial class WebDavLibraryService
     private static string ReadSourceSecret(WebDavSource source) =>
         TryReadSourceSecret(source) ?? throw new WebDavException("AuthenticationRequired");
 
+    private static string? TryReadRawPluginSecretPayload(WebDavSource source)
+    {
+        if (string.IsNullOrWhiteSpace(source.CredentialKey)) return null;
+        try
+        {
+            var credential = new PasswordVault().Retrieve(PluginVaultResource, source.CredentialKey);
+            credential.RetrievePassword();
+            string payload = credential.Password;
+            return payload.StartsWith("v1:", StringComparison.Ordinal) ? payload[3..] : null;
+        }
+        catch { return null; }
+    }
+
     private static void WriteSourceSecret(WebDavSource source, string password)
     {
         string value = source.Kind == RemoteSourceKind.WebDav ? password : "v1:" + password;
         new PasswordVault().Add(new PasswordCredential(VaultResource(source), source.CredentialKey, value));
+    }
+
+    private static void WritePluginSecretPayload(WebDavSource source, string jsonPayload)
+    {
+        new PasswordVault().Add(new PasswordCredential(PluginVaultResource, source.CredentialKey, "v1:" + jsonPayload));
     }
 
     private static void RemoveSourceSecret(WebDavSource source)

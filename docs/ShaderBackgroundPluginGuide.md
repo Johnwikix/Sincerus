@@ -7,17 +7,19 @@ Sincerus 支持以「文件夹即插件」的方式热加载社区 HLSL 播放�
 默认插件目录：
 
 ```text
-文档\OriginalSoundPlayer\ShaderBackgrounds\
+文档\OriginalSoundPlayer\Plugins\Shaders\
 ```
 
 也可在「设置 → 封面与背景 → 背景着色器」右侧点击**打开着色器目录**按钮直达。
 
+从旧版升级时，请把 `文档\OriginalSoundPlayer\ShaderBackgrounds` 中需要的插件文件夹直接复制到 `文档\OriginalSoundPlayer\Plugins\Shaders`。播放器只扫描和监听新目录，仅读写 `Plugins\Shaders\.state` 中的探针与隔离记录。命令行静态检查也只读取新位置，不会创建目录。旧文件不会自动迁移，移除新目录中的插件后也不会加载旧位置的同 ID 副本。详见[升级说明](PluginGuide.md#从旧版升级)。
+
 支持的文件夹布局：
 
-- 标准一级目录：`ShaderBackgrounds\aurora-palette\manifest.json`
-- 兼容单层解压套娃：`ShaderBackgrounds\aurora-palette\aurora-palette\manifest.json`（最多向下自动识别 1 层）
+- 标准一级目录：`Plugins\Shaders\aurora-palette\manifest.json`
+- 兼容单层解压套娃：`Plugins\Shaders\aurora-palette\aurora-palette\manifest.json`（最多向下自动识别 1 层）
 
-隐藏目录（如 `.state`、`.git`）、`__MACOSX`、`node_modules` 会被自动忽略。删除插件文件夹时不会出现文件占用报错（宿主读取后立即关闭句柄），若当前正在使用该插件，会自动回退至内置「流体」背景。
+隐藏目录（如 `.state`、`.git`）、`__MACOSX`、`node_modules` 会被自动忽略。删除插件文件夹时不会出现文件占用报错（宿主读取后立即关闭句柄），若当前正在使用该插件且 `Plugins\Shaders` 下没有同 ID 的可用副本，会自动回退至内置「流体」背景。
 
 ## 2. 目录结构
 
@@ -31,7 +33,7 @@ my-shader/
 
 安全与体积限制：
 
-- 最多扫描 128 个插件目录；
+- `Plugins\Shaders` 最多扫描 128 个插件目录。
 - 单插件目录最多 32 个文件、总大小 ≤ 16 MB；
 - 单 `.hlsl` / `.hlsli` 文件 ≤ 256 KB，`#include` 嵌套深度 ≤ 4，仅允许相对路径且不可逃逸出插件目录；
 - 单张纹理 ≤ 4 MB，解码宽高 ≤ 2048 × 2048；
@@ -108,17 +110,18 @@ my-shader/
 
 - `schemaVersion`：固定为 `1`。
 - `id`：匹配 `^[a-z0-9][a-z0-9._-]{2,63}$`，禁止以 `builtin:` 开头或使用 Windows 保留名。
-- `entry`：入口文件相对路径，支持 `.hlsl` 源码或直接提供预编译 `.cso`。
+- 纯 HLSL 包用 `entry: "shader.hlsl"`，由宿主编译并缓存。纯 CSO 包用 `entry: "shader.cso"`，直接加载有效的 DXBC 像素着色器，没有源码回退。双文件包的 entry 仍指向 HLSL，另用 precompiled 指向 CSO。直接入口和附带文件的字节码上限均为 4 MiB。
+- `precompiledHash` 使用宿主的 SHA-256 编译键，输入包括编译签名（能力、渲染配置、纹理绑定和参数）、规范化入口源码及附加内容摘要。附加摘要覆盖目录中按顺序处理的全部 .hlsli 相对路径和规范化内容，以及纹理槽位、相对路径和原始图像字节。不直接混入 manifest.json 原文或 CSO 文件。哈希失配时走缓存或源码编译流程。
 - `precompiled` / `precompiledHash`（可选）：随插件分发预编译的 `ps_4_0` 字节码 `.cso` 及源码编译哈希（计算前会剥离 UTF-8 BOM 并将换行符归一化为 LF，确保 CRLF/LF 检出一致）；哈希匹配时免编译秒开，修改 `shader.hlsl` 或 `.hlsli` 后哈希失配会自动重新编译并热重载。
 - `render.hdrMode`：
   - `"auto-sdr"`（默认）：着色器输出 `[0, 1]` sRGB；HDR 显示器上由宿主自动包装 scRGB 映射。
   - `"native"`：着色器自行调用 `SincerusHdrBackground(srgb, crest)` 输出 HDR 线性色。
 - `render.renderScale`：`0.25 ~ 1.0`（默认 `1.0`）。高开销效果可降低渲染分辨率后由宿主线性上采样。
 - `render.postBlurRatio`：`0.0 ~ 0.15`（默认 `0.0`）。大于 `0` 时在输出后串联高斯模糊（σ 按 `sqrt(width * height) * ratio` 计算）。
-- `render.previewTime`：`0 ~ 3600` 秒，听歌报告海报离线导出时采样的静态时间点。
+- `render.previewTime`：`0 ~ 3600` 秒，缺省 `1.0` 秒，听歌报告海报离线导出时采样的静态时间点。
 - `capabilities.needsArtwork`：为 `true` 时宿主按需解码封面并托管双槽交叉淡化。
 - `capabilities.needsAudio`：为 `true` 时即使关闭可视化频谱叠加层，宿主仍会计算并注入平滑后的 `uAudio`。
-- `textures`：最多 4 张（`slot` 为 `0..3`），`filter` 支持 `linear` / `nearest`，`address` 支持 `wrap` / `clamp`。
+- `textures`：最多 4 张（`slot` 为 `0..3`），`filter` 支持 `linear` / `nearest`，`address` 支持 `wrap` / `clamp`。两者忽略大小写。nearest 或 point 选择最近邻，其余（含缺省）按 linear。wrap 或 repeat 选择重复，其余按 clamp。
 - `parameters`：最多 16 项，支持 `slider` / `toggle`（`0` 或 `1`）/ `choice`（选项下标 `0..N-1`）。
 
 ## 4. HLSL 编写契约（Shader Model 4.0 / `ps_4_0`）

@@ -121,14 +121,15 @@ namespace WinUIMusicPlayer.DesktopLyrics
             });
         }
 
-        internal static void OnTaskbarWindowClosed(DesktopLyricsWindow window)
+        internal static void OnWindowClosed(DesktopLyricsWindow window)
         {
-            if (_window != window || _host is not TaskbarDesktopLyricsHost) return;
+            // CloseWindow already clears _window before initiating a mode change or shutdown.
+            if (_window != window) return;
             _window = null;
-            if (!window.UserCloseRequested) return;
+            // Only a taskbar window lost with Explorer keeps a host polling for a replacement.
+            if (_host is TaskbarDesktopLyricsHost && !window.UserCloseRequested) return;
 
-            // A close from a system affordance is an explicit dismissal. An Explorer teardown
-            // bypasses AppWindow.Closing and leaves the existing host polling for a replacement.
+            // A system dismissal of the floating window must also release the parked host.
             CloseWindow();
             if (!_isShuttingDown) ViewModel.IsEnabled = false;
         }

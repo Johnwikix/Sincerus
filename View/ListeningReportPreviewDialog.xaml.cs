@@ -13,9 +13,9 @@ namespace WinUIMusicPlayer.View;
 
 public sealed partial class ListeningReportPreviewDialog : ContentDialog
 {
+    private bool _closing;
 
     public ListeningReportViewModel ViewModel { get; }
-    public string ImageDimensions { get; } = $"{ListeningReportImages.Width} × {ListeningReportImages.Height}";
 
     internal ListeningReportPreviewDialog(ListeningReportViewModel viewModel)
     {
@@ -24,20 +24,46 @@ public sealed partial class ListeningReportPreviewDialog : ContentDialog
         CloseButtonText = ToolUtils.GetString("DialogClose");
     }
 
+    internal void AttachRoot(XamlRoot root)
+    {
+        XamlRoot = root;
+        root.Changed += Root_Changed;
+        SizePreview(root);
+    }
+
+    private void Root_Changed(XamlRoot sender, XamlRootChangedEventArgs args) => SizePreview(sender);
+
+    private void SizePreview(XamlRoot root)
+    {
+        // Keep the controls independent of the Viewbox shrinking with the available height.
+        PreviewContent.Width = Math.Clamp(root.Size.Width - 72, 1, 540);
+    }
+
     private void Save_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
         args.Cancel = true;
-        ViewModel.SaveCommand.Execute(null);
+        RequestSave();
+    }
+
+    internal void RequestSave()
+    {
+        // Execute alone can replace the running command's cancellation token and ExecutionTask.
+        if (!_closing && IsLoaded && ViewModel.SaveCommand.CanExecute(null))
+            ViewModel.SaveCommand.Execute(null);
     }
 
     private void Dialog_Closing(ContentDialog sender, ContentDialogClosingEventArgs args)
     {
         args.Cancel = ViewModel.IsSaving;
+        _closing = !args.Cancel;
     }
 
-    internal void ReleasePreview()
+    internal void ReleasePreview(XamlRoot root)
     {
+        _closing = true;
+        root.Changed -= Root_Changed;
         Bindings.StopTracking();
+        ShaderPicker.ItemsSource = null;
         PosterPreview.Content = null;
     }
 

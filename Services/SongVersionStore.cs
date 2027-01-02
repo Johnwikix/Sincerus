@@ -207,12 +207,23 @@ public sealed partial class SongVersionStore(SQLiteAsyncConnection database)
         db.Execute("UPDATE Song SET PreferredMusicId=?,Revision=Revision+1 WHERE Id=?", preferred, music.SongId);
     });
 
-    /// <summary>从曲库移除已确认缺失的版本，保留歌曲和文件身份供同路径重新入库。</summary>
-    public Task RemoveMissingVersionAsync(int musicId, CancellationToken token = default) => database.RunInTransactionAsync(db =>
+    /// <summary>显式清理的本地文件不再按旧路径复活。来源临时离线和目录移除仍沿用可恢复路径。</summary>
+    public Task RemoveMissingVersionAsync(int musicId, CancellationToken token = default) =>
+        DetachVersionAsync(musicId, null, token);
+
+    internal Task RetireDeletedFileAsync(int musicId, string path) =>
+        DetachVersionAsync(musicId, path, CancellationToken.None);
+
+    private Task DetachVersionAsync(int musicId, string? deletedPath, CancellationToken token) => database.RunInTransactionAsync(db =>
     {
         token.ThrowIfCancellationRequested();
-        if (db.Execute("UPDATE Music SET IsDetached=1 WHERE Id=? AND IsMissing=1 AND IsDetached=0", musicId) != 1)
-            throw Conflict();
+        const string localFile = "SourceId=0 AND IsCueContainer IS NOT 1 AND COALESCE(CueTrackNo,0)=0";
+        int affected = deletedPath == null
+            ? db.Execute($"UPDATE Music SET IsDetached=1,IsRetired=({localFile}) " +
+                "WHERE Id=? AND IsMissing=1 AND IsDetached=0", musicId)
+            : db.Execute($"UPDATE Music SET IsMissing=1,IsDetached=1,IsRetired=1 WHERE {localFile} " +
+                "AND Id=? AND Path=? COLLATE NOCASE AND IsDetached=0", musicId, deletedPath);
+        if (affected != 1) throw Conflict();
         db.Execute("UPDATE Song SET PreferredMusicId=NULLIF(PreferredMusicId,?),Revision=Revision+1 " +
             "WHERE Id=(SELECT SongId FROM Music WHERE Id=?)", musicId, musicId);
         db.Execute("DELETE FROM VersionMatch WHERE MusicId=?", musicId);

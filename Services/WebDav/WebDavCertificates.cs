@@ -24,7 +24,8 @@ public sealed class WebDavCertificateException(WebDavCertificate certificate, bo
 }
 
 /// <summary>Separate pools prevent a confirmed certificate's TLS connection being reused by an unconfirmed source.</summary>
-internal sealed class WebDavHttpClients : IDisposable
+internal sealed class WebDavHttpClients(
+    Func<Uri, WebDavCertificateTrust?, HttpMessageHandler>? createHandler = null) : IDisposable
 {
     internal static readonly HttpRequestOptionsKey<WebDavCertificate> RejectedCertificate = new("WebDav.RejectedCertificate");
     private readonly object _gate = new();
@@ -53,7 +54,7 @@ internal sealed class WebDavHttpClients : IDisposable
         var trust = source.CertificateTrust;
         bool pinned = trust is not null && target.Scheme == "https" && WebDavTransport.IsWithin(source.Root, target) &&
             string.Equals(trust.Origin, source.Root.GetLeftPart(UriPartial.Authority), StringComparison.Ordinal);
-        var key = pinned ? (source.Root.AbsoluteUri, trust!.Sha256) : ("", "");
+        var key = pinned ? (source.Root.AbsoluteUri, trust!.Sha256) : (createHandler == null ? "" : target.GetLeftPart(UriPartial.Authority), "");
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -69,7 +70,7 @@ internal sealed class WebDavHttpClients : IDisposable
                 // Never capture source: it contains credentials and must not be retained by the pool.
                 Uri? certificateRoot = pinned ? source.Root : null;
                 WebDavCertificateTrust? certificateTrust = pinned ? trust : null;
-                var handler = new HttpClientHandler
+                var handler = createHandler?.Invoke(pinned ? certificateRoot! : new Uri(key.Item1), certificateTrust) ?? new HttpClientHandler
                 {
                     AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None,
                     UseCookies = false, MaxConnectionsPerServer = 8,
@@ -88,14 +89,22 @@ internal sealed class WebDavHttpClients : IDisposable
         Uri? root, WebDavCertificateTrust? trust)
     {
         if (certificate is null || request.RequestUri is not { } target) return false;
-        if (trust is null && errors == SslPolicyErrors.None) return true;
+        var rejected = CheckCertificate(target, certificate, errors,
+            root is not null && WebDavTransport.IsWithin(root, target) ? trust : null);
+        if (rejected is null) return true;
+        request.Options.Set(RejectedCertificate, rejected);
+        return false;
+    }
+
+    internal static WebDavCertificate? CheckCertificate(Uri target, X509Certificate2 certificate,
+        SslPolicyErrors errors, WebDavCertificateTrust? trust)
+    {
+        if (trust is null && errors == SslPolicyErrors.None) return null;
         var info = new WebDavCertificate(target.GetLeftPart(UriPartial.Authority), certificate.Subject, certificate.Issuer,
             certificate.GetCertHashString(HashAlgorithmName.SHA256), certificate.NotBefore, certificate.NotAfter,
             errors.HasFlag(SslPolicyErrors.RemoteCertificateNameMismatch), errors.HasFlag(SslPolicyErrors.RemoteCertificateChainErrors));
-        if (trust is not null && root is not null && WebDavTransport.IsWithin(root, target) && info.CanTrust &&
-            string.Equals(info.Sha256, trust.Sha256, StringComparison.OrdinalIgnoreCase)) return true;
-        request.Options.Set(RejectedCertificate, info);
-        return false;
+        return trust is not null && info.CanTrust &&
+            string.Equals(info.Sha256, trust.Sha256, StringComparison.OrdinalIgnoreCase) ? null : info;
     }
 
     public void Dispose()

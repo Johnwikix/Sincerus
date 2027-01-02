@@ -1,5 +1,5 @@
 ﻿<?xml version="1.0" encoding="utf-8" ?>
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<ResourceDictionary x:Class="WinUIMusicPlayer.ComboBoxNMenuFlyoutStyle" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Style TargetType="MenuFlyoutItem">
         <Setter Property="Background" Value="{ThemeResource MenuFlyoutItemBackground}" />
         <Setter Property="BorderBrush" Value="{ThemeResource MenuFlyoutItemBackgroundBrush}" />
@@ -60,7 +60,8 @@
                             <TextBlock
                                 x:Name="KeyboardAcceleratorTextBlock"
                                 Grid.Column="1"
-                                MinWidth="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KeyboardAcceleratorTextMinWidth}"
+                                MinWidth="{x:Bind TemplateSettings.KeyboardAcceleratorTextMinWidth, Mode=OneTime}"
+                                Loaded="AcceleratorTextLoaded"
                                 Margin="24,4,0,0"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -296,7 +297,8 @@
                             <TextBlock
                                 x:Name="KeyboardAcceleratorTextBlock"
                                 Grid.Column="2"
-                                MinWidth="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KeyboardAcceleratorTextMinWidth}"
+                                MinWidth="{x:Bind TemplateSettings.KeyboardAcceleratorTextMinWidth, Mode=OneTime}"
+                                Loaded="AcceleratorTextLoaded"
                                 Margin="24,4,0,0"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -530,7 +532,8 @@
                             <TextBlock
                                 x:Name="KeyboardAcceleratorTextBlock"
                                 Grid.Column="2"
-                                MinWidth="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KeyboardAcceleratorTextMinWidth}"
+                                MinWidth="{x:Bind TemplateSettings.KeyboardAcceleratorTextMinWidth, Mode=OneTime}"
+                                Loaded="AcceleratorTextLoaded"
                                 Margin="24,4,0,0"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"

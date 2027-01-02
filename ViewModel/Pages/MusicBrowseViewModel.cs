@@ -275,17 +275,10 @@ namespace WinUIMusicPlayer.ViewModel
         }
 
         [RelayCommand]
-        private void OnArtistButton(string? artist)
-        {
-            if (string.IsNullOrWhiteSpace(artist)) return;
-            SelectBarArtist(artist);
-        }
+        private Task OnArtistButtonAsync(Music? music) => _navigation.SelectPlaybackEntityAsync(music, "artist");
+
         [RelayCommand]
-        private void OnAlbumButton(string? album)
-        {
-            if (string.IsNullOrWhiteSpace(album)) return;
-            SelectBarAlbum(album);
-        }
+        private Task OnAlbumButtonAsync(Music? music) => _navigation.SelectPlaybackEntityAsync(music, "album");
 
         public void SelectBarArtist(string artist) => _ = _navigation.SelectArtistAsync(artist);
 

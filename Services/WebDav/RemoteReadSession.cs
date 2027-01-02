@@ -18,6 +18,7 @@ public sealed class RemoteReadSession : IAsyncDisposable
     private readonly Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> _open;
     private readonly RemoteAudioCache _cache;
     private volatile RemoteAudioCache.CacheFile? _file;
+    private FileStream? _download;
     private readonly string _resource;
     private readonly RemoteResourceVersion _version;
     private readonly CancellationTokenSource _stop = new();
@@ -30,7 +31,13 @@ public sealed class RemoteReadSession : IAsyncDisposable
     public WebDavEntry Entry { get; }
     public bool CanSeek => _rangeSupported;
     public long NetworkBytes;
-    public bool HasCompleteCache => _file?.IsComplete == true;
+    public bool HasCompleteCache => _download != null || _file?.IsComplete == true;
+
+    // User-owned downloads are seekable but must never participate in cache fill or eviction.
+    internal static RemoteReadSession FromDownload(FileStream file, WebDavEntry entry, RemoteAudioCache cache,
+        string resource, bool speculative) =>
+        new(static (_, _, _, _) => throw new InvalidOperationException(), entry, cache, resource, true,
+            speculative: speculative, allowCache: false) { _download = file };
     private WebDavReadFailure? _failure;
     public WebDavReadFailure? Failure => Volatile.Read(ref _failure);
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -49,12 +56,21 @@ public sealed class RemoteReadSession : IAsyncDisposable
     }
 
     internal static async Task<RemoteReadSession> CreateAsync(Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> open,
-        WebDavEntry entry, RemoteAudioCache cache, string resource, bool probeRange, CancellationToken token, bool speculative = false, bool cacheOnly = false)
+        WebDavEntry entry, RemoteAudioCache cache, string resource, bool probeRange, CancellationToken token,
+        bool speculative = false, bool cacheOnly = false, bool allowCache = true,
+        Func<string, CancellationToken, Task<bool>>? bindMediaVersion = null, int configurationRevision = 0,
+        bool trustWebDavLength = false)
     {
-        if ((speculative || probeRange || cacheOnly) && cache.AcquireCompleteRead(resource, entry) is { } complete)
-            return new(open, entry, cache, resource, true, complete, speculative);
+        // A sequential plugin stream stays sequential even if a previous version was cached.
+        if (!probeRange && !trustWebDavLength)
+        {
+            if (cacheOnly) throw new WebDavException("SourceUnavailable");
+            return new(open, entry, cache, resource, false, speculative: speculative, allowCache: false);
+        }
+        if (allowCache && (speculative || probeRange || cacheOnly) && cache.AcquireCompleteRead(resource, entry) is { } complete)
+            return new(open, entry, cache, resource, true, complete, speculative, allowCache);
         if (cacheOnly) throw new WebDavException("SourceUnavailable");
-        if (!probeRange) return new(open, entry, cache, resource, entry.Length > 0, speculative: speculative);
+        if (!probeRange) return new(open, entry, cache, resource, entry.Length > 0, speculative: speculative, allowCache: allowCache);
 
         WebDavResponse probe;
         try { probe = await open(0, 0, !speculative, token).ConfigureAwait(false); }
@@ -71,8 +87,22 @@ public sealed class RemoteReadSession : IAsyncDisposable
                 content.ContentRange is { Unit: "bytes", From: 0, To: 0, Length: long length } && length > 0)
             {
                 canSeek = true;
-                // 只按扫描时已知且经读取验证的版本持久化，保证重启后能用同一身份找到缓存。
-                entry = entry with { Length = length, ETag = entry.Length == length ? entry.ETag : "" };
+                bool sameLength = entry.Length == length;
+                if (allowCache && sameLength && cache.Enabled && bindMediaVersion is not null &&
+                    (entry.ETag.Length == 0 || entry.HasMediaVersion))
+                {
+                    string? verified = RemoteResourceVersion.ProbeMediaVersion(entry, probe, configurationRevision);
+                    if (verified is null)
+                        entry = entry with { ETag = "" };
+                    else if (verified != entry.ETag)
+                    {
+                        bool bound = await bindMediaVersion(verified, token).ConfigureAwait(false);
+                        token.ThrowIfCancellationRequested();
+                        entry = entry with { ETag = bound ? verified : "" };
+                    }
+                }
+                if (!sameLength || !allowCache)
+                    entry = entry with { Length = length, ETag = "" };
             }
             else
             {
@@ -81,11 +111,12 @@ public sealed class RemoteReadSession : IAsyncDisposable
                 entry = entry with { Length = sequentialLength, ETag = "" };
             }
         }
-        return new(open, entry, cache, resource, canSeek, speculative: speculative);
+        return new(open, entry, cache, resource, canSeek, speculative: speculative, allowCache: allowCache);
     }
 
     private RemoteReadSession(Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> open,
-        WebDavEntry entry, RemoteAudioCache cache, string resource, bool canSeek, RemoteAudioCache.CacheFile? complete = null, bool speculative = false)
+        WebDavEntry entry, RemoteAudioCache cache, string resource, bool canSeek,
+        RemoteAudioCache.CacheFile? complete = null, bool speculative = false, bool allowCache = true)
     {
         _open = open;
         Entry = entry;
@@ -95,8 +126,8 @@ public sealed class RemoteReadSession : IAsyncDisposable
         _rangeSupported = canSeek;
         _speculative = speculative;
         _windowSize = speculative ? CandidateWindowSize : PlaybackWindowSize;
-        _file = complete ?? (canSeek && !speculative ? cache.Acquire(resource, entry) : null);
-        _cacheAllowed = canSeek && entry.ETag.Length != 0 && !entry.ETag.StartsWith("W/", StringComparison.Ordinal);
+        _file = complete ?? (allowCache && canSeek && !speculative ? cache.Acquire(resource, entry) : null);
+        _cacheAllowed = allowCache && canSeek && entry.ETag.Length != 0 && !entry.ETag.StartsWith("W/", StringComparison.Ordinal);
         if (!speculative) StartCacheFill();
     }
 
@@ -136,6 +167,8 @@ public sealed class RemoteReadSession : IAsyncDisposable
     {
         if (position >= Entry.Length) return 0;
         int requested = (int)Math.Min(output.Length, Entry.Length - position);
+        if (_download is { } local)
+            return await RandomAccess.ReadAsync(local.SafeFileHandle, output[..requested], position, token).ConfigureAwait(false);
         if (_file is not null && _file.Contains(position, requested))
             return await _file.ReadAsync(output[..requested], position, token).ConfigureAwait(false);
         var window = await AcquireAsync(position, Volatile.Read(ref _windowSize), token).ConfigureAwait(false);
@@ -388,7 +421,11 @@ public sealed class RemoteReadSession : IAsyncDisposable
             }
             finally
             {
-                try { if (_file is not null) await _file.DisposeAsync().ConfigureAwait(false); }
+                try
+                {
+                    if (_download != null) await _download.DisposeAsync().ConfigureAwait(false);
+                    if (_file is not null) await _file.DisposeAsync().ConfigureAwait(false);
+                }
                 finally { _stop.Dispose(); }
             }
         }

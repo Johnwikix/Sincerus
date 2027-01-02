@@ -397,7 +397,7 @@ internal static class ManualRemoteSyncChecks
 
     private static string Id(int value) => value.ToString("x32", System.Globalization.CultureInfo.InvariantCulture);
 
-    private sealed class Account(string user, RemoteSourceKind kind)
+    internal sealed class Account(string user, RemoteSourceKind kind)
     {
         internal string User { get; } = user;
         internal Uri Root { get; } = new($"https://{user}.manual-sync-fixture.invalid/");
@@ -440,7 +440,9 @@ internal static class ManualRemoteSyncChecks
                 "getPlaylist" => ",\"playlist\":" + DescribeNavidrome(id),
                 "star" => WriteFavorite(request, id),
                 "createPlaylist" => ",\"playlist\":" + DescribeNavidrome(Create(request, Query(request, "name")!)),
+                "updatePlaylist" when Query(request, "name") is { } name => Rename(request, Query(request, "playlistId")!, name),
                 "updatePlaylist" => AddMember(request, Query(request, "playlistId")!, Query(request, "songIdToAdd")!),
+                "deletePlaylist" => Delete(request, id),
                 _ => throw new CheckException($"Unexpected manual Navidrome fixture endpoint {method}")
             };
             return Json("{\"subsonic-response\":{\"status\":\"ok\"" + payload + "}}");
@@ -469,6 +471,8 @@ internal static class ManualRemoteSyncChecks
                 {
                     "favorite-track/create" => WriteFavorite(request, data.GetProperty("trackGUID").GetString()!),
                     "playlist/create" => $$"""{"guid":{{Quote(Create(request, data.GetProperty("name").GetString()!))}}}""",
+                    "playlist/edit" => Rename(request, data.GetProperty("guid").GetString()!, data.GetProperty("name").GetString()!),
+                    "playlist/delete" => Delete(request, data.GetProperty("guid").GetString()!),
                     "playlist/add-track" => AddMember(request, data.GetProperty("guid").GetString()!, data.GetProperty("trackGUIDs")[0].GetString()!),
                     "playlist/remove-track" => RemoveMember(request, data.GetProperty("guid").GetString()!, data.GetProperty("trackGUIDs")[0].GetString()!),
                     _ => throw new CheckException($"Unexpected FeiNiu fixture write {path}")
@@ -507,6 +511,11 @@ internal static class ManualRemoteSyncChecks
             string path = request.RequestUri!.AbsolutePath.TrimStart('/');
             string account = Id(User == "listener" ? 1 : 2);
             string[] parts = path.Split('/');
+            if (request.Method == HttpMethod.Delete && parts is ["Items", var deleted])
+            {
+                Delete(request, deleted);
+                return new(System.Net.HttpStatusCode.NoContent);
+            }
             if (request.Method == HttpMethod.Post)
             {
                 switch (path)
@@ -521,6 +530,11 @@ internal static class ManualRemoteSyncChecks
                     WriteFavorite(request, favorite);
                 else if (parts is ["Playlists", var playlist, "Items"])
                     AddMember(request, playlist, Query(request, "ids")!);
+                else if (parts is ["Playlists", var renamed])
+                {
+                    using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+                    Rename(request, renamed, body.RootElement.GetProperty("Name").GetString()!);
+                }
                 else
                     throw new CheckException($"Unexpected Jellyfin fixture write {path}");
                 return new(System.Net.HttpStatusCode.NoContent);
@@ -574,6 +588,22 @@ internal static class ManualRemoteSyncChecks
             string id = Id(30 + Created.Count);
             AddPlaylist(id, name, []);
             return id;
+        }
+
+        private string Delete(HttpRequestMessage request, string id)
+        {
+            Check(request.Method == (kind == RemoteSourceKind.Jellyfin ? HttpMethod.Delete : HttpMethod.Post) &&
+                !Playlists[id].ReadOnly && Playlists.Remove(id), "delete must address an existing writable playlist");
+            Writes++;
+            return "";
+        }
+
+        private string Rename(HttpRequestMessage request, string id, string name)
+        {
+            RecordWrite(request);
+            Check(!Playlists[id].ReadOnly && name.Length != 0, "rename must address a writable playlist");
+            Playlists[id] = Playlists[id] with { Name = name };
+            return "";
         }
 
         private string AddMember(HttpRequestMessage request, string playlistId, string track)

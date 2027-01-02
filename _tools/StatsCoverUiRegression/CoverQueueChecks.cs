@@ -1,4 +1,6 @@
 using CommunityToolkit.WinUI;
+using AnimatedWin2dControls.Impressionist;
+using Microsoft.Extensions.DependencyInjection;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -58,6 +60,10 @@ public sealed partial class App
         {
             await CheckQueueCancellationAndVersionAsync(png, otherPng);
             await CheckQueueDimensionsAsync();
+            await CheckArtistPortraitAsync(png);
+            await CheckArtistScrollAsync(frame, otherPng);
+            await CheckArtistReuseAsync(png, otherPng);
+            await CheckPixelReuseAsync();
             await CheckQueueFullAsync(png);
             await CheckQueueCacheDuringStalledReadsAsync(png);
             await CheckWatchedThumbnailsAsync(png);
@@ -71,6 +77,10 @@ public sealed partial class App
             await CheckNestedScrollViewItemsRepeaterAsync(frame, png);
             await CheckFixedArtworkAsync(frame, png);
             await CheckWindowResizeRetryAfterFailureAsync(frame, png);
+            await CheckOnlineCoverRetryAsync(frame, png);
+            await CheckOnlineThumbnailCacheAsync(png, otherPng);
+            await CheckViewportTargetedHostNotifyAsync(frame);
+            await CheckDiscoverBitmapPoolAsync();
             await CheckQueueAllocationAsync(png);
             await CheckQueueShutdownAsync(png);
         }
@@ -110,6 +120,180 @@ public sealed partial class App
                 "an audio notification stopped reuse of stale pixels");
         }
         finally { LocalCoverSource.EndWatch(root); }
+    }
+
+    private sealed class ScrollPortraits(ArtistImage cached) : IArtistImageSource
+    {
+        internal readonly TaskCompletionSource<ArtistImage?> Late = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal CancellationToken Pending;
+        internal int Lookups;
+        public event Action<string?, string?>? Changed;
+        public bool CanLoad(string name) => true;
+        internal bool HasSubscribers => Changed is not null;
+        public ValueTask<ArtistImage?> LookupAsync(string name, CancellationToken token)
+        {
+            Lookups++;
+            return ValueTask.FromResult(name == "second" ? cached : null);
+        }
+        public Task<ArtistImage?> RefreshAsync(string name, string title, string album, ArtistImage? previous, CancellationToken token)
+        {
+            Pending = token;
+            return Late.Task;
+        }
+    }
+
+    private async Task CheckArtistScrollAsync(ContentControl frame, byte[] png)
+    {
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png));
+        string path = Path.Combine(AppSettings.MusicCoverCache, "Cache", "Artists", hash + ".bin");
+        await PlaybackCoverCache.StoreAsync(path, png, default);
+        var cached = new ArtistImage(path, hash, DateTime.UtcNow.AddDays(1));
+        var portraits = new ScrollPortraits(cached);
+        var duet = QueuedCover(2053);
+        VisibleCoverLoader.ArtistImages = portraits;
+        try
+        {
+            var stack = new StackPanel { Spacing = 1024 };
+            var first = Add("first");
+            var second = Add("second");
+            var viewer = new ScrollViewer { Height = 180, Content = stack };
+            frame.Content = viewer;
+            await Until(() => portraits.Pending.CanBeCanceled && viewer.ScrollableHeight > 1000, "visible artist request");
+            Check(portraits.Lookups == 1 && second.Source is null, "offscreen duet partner never queried");
+            viewer.ChangeView(null, viewer.ScrollableHeight, null, true);
+            await Until(() => portraits.Pending.IsCancellationRequested && second.Source is WriteableBitmap bitmap &&
+                ReadGreen(bitmap) == 64, "artist scroll cancellation and second portrait");
+            portraits.Late.SetResult(cached);
+            await Task.Delay(100);
+            Check(first.Source is null && duet.ImageHash.Length == 0, "late offscreen portrait cannot change the duet or reattach");
+            var bitmapRef = CaptureSource(second);
+            frame.Content = null;
+            await Until(() => second.Source is null && !portraits.HasSubscribers, "artist unsubscribe on detach");
+            await AssertCollectedAsync(bitmapRef, "artist portrait detach");
+
+            Image Add(string name)
+            {
+                var image = new Image();
+                Interaction.GetBehaviors(image).Add(new AlbumCoverBehavior { Music = duet, ArtistName = name });
+                stack.Children.Add(new Border { Child = image, Width = 100, Height = 100 });
+                return image;
+            }
+        }
+        finally
+        {
+            portraits.Late.TrySetResult(null);
+            VisibleCoverLoader.ArtistImages = null;
+            frame.Content = null;
+        }
+    }
+
+    private async Task CheckPixelReuseAsync()
+    {
+        const int size = 240;
+        var pixels = new byte[size * size * 4];
+        var requests = new CoverRequest[52];
+        for (int i = 0; i < requests.Length; i++)
+        {
+            var hash = $"buffer-fixture-{i}";
+            requests[i] = CoverRequest.Capture(QueuedCover(2100 + i, hash));
+            for (int j = 0; j < pixels.Length; j += 4)
+            {
+                pixels[j + 1] = (byte)(i + 1);
+                pixels[j + 3] = 255;
+            }
+            await CoverThumbnail.WriteAsync(CoverLoadQueue.GetThumbCachePath(hash, size),
+                new(size, size, pixels), static (src, dst) => File.Move(src, dst, true), default);
+        }
+        var path = CoverLoadQueue.GetThumbCachePath(requests[0].ImageHash, size);
+        var reused = await CoverThumbnail.TryReadAsync(path, size, default, _ => pixels);
+        Check(ReferenceEquals(reused?.Bytes, pixels) && pixels[1] == 1 && pixels[^3] == 1,
+            "disk reader fills the exact-size buffer through the final pixel");
+        var wrong = await CoverThumbnail.TryReadAsync(path, size, default, _ => new byte[1]);
+        Check(wrong?.Bytes.Length == pixels.Length, "disk reader rejects wrong-sized buffers");
+
+        async Task<WriteableBitmap> ReadAsync(CoverRequest request)
+        {
+            var result = await CoverLoadQueue.EnqueueVisibleAsync(request, MainWindow.DispatcherQueue,
+                default, size, false, false, thumbnailOnly: true);
+            return (WriteableBitmap)result.Source!;
+        }
+
+        // Exceed the 8 MiB budget, then mix coalesced reads with evictions.
+        var first = await ReadAsync(requests[0]);
+        for (int i = 1; i < requests.Length; i++)
+            Check(ReadGreen(await ReadAsync(requests[i])) == i + 1, "recycled thumbnail has its own pixels");
+        var copies = await Task.WhenAll(Enumerable.Range(0, requests.Length * 2)
+            .Select(i => ReadAsync(requests[i / 2])));
+        Check(ReadGreen(first) == 1 && copies.Select((copy, i) => ReadGreen(copy) == i / 2 + 1).All(ok => ok),
+            "eviction does not overwrite a visible or coalesced thumbnail");
+    }
+
+    private async Task CheckArtistReuseAsync(byte[] png, byte[] other)
+    {
+        var page = new Page();
+        LibraryCoverScope.SetActive(page, true);
+        var scope = LibraryCoverScope.Find(page)!;
+        try
+        {
+            async Task<WriteableBitmap> Load(byte[] bytes)
+            {
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+                var path = Path.Combine(AppSettings.MusicCoverCache, "Cache", "Artists", hash + ".bin");
+                await PlaybackCoverCache.StoreAsync(path, bytes, default);
+                var version = CoverRequest.Capture(QueuedCover(2054)).ForArtist(path, hash);
+                var result = await CoverLoadQueue.EnqueueVisibleAsync(version, MainWindow.DispatcherQueue, default,
+                    150, false, false, foreground: true, bitmapPool: scope);
+                return (WriteableBitmap)result.Source!;
+            }
+
+            var first = await Load(png);
+            var visible = await Load(png);
+            scope.ReturnBitmap(first);
+            var second = await Load(other);
+            Check(ReferenceEquals(first, second) && ReadGreen(second) == 64 && ReadGreen(visible) == 128,
+                "only detached buffers can be reused and all pixels must be replaced");
+            scope.ReturnBitmap(second);
+            Check(scope.TakeBitmap(160, 160) is null, "wrong bitmap dimensions");
+            var otherSize = new WriteableBitmap(152, 111);
+            scope.ReturnBitmap(otherSize);
+            Check(ReferenceEquals(scope.TakeBitmap(second.PixelWidth, second.PixelHeight), second) &&
+                ReferenceEquals(scope.TakeBitmap(152, 111), otherSize),
+                "a miss or a differently sized reuse must not discard other detached bitmaps");
+            scope.ReturnBitmap(visible);
+            LibraryCoverScope.SetActive(page, false);
+            LibraryCoverScope.SetActive(page, true);
+            Check(scope.TakeBitmap(150, 150) is null, "spare bitmap survived navigation");
+            scope.ReturnBitmap(new WriteableBitmap(257, 257));
+            Check(scope.TakeBitmap(257, 257) is null, "oversize bitmap retained");
+        }
+        finally { LibraryCoverScope.SetActive(page, false); }
+    }
+
+    private async Task CheckArtistPortraitAsync(byte[] png)
+    {
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png));
+        string path = Path.Combine(AppSettings.MusicCoverCache, "Cache", "Artists", hash + ".bin");
+        var music = QueuedCover(2052, "duet-album");
+        var version = CoverRequest.Capture(music);
+        var portrait = version.ForArtist(path, hash);
+        var queue = MainWindow.DispatcherQueue;
+        int reads = 0;
+        ToolUtils.TestRead = (request, _) =>
+        {
+            Interlocked.Increment(ref reads);
+            return Task.FromResult<CoverData?>(null);
+        };
+        var placeholder = await CoverLoadQueue.EnqueueVisibleAsync(version, queue, default, 150, false, false, thumbnailOnly: true);
+        Check(placeholder.Source is null && reads == 0, "portrait preview does not trigger a WebDAV album lookup");
+        await PlaybackCoverCache.StoreAsync(path, png, default);
+        var initial = await CoverLoadQueue.EnqueueVisibleAsync(portrait, queue, default, 150, false, false);
+        File.Delete(path);
+        var hot = await CoverLoadQueue.EnqueueVisibleAsync(portrait, queue, default, 150, false, false);
+        CoverLoadQueue.ClearMemoryCache();
+        var offline = await CoverLoadQueue.EnqueueVisibleAsync(portrait, queue, default, 150, false, false);
+        Check(initial.Source is WriteableBitmap && hot.Source is WriteableBitmap && offline.Source is WriteableBitmap &&
+            !ReferenceEquals(hot.Source, initial.Source) && music.ImageHash == "duet-album" && reads == 0,
+            "artist WIC decode, warm pixels and offline thumbnail reuse never read or update the representative song");
     }
 
     private async Task CheckQueueDimensionsAsync()
@@ -566,6 +750,297 @@ public sealed partial class App
         }
     }
 
+    private async Task CheckOnlineCoverRetryAsync(ContentControl frame, byte[] png)
+    {
+        var image = new Image { Width = 96, Height = 96 };
+        var behavior = new AlbumCoverBehavior();
+        Interaction.GetBehaviors(image).Add(behavior);
+        int reads = 0;
+        ToolUtils.TestRead = (request, _) =>
+        {
+            int index = Interlocked.Increment(ref reads);
+            return Task.FromResult<CoverData?>(new CoverData(index == 2 ? png : [], request));
+        };
+        try
+        {
+            frame.Content = image;
+            behavior.Music = QueuedCover(0, "online-transient");
+            await Until(() => image.Source is WriteableBitmap bitmap && ReadGreen(bitmap) == 128,
+                "visible online cover recovers after a transient empty read");
+            Check(Volatile.Read(ref reads) == 2, "one delayed retry restores the online image");
+
+            behavior.Music = QueuedCover(0, "online-missing");
+            await Until(() => Volatile.Read(ref reads) == 4, "second attempt on persistent online miss");
+            await Task.Delay(500);
+            Check(Volatile.Read(ref reads) == 4 && image.Source is null, "persistent online miss stops after one retry");
+
+            behavior.Music = QueuedCover(0, "online-recycled");
+            await Until(() => Volatile.Read(ref reads) == 5, "first online read before recycling");
+            frame.Content = null;
+            await Until(() => !image.IsLoaded, "recycled online cover detached");
+            await Task.Delay(500);
+            Check(Volatile.Read(ref reads) == 5, "recycling cancels a pending online retry");
+        }
+        finally { frame.Content = null; }
+    }
+
+    private async Task CheckOnlineThumbnailCacheAsync(byte[] png, byte[] otherPng)
+    {
+        var webDav = Services.GetRequiredService<WinUIMusicPlayer.Services.WebDavLibraryService>();
+        var local = QueuedCover(7050, "local-kept");
+        string keyA = "od2_" + new string('a', 64);
+        string keyB = "od2_" + new string('b', 64);
+        string keyC = "od2_" + new string('c', 64);
+        string keyD = "od2_" + new string('d', 64);
+        var online = QueuedCover(0, keyA);
+        var allowed = new ConcurrentDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [keyA] = keyA,
+            [keyB] = keyB,
+            [keyC] = keyC,
+            [keyD] = keyD
+        };
+        int onlineReads = 0;
+        int validations = 0;
+        int localReads = 0;
+        TaskCompletionSource? readStarted = null;
+        TaskCompletionSource? readRelease = null;
+        long lastReadRevision = -1;
+        ToolUtils.TestRead = (request, _) =>
+        {
+            Interlocked.Increment(ref localReads);
+            return Task.FromResult<CoverData?>(new CoverData(otherPng, request));
+        };
+        webDav.TestValidateOnlineKey = (request, _) =>
+        {
+            Interlocked.Increment(ref validations);
+            return Task.FromResult<string?>(allowed.TryGetValue(request.ImageHash, out var key) ? key : null);
+        };
+        webDav.TestOnlineRead = async (request, decodeSize, cacheRoot, cacheRevision, token) =>
+        {
+            Interlocked.Increment(ref onlineReads);
+            Volatile.Write(ref lastReadRevision, cacheRevision);
+            readStarted?.TrySetResult();
+            if (readRelease is { } gate) await gate.Task.WaitAsync(token);
+            if (request.ImageHash == keyD) return new CoverData([], request);
+            var decoded = await CoverEncodedData.DecodeAsync(png, decodeSize, token);
+            string? resolved = allowed.TryGetValue(request.ImageHash, out var key) ? key : null;
+            return new CoverData(png, request) { DecodedPixels = decoded, OnlineCoverKey = resolved };
+        };
+        try
+        {
+            Check(await CoverLoadQueue.EnqueueAsync(local, default) is WriteableBitmap localBmp && ReadGreen(localBmp) == 64 && localReads == 1,
+                "local cover warmed before online thumbnail checks");
+
+            var first = (WriteableBitmap?)await CoverLoadQueue.EnqueueAsync(online, default);
+            string isolatedThumb = WinUIMusicPlayer.Services.WebDav.WebDavCachePaths.OnlineThumbnail(AppSettings.MusicCoverCache, online.ImageHash, 150);
+            string localThumb = CoverLoadQueue.GetThumbCachePath(online.ImageHash, 150);
+            Check(first is { PixelWidth: 150, PixelHeight: 150 } && ReadGreen(first) == 128 &&
+                onlineReads == 1 && File.Exists(isolatedThumb) && !File.Exists(localThumb),
+                "online cover publishes an isolated thumbnail under WebDav\\OnlineThumbnails");
+
+            var memHit = (WriteableBitmap?)await CoverLoadQueue.EnqueueAsync(online, default);
+            Check(memHit is not null && !ReferenceEquals(memHit, first) && ReadGreen(memHit) == 128 &&
+                onlineReads == 1 && validations >= 2,
+                "authorized online cover reuses in-memory pixels after re-validating");
+
+            CoverLoadQueue.ClearOnlineMemoryCache();
+            File.Delete(CoverLoadQueue.GetThumbCachePath(local.ImageHash, 150));
+            Check(await CoverLoadQueue.EnqueueAsync(local, default) is WriteableBitmap && localReads == 1,
+                "ClearOnlineMemoryCache preserves local library entries in PixelCache");
+
+            var diskHit = (WriteableBitmap?)await CoverLoadQueue.EnqueueAsync(online, default);
+            Check(diskHit is not null && ReadGreen(diskHit) == 128 && onlineReads == 1,
+                "after memory clear, authorized online cover loads from isolated disk thumbnail without origin read");
+
+            // In-flight online cover invalidated mid-decode must not be delivered to UI.
+            var revoking = QueuedCover(0, keyB);
+            readStarted = Signal();
+            readRelease = Signal();
+            var staleTask = CoverLoadQueue.EnqueueAsync(revoking, default);
+            await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            allowed[keyB] = "";
+            CoverLoadQueue.ClearOnlineMemoryCache();
+            readRelease.SetResult();
+            Check(await staleTask is null,
+                "mid-flight ClearOnlineMemoryCache prevents delivering stale online artwork");
+            readStarted = null;
+            readRelease = null;
+
+            // Concurrent album detail rows sharing the same online key must reuse warm pixels/thumbnail.
+            allowed[keyB] = keyB;
+            CoverLoadQueue.ClearOnlineMemoryCache();
+            int beforeAlbumReads = Volatile.Read(ref onlineReads);
+            readStarted = Signal();
+            readRelease = Signal();
+            var albumRows = Enumerable.Range(0, 4).Select(i =>
+                new Music { Id = 0, SourceId = 1, Path = $"album-track-{i}", ImageHash = keyB }).ToArray();
+            var firstAlbumTask = CoverLoadQueue.EnqueueAsync(albumRows[0], default);
+            await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var siblingAlbumTasks = albumRows.Skip(1).Select(row => CoverLoadQueue.EnqueueAsync(row, default)).ToArray();
+            await Task.Delay(40);
+            readRelease.SetResult();
+            var albumBitmaps = await Task.WhenAll(siblingAlbumTasks.Prepend(firstAlbumTask)).WaitAsync(TimeSpan.FromSeconds(10));
+            Check(albumBitmaps.All(bmp => bmp is WriteableBitmap wb && ReadGreen(wb) == 128) &&
+                Volatile.Read(ref onlineReads) == beforeAlbumReads + 1,
+                $"concurrent rows sharing an online key reused warm pixels/thumbnail (reads={Volatile.Read(ref onlineReads) - beforeAlbumReads})");
+            readStarted = null;
+            readRelease = null;
+
+            // Cache relocation A -> B -> A must invalidate in-flight publication via CacheRevision.
+            string rootA = AppSettings.MusicCoverCache;
+            string rootB = Path.Combine(rootA, "reloc-b");
+            var relocating = new Music { Id = 0, SourceId = 1, Path = "reloc-track", ImageHash = keyC };
+            string relocThumb = WinUIMusicPlayer.Services.WebDav.WebDavCachePaths.OnlineThumbnail(rootA, keyC, 150);
+            readStarted = Signal();
+            readRelease = Signal();
+            var relocTask = CoverLoadQueue.EnqueueAsync(relocating, default);
+            await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            long startedRev = Volatile.Read(ref lastReadRevision);
+            AppSettings.MusicCoverCache = rootB;
+            AppSettings.MusicCoverCache = rootA;
+            Check(AppSettings.CacheRevision > startedRev, "A -> B -> A relocation increments CacheRevision");
+            readRelease.SetResult();
+            var relocBitmap = await relocTask;
+            Check(relocBitmap is WriteableBitmap && !File.Exists(relocThumb),
+                "stale in-flight online read after A -> B -> A relocation does not publish into root A");
+            readStarted = null;
+            readRelease = null;
+            Check(await CoverLoadQueue.EnqueueAsync(relocating, default) is WriteableBitmap && File.Exists(relocThumb),
+                "fresh online read after A -> B -> A relocation publishes into root A");
+
+            // Oversized (> 8 MiB) raw online cache file must be rejected by TryReadThumbnailAsync.
+            string oversizedRaw = WinUIMusicPlayer.Services.WebDav.WebDavCachePaths.Cover(rootA, keyD);
+            Directory.CreateDirectory(Path.GetDirectoryName(oversizedRaw)!);
+            using (var stream = File.Create(oversizedRaw))
+                stream.SetLength(CoverEncodedData.OnlineCatalogCoverLimit + 1024);
+            int beforeOversized = Volatile.Read(ref onlineReads);
+            var oversizedResult = await CoverLoadQueue.EnqueueAsync(new Music { Id = 0, SourceId = 1, Path = "oversized", ImageHash = keyD }, default);
+            Check(oversizedResult is null && Volatile.Read(ref onlineReads) == beforeOversized + 1,
+                "online thumbnail reader skips cached raw files exceeding OnlineCatalogCoverLimit");
+
+            allowed[keyA] = "";
+            int readsBeforeRevoke = Volatile.Read(ref onlineReads);
+            Check(await CoverLoadQueue.EnqueueAsync(online, default) is null && Volatile.Read(ref onlineReads) == readsBeforeRevoke,
+                "revoked online cover rejects both memory and disk thumbnail caches without touching origin");
+        }
+        finally
+        {
+            readRelease?.TrySetResult();
+            webDav.TestValidateOnlineKey = null;
+            webDav.TestOnlineRead = null;
+            ToolUtils.TestRead = null;
+        }
+    }
+
+    private async Task CheckViewportTargetedHostNotifyAsync(ContentControl frame)
+    {
+        var content = new StackPanel { Height = 600 };
+        var scroll = new ScrollViewer { Width = 240, Height = 160, Content = content };
+        frame.Content = scroll;
+        try
+        {
+            await Until(() => scroll.IsLoaded && scroll.ActualHeight > 0, "viewport host scroll loaded");
+            ScrollContentPresenter? presenter = null;
+            var queue = new Queue<DependencyObject>();
+            queue.Enqueue(scroll);
+            while (queue.Count > 0 && presenter is null)
+            {
+                var node = queue.Dequeue();
+                if (node is ScrollContentPresenter found) { presenter = found; break; }
+                for (int i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+                    queue.Enqueue(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, i));
+            }
+            Check(presenter is not null, "found ScrollContentPresenter for host notification test");
+            var viewport = CoverScrollViewport.Get(presenter!, scroll);
+            int firstCalls = 0, secondCalls = 0;
+            Action first = () => Interlocked.Increment(ref firstCalls);
+            Action second = () => Interlocked.Increment(ref secondCalls);
+            try
+            {
+                viewport.ObserveHost(first, scroll.XamlRoot?.Content);
+                content.Children.Add(new Border { Height = 40 });
+                await Until(() => Volatile.Read(ref firstCalls) >= 1, "first host listener notified once");
+                await Task.Delay(50);
+                int settledFirst = Volatile.Read(ref firstCalls);
+
+                viewport.ObserveHost(second, scroll.XamlRoot?.Content);
+                content.Children.Add(new Border { Height = 40 });
+                await Until(() => Volatile.Read(ref secondCalls) >= 1, "second host listener notified once");
+                await Task.Delay(50);
+                Check(Volatile.Read(ref firstCalls) == settledFirst && Volatile.Read(ref secondCalls) == 1,
+                    $"attaching a sibling cover notifies only the new listener (first={Volatile.Read(ref firstCalls)} vs {settledFirst}, second={Volatile.Read(ref secondCalls)})");
+
+                viewport.Invalidate(includeHostListeners: true);
+                await Until(() => Volatile.Read(ref firstCalls) > settledFirst && Volatile.Read(ref secondCalls) >= 2,
+                    "explicit host invalidation still broadcasts to every listener");
+
+                int[] batchCalls = new int[64];
+                var batchListeners = new Action[batchCalls.Length];
+                for (int i = 0; i < batchCalls.Length; i++)
+                {
+                    int index = i;
+                    batchListeners[i] = () => Interlocked.Increment(ref batchCalls[index]);
+                }
+                int extraCalls = 0;
+                Action extra = () => Interlocked.Increment(ref extraCalls);
+                try
+                {
+                    for (int i = 0; i < batchListeners.Length; i++)
+                        viewport.ObserveHost(batchListeners[i], scroll.XamlRoot?.Content);
+                    content.Children.Add(new Border { Height = 20 });
+                    await Until(() => batchCalls.All(c => Volatile.Read(ref c) >= 1), "batch host listeners notified");
+                    await Task.Delay(50);
+                    int[] settledBatch = batchCalls.ToArray();
+
+                    viewport.ObserveHost(extra, scroll.XamlRoot?.Content);
+                    content.Children.Add(new Border { Height = 20 });
+                    await Until(() => Volatile.Read(ref extraCalls) == 1, "single post-batch listener notified");
+                    await Task.Delay(50);
+                    Check(batchCalls.Select((c, i) => c == settledBatch[i]).All(ok => ok) && Volatile.Read(ref extraCalls) == 1,
+                        "attaching after a large batch notifies only the new listener");
+                }
+                finally
+                {
+                    viewport.ForgetHost(extra);
+                    foreach (var listener in batchListeners) viewport.ForgetHost(listener);
+                }
+            }
+            finally
+            {
+                viewport.ForgetHost(first);
+                viewport.ForgetHost(second);
+            }
+        }
+        finally
+        {
+            frame.Content = null;
+        }
+    }
+
+    private Task CheckDiscoverBitmapPoolAsync()
+    {
+        var page = new Page();
+        LibraryCoverScope.SetDiscoverActive(page, true);
+        var scope = LibraryCoverScope.Find(page)!;
+        try
+        {
+            Check(scope.IsDiscover && scope.IsActive, "SetDiscoverActive marks the page scope as Discover");
+            var card = new WriteableBitmap(320, 320);
+            var oversize = new WriteableBitmap(513, 513);
+            scope.ReturnBitmap(card);
+            scope.ReturnBitmap(oversize);
+            Check(ReferenceEquals(scope.TakeBitmap(320, 320), card) && scope.TakeBitmap(513, 513) is null,
+                "Discover bitmap pool reuses 320px card bitmaps and rejects oversize ones");
+            scope.ReturnBitmap(card);
+            LibraryCoverScope.SetDiscoverActive(page, false);
+            LibraryCoverScope.SetDiscoverActive(page, true);
+            Check(scope.TakeBitmap(320, 320) is null, "leaving Discover clears pooled bitmaps");
+        }
+        finally { LibraryCoverScope.SetDiscoverActive(page, false); }
+        return Task.CompletedTask;
+    }
+
     private async Task CheckQueueAllocationAsync(byte[] artwork)
     {
         var music = QueuedCover(7000, "warm-fixture");
@@ -617,33 +1092,65 @@ public sealed partial class App
 
     private async Task CheckQueueShutdownAsync(byte[] png)
     {
+        var webDav = Services.GetRequiredService<WinUIMusicPlayer.Services.WebDavLibraryService>();
         var release = Signal();
+        var validationStarted = Signal();
+        var validationCanceled = Signal();
         int reads = 0;
+        int validationCalls = 0;
         ToolUtils.TestRead = async (request, _) =>
         {
             Interlocked.Increment(ref reads);
             await release.Task;
             return new CoverData(png, request);
         };
+        webDav.TestValidateOnlineKey = async (_, token) =>
+        {
+            Interlocked.Increment(ref validationCalls);
+            validationStarted.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, token);
+                return null;
+            }
+            catch (OperationCanceledException)
+            {
+                validationCanceled.TrySetResult();
+                throw;
+            }
+        };
         var running = Enumerable.Range(8000, 4).Select(id =>
             CoverLoadQueue.EnqueueAsync(new Music { Id = id, Path = id.ToString() }, default)).ToArray();
+        var onlinePending = CoverLoadQueue.EnqueueAsync(
+            new Music { Id = 0, SourceId = 1, Path = "shutdown-online", ImageHash = "od2_" + new string('e', 64) }, default);
         try
         {
             await Until(() => Volatile.Read(ref reads) == 4, "all local cover workers in flight");
+            await validationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
             var queued = CoverLoadQueue.EnqueueAsync(new Music { Id = 8500, Path = "shutdown-pending" }, default);
             var elapsed = Stopwatch.StartNew();
             var shutdown = CoverLoadQueue.ShutdownAsync();
             await Task.Delay(25);
+            int validationsBeforePostStop = Volatile.Read(ref validationCalls);
             Check(!shutdown.IsCompleted && await Canceled(queued) &&
-                await CoverLoadQueue.EnqueueAsync(QueuedCover(8600), default) is null,
-                "shutdown keeps the UI responsive, cancels queued work and prevents restart");
+                await CoverLoadQueue.EnqueueAsync(QueuedCover(8600), default) is null &&
+                await CoverLoadQueue.EnqueueAsync(
+                    new Music { Id = 0, SourceId = 1, Path = "after-stop-online", ImageHash = "od2_" + new string('f', 64) }, default) is null &&
+                Volatile.Read(ref validationCalls) == validationsBeforePostStop,
+                "shutdown keeps the UI responsive, cancels queued work and prevents local or online restart");
+            await validationCanceled.Task.WaitAsync(TimeSpan.FromSeconds(5));
             await shutdown.WaitAsync(TimeSpan.FromSeconds(5));
             Check(elapsed.Elapsed < TimeSpan.FromSeconds(5) && reads == 4,
-                $"shutdown waited once for four stalled workers ({elapsed.Elapsed.TotalMilliseconds:N0} ms)");
+                $"shutdown waited once for four stalled workers and drained online validation ({elapsed.Elapsed.TotalMilliseconds:N0} ms)");
         }
-        finally { release.TrySetResult(); }
+        finally
+        {
+            release.TrySetResult();
+            webDav.TestValidateOnlineKey = null;
+        }
         await CoverLoadQueue.ShutdownAsync();
-        Check((await Task.WhenAll(running.Select(Canceled))).All(value => value), "shutdown cancels every active waiter");
+        Check((await Task.WhenAll(running.Select(Canceled))).All(value => value) && await Canceled(onlinePending),
+            "shutdown cancels every active local and online waiter");
     }
 
     private static byte ReadGreen(WriteableBitmap bitmap)

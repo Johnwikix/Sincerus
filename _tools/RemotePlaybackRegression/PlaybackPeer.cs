@@ -8,13 +8,35 @@ internal sealed class PlaybackPeer : IAsyncDisposable
     private readonly Task _server;
     private readonly Dictionary<Guid, string> _locations = [];
     private StreamPhase _phase = StreamPhase.Playing;
+    public volatile bool BufferOnPlay;
+    public volatile bool RejectPause;
+    public volatile string? ControlFailure;
+    public volatile bool RejectPrepare;
+    public StreamPhase CompleteBuffering()
+    {
+        lock (_locations)
+        {
+            BufferOnPlay = false;
+            if (_phase == StreamPhase.Buffering) _phase = StreamPhase.Playing;
+            return _phase;
+        }
+    }
     public int Prepares;
     public long LastPreparePositionMs;
     public Action? StopBarrier;
+    public Action? StatusBarrier;
     public PlaybackSource? LastSource { get; private set; }
     public Guid Current;
     public PlaybackPeer() => _server = Task.Run(ServeAsync);
     public void FailDecoder() => _phase = StreamPhase.Failed;
+    public void EndTrack()
+    {
+        lock (_locations)
+        {
+            _phase = StreamPhase.Ended;
+            SetPosition(60000);
+        }
+    }
     public void SetPosition(long positionMs) => Interlocked.Exchange(ref _positionMs, positionMs);
     private long _positionMs;
     public async Task<byte[]> ReadAsync(long start, long end)
@@ -37,6 +59,7 @@ internal sealed class PlaybackPeer : IAsyncDisposable
     {
         var command = System.Text.Json.JsonSerializer.Deserialize(payload, StreamingJson.Default.StreamCommand)!;
         if (command.Method == "stop") Volatile.Read(ref StopBarrier)?.Invoke();
+        StreamReply reply;
         lock (_locations)
         {
             if (command.Method == "prepare")
@@ -48,17 +71,26 @@ internal sealed class PlaybackPeer : IAsyncDisposable
                 Prepares++;
                 LastPreparePositionMs = command.PositionMs;
             }
-            if (command.Method == "pause") _phase = StreamPhase.Paused;
-            if (command.Method == "play") _phase = StreamPhase.Playing;
-            var reply = new StreamReply
+            bool accepted = (command.Method != "pause" || !RejectPause) && (command.Method != "prepare" || !RejectPrepare);
+            // Keep the status pipe at its previous sample so a poll cannot mask a failed command reply.
+            string? error = command.Method is "pause" or "play" ? ControlFailure : null;
+            if (error is null && accepted)
             {
-                RequestId = command.RequestId, SessionId = command.SessionId, Accepted = true,
-                Phase = _phase, WantsPlay = _phase == StreamPhase.Playing, DurationMs = 60000,
+                if (command.Method == "pause") _phase = StreamPhase.Paused;
+                if (command.Method == "play") _phase = BufferOnPlay ? StreamPhase.Buffering : StreamPhase.Playing;
+            }
+            reply = new StreamReply
+            {
+                RequestId = command.RequestId, SessionId = command.SessionId, Accepted = accepted,
+                Phase = error is null ? _phase : StreamPhase.Failed, Error = error,
+                WantsPlay = _phase is StreamPhase.Playing or StreamPhase.Buffering, DurationMs = 60000,
                 CanSeek = LastSource?.CanSeek == true,
                 PositionMs = command.Method == "prepare" ? command.PositionMs : Interlocked.Read(ref _positionMs)
             };
-            return new(MessageTypeId.Success, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(reply, StreamingJson.Default.StreamReply));
         }
+        // Status and transport use independent pipe connections. Hold only the captured response.
+        if (command.Method == "status") Interlocked.Exchange(ref StatusBarrier, null)?.Invoke();
+        return new(MessageTypeId.Success, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(reply, StreamingJson.Default.StreamReply));
     }
     public async ValueTask DisposeAsync() { _stop.Cancel(); await _server; _stop.Dispose(); }
 }

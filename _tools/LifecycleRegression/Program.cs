@@ -91,6 +91,38 @@ foreach (bool failCancellation in new[] { true, false })
 }
 Console.WriteLine("PASS: throwing cancellation callbacks and lifecycle subscribers cannot strand shutdown.");
 
+// 插件首扫在远端消费者构造前启动；中途失败也要等待底层退出，消费者失败不能跳过提供者。
+foreach (bool ready in new[] { false, true })
+{
+    var lifecycle = new AppLifecycle();
+    lifecycle.TransitionTo(AppPhase.Initializing);
+    var shutdown = new ShutdownCoordinator(lifecycle, NullLogger<ShutdownCoordinator>.Instance);
+    var order = new List<string>();
+    var drain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    shutdown.RegisterProviderStop(async () =>
+    {
+        order.Add("plugin");
+        await drain.Task;
+        order.Add("drained");
+    });
+    if (ready)
+    {
+        shutdown.RegisterProviderStop(() => { order.Add("discovery"); throw new IOException("stop failure"); });
+        shutdown.RegisterStop(() => { order.Add("consumer"); return Task.CompletedTask; });
+        lifecycle.TransitionTo(AppPhase.Ready);
+    }
+    else lifecycle.TransitionTo(AppPhase.Failed);
+    shutdown.RegisterSave(() => { order.Add("save"); return Task.CompletedTask; });
+    shutdown.RegisterCleanup(() => order.Add("cleanup"));
+    var exit = shutdown.ShutdownAsync();
+    Check(!exit.IsCompleted && order[^1] == "plugin", "Plugin drain must be awaited even during startup failure");
+    drain.SetResult();
+    Check(await exit && !await shutdown.ShutdownAsync(), "Provider shutdown must have one owner");
+    Check(string.Join(',', order) == (ready ? "consumer,discovery,plugin,drained,save,cleanup" : "plugin,drained,cleanup"),
+        "Source providers must outlive consumers, but stop before final save");
+}
+Console.WriteLine("PASS: startup failure and normal shutdown drain plugin providers once after their consumers.");
+
 var life = new AppLifecycle();
 var state = new AppViewModel { CurrentPlayingMusic = new(1), CurrentPlayingList = [new(1), new(2)] };
 int created = 0;

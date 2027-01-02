@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -15,13 +16,24 @@ internal sealed class LibraryCoverScope
 
     internal static LibraryCoverScope? Find(Page page) => Scopes.TryGetValue(page, out var scope) ? scope : null;
 
-    internal static void SetActive(Page page, bool active)
+    internal static void SetActive(Page page, bool active) =>
+        Scopes.GetValue(page, static _ => new LibraryCoverScope()).SetActive(active);
+
+    internal static void SetPlaylistActive(Page page, bool active) =>
+        Scopes.GetValue(page, static _ => new LibraryCoverScope { IsPlaylist = true }).SetActive(active);
+
+    internal static void SetDiscoverActive(Page page, bool active) =>
+        Scopes.GetValue(page, static _ => new LibraryCoverScope { IsDiscover = true }).SetActive(active);
+
+    internal bool IsPlaylist { get; private init; }
+    internal bool IsDiscover { get; private init; }
+
+    private void SetActive(bool active)
     {
-        var scope = Scopes.GetValue(page, static _ => new LibraryCoverScope());
-        if (scope.IsActive == active) return;
-        scope.IsActive = active;
-        if (!active) scope.StopDeferring();
-        scope.Changed?.Invoke();
+        if (IsActive == active) return;
+        IsActive = active;
+        if (!active) StopDeferring();
+        Changed?.Invoke();
     }
 
     // A single jump or normal wheel scrolling should show covers immediately. While
@@ -89,8 +101,62 @@ internal sealed class LibraryCoverScope
         _deferred.Clear();
     }
 
+    // Only the page's UI thread rents detached, exclusively owned bitmaps. No content
+    // is cached here. The queue validates the source and rewrites every pixel on reuse.
+    private readonly record struct Spare(WriteableBitmap Bitmap, int Width, int Height)
+    {
+        internal int Bytes => Width * Height * 4;
+    }
+
+    private List<Spare>? _spares;
+    private int _spareBytes;
+
+    internal void ReturnBitmap(WriteableBitmap bitmap)
+    {
+        if (!IsActive) return;
+        int width = bitmap.PixelWidth;
+        int height = bitmap.PixelHeight;
+        // One row of artist cards, a Discover viewport across card/row sizes, or a playlist viewport across grid/list sizes.
+        int maxDimension = IsPlaylist || IsDiscover ? 512 : 256;
+        if (width > maxDimension || height > maxDimension) return;
+        int maxCount = IsPlaylist ? 48 : IsDiscover ? 12 : 8;
+        int maxBytes = (IsPlaylist ? 8 : IsDiscover ? 4 : 2) * 1024 * 1024;
+        var spare = new Spare(bitmap, width, height);
+        var spares = _spares ??= new(maxCount);
+        while (spares.Count >= maxCount || _spareBytes + spare.Bytes > maxBytes)
+        {
+            _spareBytes -= spares[0].Bytes;
+            spares.RemoveAt(0);
+        }
+        spares.Add(spare);
+        _spareBytes += spare.Bytes;
+    }
+
+    internal WriteableBitmap? TakeBitmap(int width, int height)
+    {
+        if (!IsActive || _spares is null) return null;
+        // Keep nonmatching sizes for the next tile. Compare managed dimensions
+        // instead of calling into WinRT for every candidate.
+        for (int i = _spares.Count - 1; i >= 0; i--)
+        {
+            var spare = _spares[i];
+            if (spare.Width != width || spare.Height != height) continue;
+            _spares.RemoveAt(i);
+            _spareBytes -= spare.Bytes;
+            return spare.Bitmap;
+        }
+        return null;
+    }
+
+    internal void ClearBitmaps()
+    {
+        _spares?.Clear();
+        _spareBytes = 0;
+    }
+
     private void StopDeferring()
     {
+        ClearBitmaps();
         _viewer = null;
         _deferred.Clear();
         if (_resume is null) return;

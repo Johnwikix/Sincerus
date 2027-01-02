@@ -13,9 +13,11 @@ using WinUIMusicPlayer.Model;
 
 namespace WinUIMusicPlayer.View.Controls
 {
+    public sealed class DownloadBadge : UserControl { public Music? Music { get; set; } }
     public sealed class EmptyLibraryControl : ContentControl { }
     public sealed class TrackBadges : ContentControl
     {
+        internal void ReleaseTextLayout() { }
         public static readonly DependencyProperty MusicProperty = DependencyProperty.Register(nameof(Music), typeof(Music), typeof(TrackBadges), new PropertyMetadata(null));
         public Music Music { get => (Music)GetValue(MusicProperty); set => SetValue(MusicProperty, value); }
         public Thickness BadgePadding { get; set; }
@@ -45,6 +47,8 @@ namespace WinUIMusicPlayer.Utils
         public static string FolderChevronGlyph(bool expanded) => expanded ? "\uE70D" : "\uE76C";
         public static double MusicRowOpacity(bool value) => value ? 1 : .45;
         public static string IsExistOnDeviceGlyphConverter(int value) => "";
+        public static string FavoriteActionName(Music? music, bool active) => music?.Title ?? "";
+        public static string FavoriteStateGlyph(Music? music, bool active) => FavouriteGlyphConverter(active);
         public static string FavouriteGlyphConverter(bool value) => value ? "\uEB51" : "\uEB52";
         public static Visibility BoolToVisibilityConverter(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
         public static string TimeSpanToTextConverter(TimeSpan value) => value.ToString();
@@ -70,14 +74,16 @@ namespace WinUIMusicPlayer.Utils
         internal static bool Hold { get; set; }
         internal static readonly List<CancellationToken> HeldTokens = [];
         internal static readonly List<(string Hash, CancellationToken Token)> HeldRequests = [];
-        internal readonly record struct CoverArtwork(ImageSource? Source, Windows.UI.Color EdgeColor, CoverRequest? Version, bool IsFallback = false);
+        internal readonly record struct CoverArtwork(ImageSource? Source, Windows.UI.Color EdgeColor, CoverRequest? Version,
+            bool IsFallback = false, int PixelWidth = 0, int PixelHeight = 0);
         internal static event Action? CoverSizeChanged { add { } remove { } }
         internal static int CoverSize => 24;
         internal static int GetPhysicalSize(double width, double height, double scale, int minimum) =>
             Math.Max(minimum, (int)Math.Ceiling(Math.Max(width, height) * scale));
 
         internal static async Task<CoverArtwork> EnqueueVisibleAsync(CoverRequest version, DispatcherQueue queue,
-            CancellationToken token, int size, bool prioritize, bool readColor, bool foreground = false)
+            CancellationToken token, int size, bool prioritize, bool readColor, bool foreground = false, bool thumbnailOnly = false,
+            LibraryCoverScope? bitmapPool = null)
         {
             Events.Add(new(Stopwatch.GetTimestamp(), version.Id, size, "request", version.ImageHash));
             if (Hold)
@@ -97,12 +103,12 @@ namespace WinUIMusicPlayer.Utils
                 using var pixels = source.PixelBuffer.AsStream();
                 var data = new byte[size * size * 4];
                 Array.Fill(data, (byte)216);
-                data[0] = (byte)(version.Id % 251);
+                data[0] = version.ArtistImagePath is null ? (byte)(version.Id % 251) : (byte)254;
                 for (int i = 3; i < data.Length; i += 4) data[i] = 255;
                 pixels.Write(data);
                 source.Invalidate();
                 Events.Add(new(Stopwatch.GetTimestamp(), version.Id, size, "complete", version.ImageHash));
-                return new CoverArtwork(source, Colors.Red, version);
+                return new CoverArtwork(source, Colors.Red, version, PixelWidth: size, PixelHeight: size);
             }
             catch (OperationCanceledException)
             {

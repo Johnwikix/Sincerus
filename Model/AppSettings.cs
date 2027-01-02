@@ -43,6 +43,7 @@ namespace WinUIMusicPlayer.Model
         //public static bool IsDarkMode { get; set; } = false;
         public static string LocalLyricsFormatOrder { get; set; } = "krc,qrc,lrc,ttml";
         public static string LyricsSourceOrder { get; set; } = LyricsSourcePriority.DefaultOrder;
+        public static volatile OnlineLyricsPreference[] OnlineLyricsProviders = [];
         public static bool IsAutoLyricsEnabled { get; set; } = true;
         public static bool AutoSeparateLyricTranslation { get; set; } = true;
         public static bool IsLyricsTranslationEnabled { get; set; } = true;
@@ -108,42 +109,34 @@ namespace WinUIMusicPlayer.Model
         //public static double GlobalFontSize { get; set; } = 32;
         public static bool IsUpdateBackDrop { get; set; } = false;
         //public static CanvasHorizontalAlignment LyricsAlignment { get; set; } = CanvasHorizontalAlignment.Left;
-        public static string MusicCoverCache { get; set; } = System.IO.Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path, "MusicCoverCache");
+        private static long _cacheRevision;
+        internal static long CacheRevision => System.Threading.Interlocked.Read(ref _cacheRevision);
+        // Sorting and formatting do not require package storage. Resolve the default only when a
+        // caller reads the cover directory before settings supply it. A concurrent setter wins.
+        public static string MusicCoverCache
+        {
+            get => System.Threading.LazyInitializer.EnsureInitialized(ref field, static () =>
+                System.IO.Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path, "MusicCoverCache"));
+            set
+            {
+                if (string.Equals(field, value, StringComparison.OrdinalIgnoreCase)) return;
+                field = value;
+                System.Threading.Interlocked.Increment(ref _cacheRevision);
+            }
+        }
         public static ImageSwitchType ImageSwitchType = ImageSwitchType.ScaleInOut;
         public static bool EnableGlobalHotKey { get; set; } = false;
         private static string _artistSplitSymbols = ", ; / 、 & feat. :";
-        private static string[] _artistSplitters = ParseArtistSplitSymbols(_artistSplitSymbols);
+        private static string[] _artistSplitters = WinUIMusicPlayer.Utils.ArtistNameParser.ParseArtistSplitSymbols(_artistSplitSymbols);
         public static string ArtistSplitSymbols
         {
             get => _artistSplitSymbols;
             set
             {
                 _artistSplitSymbols = value ?? string.Empty;
-                _artistSplitters = ParseArtistSplitSymbols(_artistSplitSymbols);
+                _artistSplitters = WinUIMusicPlayer.Utils.ArtistNameParser.ParseArtistSplitSymbols(_artistSplitSymbols);
             }
         }
         public static string[] ArtistSplitters => _artistSplitters;
-        private static string[] ParseArtistSplitSymbols(string symbols)
-        {
-            if (string.IsNullOrWhiteSpace(symbols))
-                return [];
-
-            var list = new List<string>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var segment in symbols.Split(','))
-            {
-                if (segment.Length == 0)
-                {
-                    if (seen.Add(",")) list.Add(",");
-                    continue;
-                }
-                foreach (var token in segment.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (seen.Add(token)) list.Add(token);
-                }
-            }
-            return list.ToArray();
-        }
-
     }
 }

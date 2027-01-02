@@ -36,7 +36,8 @@ internal static unsafe partial class Program
                         "Long track opened next decoder at its start");
                     // The watchdog check itself must not allocate a work item or a request snapshot.
                     var tick = (Action)typeof(PlaybackEngine).GetMethod("PrepareGaplessIfDue", Private)!.CreateDelegate(typeof(Action), engine);
-                    tick();
+                    // Warm tiered compilation and the monitor's adaptive spin path before sampling.
+                    for (int i = 0; i < 20000; i++) tick();
                     long before = GC.GetAllocatedBytesForCurrentThread();
                     for (int i = 0; i < 1000; i++) tick();
                     Require(GC.GetAllocatedBytesForCurrentThread() == before, "Waiting-window checks allocated");
@@ -214,7 +215,7 @@ internal static unsafe partial class Program
     {
         var engine = Engine("WasapiShared");
         using var incompatible = Source(engine, RenderKind.Pcm, 44100);
-        // Measure managed allocations on the opening thread only, after warming the native decoder.
+        // Include the committed native PCM ring in addition to the opening thread's managed allocations.
         Measure(requireCompatible: false);
         Measure(requireCompatible: true);
         long unrestricted = Measure(requireCompatible: false);
@@ -230,6 +231,15 @@ internal static unsafe partial class Program
                 requiredPcmFormat: requireCompatible ? incompatible : null);
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             Require((session == null) == requireCompatible, "Fixture returned an unexpected decoder format");
+            if (session != null)
+            {
+                var ring = (PcmRing)typeof(Session).GetField("_pcmRing", Private)!.GetValue(session)!;
+                if (typeof(FrameRingBase<double>).GetField("_nativeBuffer", Private)!.GetValue(ring) is AudioRingMemory<double> memory)
+                {
+                    Require(!memory.IsInvalid && !memory.IsClosed, "uncommitted PCM ring");
+                    allocated += (long)ring.CapacityFrames * session.Channels * sizeof(double);
+                }
+            }
             return allocated;
         }
     }

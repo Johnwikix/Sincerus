@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using System;
 using System.ComponentModel;
+using System.Threading.Tasks;
 using Windows.UI.ViewManagement;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Utils;
@@ -119,20 +120,34 @@ public sealed partial class ListeningReportPage : Page, IBrowsePage
         }
     }
 
-    private async void Export_Click(object sender, RoutedEventArgs e)
+    private async void Export_Click(object sender, RoutedEventArgs e) => await ShowPreviewAsync();
+
+    internal async Task ShowPreviewAsync()
     {
-        if (!ViewModel.CanPreview || PreviewDialog is not null) return;
-        var dialog = new ListeningReportPreviewDialog(ViewModel) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
-        PreviewDialog = dialog;
+        if (!IsLoaded || XamlRoot is not { } root || !ViewModel.CanPreview || PreviewDialog is not null) return;
         try
         {
-            ViewModel.BeginPreview(dialog.CaptureAsync);
-            await dialog.ShowWithLayoutAsync();
+            var dialog = new ListeningReportPreviewDialog(ViewModel) { RequestedTheme = ActualTheme };
+            PreviewDialog = dialog;
+            try
+            {
+                dialog.AttachRoot(root);
+                ViewModel.BeginPreview(dialog.CaptureAsync);
+                await dialog.ShowWithLayoutAsync();
+            }
+            finally
+            {
+                try { dialog.ReleasePreview(root); }
+                finally { ViewModel.EndPreview(); }
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The XamlRoot may already host a modal dialog when the queued click arrives.
+            App.GetLogger<ListeningReportPage>().LogError(ex, "听歌报告预览对话框异常");
         }
         finally
         {
-            ViewModel.EndPreview();
-            dialog.ReleasePreview();
             PreviewDialog = null;
         }
     }

@@ -29,6 +29,23 @@ try
     var defaults = JsonSerializer.Deserialize("{}", SettingsJsonContext.Default.SaveSettings)!;
     Check(!defaults.PlaybackHdrEnabled && defaults.PlaybackHdrReferenceWhiteNits == 300 && defaults.PlaybackHdrPeakNits == 600,
         "Missing HDR keys must preserve SDR and the default brightness values.");
+    Check(defaults.OnlineLyricsProviders.Length == 0, "Legacy settings keep built-in provider defaults.");
+    Check(defaults.OnlinePlaybackQuality == OnlineAudioQuality.Auto, "Legacy settings default online playback quality to auto.");
+    foreach (string q in OnlineAudioQuality.Options)
+    {
+        var qualitySettings = new SaveSettings { OnlinePlaybackQuality = q };
+        var qualityRoundTrip = JsonSerializer.Deserialize(
+            JsonSerializer.Serialize(qualitySettings, SettingsJsonContext.Default.SaveSettings),
+            SettingsJsonContext.Default.SaveSettings)!;
+        Check(qualityRoundTrip.OnlinePlaybackQuality == q, $"Online playback quality '{q}' must survive restart.");
+    }
+    var invalidQuality = JsonSerializer.Deserialize("""{"OnlinePlaybackQuality":"unknown-tier"}""", SettingsJsonContext.Default.SaveSettings)!;
+    Check(invalidQuality.OnlinePlaybackQuality == OnlineAudioQuality.Auto, "Unknown online playback quality must fall back to auto.");
+    var onlineOrder = new SaveSettings { OnlineLyricsProviders = [new("plugin.a", true, "manifest"), new("qq-word", false)] };
+    var restoredOrder = JsonSerializer.Deserialize(JsonSerializer.Serialize(onlineOrder, SettingsJsonContext.Default.SaveSettings),
+        SettingsJsonContext.Default.SaveSettings)!;
+    Check(onlineOrder.OnlineLyricsProviders.SequenceEqual(restoredOrder.OnlineLyricsProviders),
+        "Online lyrics provider order, opt-in and disabled providers survive settings serialization.");
     var legacyHdr = JsonSerializer.Deserialize("""{"PlaybackHdrEnabled":true,"PlaybackHdrPeakNits":420}""", SettingsJsonContext.Default.SaveSettings)!;
     Check(legacyHdr.PlaybackHdrEnabled && legacyHdr.PlaybackHdrPeakNits == 420 && legacyHdr.PlaybackHdrReferenceWhiteNits == 300, "Legacy peak was lost.");
     var previousPlaybackSettings = JsonSerializer.Deserialize(
@@ -58,6 +75,31 @@ try
     var oldStartup = await AtomicSettingsFile.LoadAsync(oldStartupPath, SettingsJsonContext.Default.SaveSettings,
         SaveSettings.CreateForNewUser, SaveSettings.CreateForNewUser);
     Check(oldStartup.DefaultEntry == "AddFolder", "Existing files retain their old default even when the missing-file factory selects Home.");
+    Check(firstStartup is { PlaylistViewMode: "Grid", PlaylistSortMode: "Added" },
+        "A brand-new profile starts in grid view and local insertion order.");
+    Check(oldStartup is { PlaylistViewMode: "Grid", PlaylistSortMode: "Custom" },
+        "Existing profiles keep their manual playlist order.");
+    var unknown = JsonSerializer.Deserialize(
+        """{"PlaylistViewMode":"Future","PlaylistSortMode":"Future","DefualtPlayList":"album"}""",
+        SettingsJsonContext.Default.SaveSettings)!;
+    Check(unknown is { PlaylistViewMode: "Grid", PlaylistSortMode: "Custom", DefaultPlayList: "album" },
+        "Unknown playlist fields fall back independently of the startup tab.");
+    var partial = JsonSerializer.Deserialize("""{"PlaylistViewMode":"List","PlaylistSortMode":null}""",
+        SettingsJsonContext.Default.SaveSettings)!;
+    Check(partial is { PlaylistViewMode: "List", PlaylistSortMode: "Custom" },
+        "An invalid sort must not discard a valid layout.");
+    foreach (string layout in new[] { "Grid", "List" })
+    foreach (string order in new[] { "Added", "NameAsc", "NameDesc", "Custom" })
+    {
+        unknown.PlaylistViewMode = layout;
+        unknown.PlaylistSortMode = order;
+        await AtomicSettingsFile.WriteAsync(oldStartupPath, JsonSerializer.SerializeToUtf8Bytes(unknown, SettingsJsonContext.Default.SaveSettings));
+        var restored = await AtomicSettingsFile.LoadAsync(oldStartupPath, SettingsJsonContext.Default.SaveSettings,
+            SaveSettings.CreateForNewUser, SaveSettings.CreateForNewUser);
+        Check(restored.PlaylistViewMode == layout && restored.PlaylistSortMode == order && restored.DefaultPlayList == "album",
+            $"Playlist layout {layout} and order {order} survive restart independently of the startup tab.");
+    }
+    Console.WriteLine("PASS: playlist upgrade defaults, unknown fields and eight layout/order combinations.");
     Check(SaveSettings.CreateForNewUser().DefaultEntry == "Home", "First startup must use Home.");
     Check(defaults.DefaultEntry == "AddFolder", "Existing settings without the old entry key retain their previous default.");
     foreach (string entry in new[] { "AddFolder", "MusicBrowse", "PlayLists", "Stats", "Home" })

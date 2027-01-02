@@ -9,7 +9,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.Windows.Storage.Pickers;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 using WinUIMusicPlayer.Utils;
 
 namespace WinUIMusicPlayer.Services;
@@ -119,6 +121,38 @@ internal static class ListeningReportImages
         return (await picker.PickSaveFileAsync().AsTask(token))?.Path;
     }
 
+    private static async Task EncodePngAsync(IRandomAccessStream output, SoftwareBitmap bitmap)
+    {
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output).AsTask().ConfigureAwait(false);
+        encoder.SetSoftwareBitmap(bitmap);
+        // 分数缩放可能使取整后的位图短一两个像素，编码时补足固定 PNG 画幅。
+        if (bitmap.PixelWidth != Width || bitmap.PixelHeight != Height)
+        {
+            encoder.BitmapTransform.ScaledWidth = Width;
+            encoder.BitmapTransform.ScaledHeight = Height;
+        }
+        await encoder.FlushAsync().AsTask().ConfigureAwait(false);
+    }
+
+    internal static async Task CopyAsync(SoftwareBitmap bitmap, Action<DataPackage> publish, CancellationToken token)
+    {
+        using var stream = new InMemoryRandomAccessStream();
+        await Task.Run(() => EncodePngAsync(stream, bitmap), token);
+        token.ThrowIfCancellationRequested();
+
+        // 只在 UI 线程发布。包持有独立的流引用，关闭编码流后仍可按需读取。
+        stream.Seek(0);
+        var package = new DataPackage();
+        package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream.CloneStream()));
+        publish(package);
+    }
+
+    internal static void PublishClipboard(DataPackage package)
+    {
+        Clipboard.SetContent(package);
+        Clipboard.Flush();
+    }
+
     internal static async Task SaveAsync(string path, SoftwareBitmap bitmap, CancellationToken token)
     {
         string temporary = Path.Combine(Path.GetDirectoryName(path)!, $".{Guid.NewGuid():N}.part");
@@ -129,15 +163,7 @@ internal static class ListeningReportImages
                 FileShare.None, 1, FileOptions.Asynchronous))
             using (var output = file.AsRandomAccessStream())
             {
-                var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output).AsTask().ConfigureAwait(false);
-                encoder.SetSoftwareBitmap(bitmap);
-                // 分数缩放可能使取整后的位图短一两个像素，编码时补足固定 PNG 画幅。
-                if (bitmap.PixelWidth != Width || bitmap.PixelHeight != Height)
-                {
-                    encoder.BitmapTransform.ScaledWidth = Width;
-                    encoder.BitmapTransform.ScaledHeight = Height;
-                }
-                await encoder.FlushAsync().AsTask().ConfigureAwait(false);
+                await EncodePngAsync(output, bitmap).ConfigureAwait(false);
             }
             token.ThrowIfCancellationRequested();
             // 同目录重命名提交，原文件保持完整直到编码成功。

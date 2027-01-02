@@ -24,6 +24,9 @@ internal static unsafe partial class Program
             using (var client = PipeCommandClient.ConnectAsync("OriginalSound_Audio_Control_v2_" + scope, timeout.Token).GetAwaiter().GetResult())
             {
                 byte[] response = new byte[IpcConstants.MaxResponseSize];
+                var idle = client.RequestAsync(CommandId.Resume, [], response).GetAwaiter().GetResult();
+                Require(idle.Type == MessageTypeId.PlayState && idle.Length == BinarySerializer.PlayStateResponseSize
+                    && !BinarySerializer.ReadPlayStateResponse(response).IsPlaying, "Resume without an input must stay idle");
                 string cacheRoot = Path.Combine(AppContext.BaseDirectory, "ipc-cache", string.Join(Path.DirectorySeparatorChar,
                     Enumerable.Repeat(new string('音', 64), 12)));
                 byte[] settings = new byte[BinarySerializer.IpcSettingSize + 4 + System.Text.Encoding.UTF8.GetByteCount(cacheRoot)];

@@ -14,7 +14,8 @@ namespace WinUIMusicPlayer.Services.NavigationService;
 /// <summary>Owns one lazy playback control and all motion on its host. UI thread only.</summary>
 internal sealed partial class PlaybackOverlay : IDisposable
 {
-    private readonly ContentControl _host;
+    private readonly FrameworkElement _host;
+    private readonly ContentControl _content;
     private readonly UIElement? _underlay;
     private readonly FrameworkElement? _cover;
     private readonly Func<Image?>? _getThumbnail;
@@ -30,20 +31,21 @@ internal sealed partial class PlaybackOverlay : IDisposable
 
     internal PlaybackOverlay(ContentControl host, Func<PlayingDetailControl> create,
         ILogger<PlaybackOverlay> logger, UIElement? underlay = null, FrameworkElement? cover = null,
-        Func<Image?>? getThumbnail = null)
+        Func<Image?>? getThumbnail = null, FrameworkElement? surface = null)
     {
-        _host = host;
+        _content = host;
+        _host = surface ?? host;
         _underlay = underlay;
         _cover = cover;
         _getThumbnail = getThumbnail;
         _create = create;
         _logger = logger;
-        ElementCompositionPreview.SetIsTranslationEnabled(host, true);
+        ElementCompositionPreview.SetIsTranslationEnabled(_host, true);
         _expiry = host.DispatcherQueue.CreateTimer();
         _expiry.Interval = TimeSpan.FromSeconds(2.5);
         _expiry.IsRepeating = false;
         _expiry.Tick += Expire;
-        host.Unloaded += OnUnloaded;
+        _host.Unloaded += OnUnloaded;
     }
 
     internal void Show(int duration, Action? onCompleted = null, Action? onRevealing = null,
@@ -68,14 +70,14 @@ internal sealed partial class PlaybackOverlay : IDisposable
         var token = operation.Token;
         try
         {
-            var control = _host.Content as PlayingDetailControl ?? _create();
+            var control = _content.Content as PlayingDetailControl ?? _create();
             bool hdr = control.ShouldPrepareHdrEntrance;
             if (hdr) Notify(preparingHdr);
             _host.Opacity = 0;
             _host.IsHitTestVisible = false;
             if (_underlay is not null) _underlay.IsHitTestVisible = false;
             _ = control.SetCanvasNavigationTransitionAsync(!hdr);
-            if (_host.Content is null) _host.Content = control;
+            if (_content.Content is null) _content.Content = control;
             _host.Visibility = Visibility.Visible;
             control.ResumeCanvasRendering(hdr);
             // A cached page can still have the old orientation or a freshly
@@ -166,7 +168,7 @@ internal sealed partial class PlaybackOverlay : IDisposable
 
     internal void Dismiss(int duration = 200, Action? onCompleted = null)
     {
-        if (_disposed || _host.Visibility == Visibility.Collapsed || _host.Content is not PlayingDetailControl control)
+        if (_disposed || _host.Visibility == Visibility.Collapsed || _content.Content is not PlayingDetailControl control)
         {
             Notify(onCompleted);
             return;
@@ -252,7 +254,7 @@ internal sealed partial class PlaybackOverlay : IDisposable
         try
         {
             _host.Visibility = Visibility.Collapsed;
-            if (_host.Content is PlayingDetailControl view)
+            if (_content.Content is PlayingDetailControl view)
             {
                 view.ClearNavigationPreview();
                 view.PauseCanvasRendering();
@@ -287,8 +289,8 @@ internal sealed partial class PlaybackOverlay : IDisposable
     private void Release()
     {
         _expiry.Stop();
-        if (_host.Content is not PlayingDetailControl control) return;
-        _host.Content = null;
+        if (_content.Content is not PlayingDetailControl control) return;
+        _content.Content = null;
         try { control.Dispose(); }
         catch (Exception error) { _logger.LogError(error, "释放播放详情失败"); }
     }

@@ -10,6 +10,7 @@ namespace WinUIMusicPlayer.Model
 {
     public sealed class Music : ObservableObject
     {
+        public bool IsDownloadable { get; init; }
         public bool IsFavorite { get; set => SetProperty(ref field, value); }
         private static readonly RelayCommand<Music> ToggleFavourite = new(music => music!.IsFavorite = !music.IsFavorite);
         public RelayCommand<Music> UpdateFavouriteCommand => ToggleFavourite;
@@ -26,6 +27,8 @@ namespace WinUIMusicPlayer.Utils
     public static class BindUtils
     {
         public static string FavouriteStatusToTextConverter(bool value) => ToolUtils.GetString(value ? "CancelFavorite" : "FlyoutFavorite");
+        public static string FavoriteActionName(Music? music, bool value) => FavouriteStatusToTextConverter(value);
+        public static string FavoriteStateGlyph(Music? music, bool active) => FavouriteGlyphConverter(active);
         public static string FavouriteGlyphConverter(bool value) => value ? "Y" : "N";
         public static Visibility BoolToVisibilityConverter(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
         public static bool BoolToBoolReConverter(bool value) => !value;
@@ -45,6 +48,7 @@ namespace WinUIMusicPlayer.ViewModel
     public sealed class AppViewModel : ObservableObject
     {
         public Music? DisplayedPlaybackMusic { get; set => SetProperty(ref field, value); }
+        public bool IsInitialized => true;
         public bool CanPublishState => true;
         public int SpectralEnhancement => 0;
         public ObservableCollection<BassOutputDevice> BassOutputDevices { get; } = new();
@@ -70,6 +74,17 @@ namespace WinUIMusicPlayer.ViewModel
 
 namespace WinUIMusicPlayer.Services
 {
+    public static class MusicDownloadService
+    {
+        public static bool IsCandidate(Music? music) => music?.IsDownloadable == true;
+    }
+
+    public static class MusicCommands
+    {
+        public static IAsyncRelayCommand<Music> DownloadCommand { get; } =
+            new AsyncRelayCommand<Music>(_ => Task.CompletedTask, MusicDownloadService.IsCandidate);
+    }
+
     internal static class FavoriteM3u8Transfer
     {
         internal sealed record Candidate;
@@ -165,9 +180,17 @@ namespace WinUIMusicPlayer.ViewModel.Controls
     public sealed class DspSettingsViewModel(WinUIMusicPlayer.ViewModel.AppViewModel app) : ObservableObject
     {
         public WinUIMusicPlayer.ViewModel.AppViewModel AppViewModel => app;
-        public bool ClubPresetEditable => true;
+        public event Action? QuickPresetOptionsChanged;
+        public int QuickPresetCount { get; private set; } = 9;
+        public void AddAudioPlugin()
+        {
+            QuickPresetCount = 10;
+            QuickPresetIndex = 8;
+            QuickPresetOptionsChanged?.Invoke();
+        }
+        public string QuickPresetName(int index) => index.ToString();
+        public bool CanApplyQuickPreset(int index) => index < QuickPresetCount - 1;
         public bool EffectsActive => true;
-        public bool GraphicEqPresetEditable => true;
         public bool HasCustomPlaybackRate => false;
         public bool MasterEnabled => true;
         public bool PlaybackRateEditable => true;
@@ -175,7 +198,6 @@ namespace WinUIMusicPlayer.ViewModel.Controls
         public string PlaybackRateText => "1x";
         public bool QuickPresetEditable => true;
         public int QuickPresetIndex { get; set; }
-        public bool StereoImagePresetEditable => true;
         public IRelayCommand ToggleMasterCommand { get; } = new RelayCommand(static () => { });
         public static string GetPlaybackRateOptionText(int index) => index.ToString();
         public Task OnViewLoadedAsync(bool trackCorrectionDevices) => Task.CompletedTask;

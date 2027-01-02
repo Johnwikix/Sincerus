@@ -9,6 +9,9 @@ using WinUIMusicPlayer.WebService;
 
 internal static class UnifiedSearchChecks
 {
+    internal static LyricsProviderCatalog BuiltIns(LrcService provider) =>
+        new(provider, "", (_, _) => throw new InvalidOperationException(), NullLogger.Instance);
+
     public static async Task RunAsync(LrcService provider)
     {
         var db = new SQLiteAsyncConnection(Path.Combine(Path.GetTempPath(), "lyrics-search-" + Guid.NewGuid().ToString("N") + ".db"));
@@ -17,7 +20,7 @@ internal static class UnifiedSearchChecks
         await db.CreateTableAsync<MusicLyrics>();
         var database = new MusicDatabaseService(db, new());
         await database.Lyrics.InitializeAsync();
-        using var search = new LyricsOnlineSearch(database, provider, new(), NullLogger<LyricsOnlineSearch>.Instance);
+        using var search = new LyricsOnlineSearch(database, BuiltIns(provider), new(), NullLogger<LyricsOnlineSearch>.Instance);
         var empty = new EmptyHandler();
         BaseApi.HttpClient.Dispose(); BaseApi.HttpClient = new(empty);
         var music = new Music { Id = 1, Path = "library.flac", IsKrcSearched = true, IsLrcSearched = true };

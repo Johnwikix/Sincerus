@@ -21,6 +21,7 @@ namespace WinUIMusicPlayer.Utils
 {
     public static class AppData
     {
+        public static string SystemLanguage => "en-US";
         public static Type CurrentPage { get; set; } = typeof(object);
         public static nint HWnd => WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow!);
     }
@@ -32,6 +33,7 @@ namespace WinUIMusicPlayer.Utils
     }
     public static class BindUtils
     {
+        public static Visibility NonEmptyTextVisibility(string text) => string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
         public static Visibility BoolToVisibilityConverter(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
         public static Visibility BoolAndVisibilityToVisibilityConverter(bool value, Visibility visibility) =>
             value ? visibility : Visibility.Collapsed;

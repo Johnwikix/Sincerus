@@ -91,11 +91,36 @@ namespace WinUIMusicPlayer.Utils
                     : new FontFamily("Segoe Fluent Icons,Segoe MDL2 Assets");
         }
 
+        public static string FavoriteActionText(Music? music, bool active)
+        {
+            if (music?.IsFavoriteUnknown == true)
+                return GetString("MusicActionStateUnknown");
+
+            return music?.IsLiveStream == true
+                ? GetString(active ? "MusicActionUnpinRadio" : "MusicActionPinRadio")
+                : FavouriteStatusToTextConverter(active);
+        }
+
+        public static string FavoriteActionName(Music? music, bool active)
+        {
+            string action = FavoriteActionText(music, active);
+            return string.IsNullOrWhiteSpace(music?.Title) ? action : action + " · " + music.Title;
+        }
+
+        public static string FavoriteStateGlyph(Music? music, bool active)
+            => music?.IsFavoriteUnknown == true ? "\uE897" : FavouriteGlyphConverter(active);
+
         public static string FavouriteGlyphConverter(bool isFavourite)
             => isFavourite ? "\uEB52" : "\uEB51";
 
         public static string FavouriteStatusToTextConverter(bool isFavourite)
             => isFavourite ? GetString("CancelFavorite") : GetString("FlyoutFavorite");
+
+        /// <summary>隐藏无法直接物化或收藏的延迟解析在线发现卡片的收藏按钮。</summary>
+        public static Visibility CanFavoriteMusicVisibility(Music? music)
+            => music is null || (music.IsEphemeralOnline && music.OnlineTrack?.RequiresMetadataResolution == true)
+                ? Visibility.Collapsed
+                : Visibility.Visible;
 
         public static string VolumeToGlyphConverter(double volume)
             => volume > 75 ? "\ue995"

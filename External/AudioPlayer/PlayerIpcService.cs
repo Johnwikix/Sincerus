@@ -20,8 +20,8 @@ public class PlayerIpcService : IDisposable
     private readonly byte[] _responseBuffer = new byte[IpcConstants.MaxResponseSize];
     private MessageTypeId _responseType;
     private int _responseLength;
-    private (int id, string name, string endpoint)[]? _cachedWasapiDevices;
-    private (int id, string name, string endpoint)[]? _cachedAsioDevices;
+    private (int id, string name, string endpoint, bool isDefault)[]? _cachedWasapiDevices;
+    private (int id, string name, string endpoint, bool isDefault)[]? _cachedAsioDevices;
 
     public Task StartAsync()
     {
@@ -178,6 +178,10 @@ public class PlayerIpcService : IDisposable
                     _engine!.PlayMusic(input, playbackId);
                     break;
                 }
+                case CommandId.Resume:
+                    _engine!.Resume();
+                    WritePlayStateResponsePayload(_engine.IsPlaying);
+                    break;
                 case CommandId.PlayButton:
                     _engine!.PlayButton();
                     WritePlayStateResponsePayload(_engine.IsPlaying);
@@ -193,6 +197,12 @@ public class PlayerIpcService : IDisposable
                 {
                     var (playbackId, url) = BinarySerializer.ReadPlayOccurrence(payload);
                     _engine!.SetAudioInput(new(url), playbackId);
+                    break;
+                }
+                case CommandId.SetAudioInputOccurrence:
+                {
+                    var (playbackId, input) = AudioInputProtocol.ReadOccurrence(payload);
+                    _engine!.SetAudioInput(input, playbackId);
                     break;
                 }
                 case CommandId.SetAudioInput:
@@ -284,6 +294,13 @@ public class PlayerIpcService : IDisposable
                     break;
                 case CommandId.GetDspState:
                 {
+                    if (payload is [OutputEvidence.Request])
+                    {
+                        Span<byte> evidence = stackalloc byte[OutputEvidence.Size];
+                        _engine!.GetOutputEvidence().Write(evidence);
+                        SetResponse(MessageTypeId.DspState, evidence);
+                        break;
+                    }
                     Span<byte> state = stackalloc byte[DspProtocol.StateSize];
                     DspProtocol.WriteState(state, _engine!.GetDspState());
                     SetResponse(MessageTypeId.DspState, state);
@@ -312,12 +329,26 @@ public class PlayerIpcService : IDisposable
 
     private void HandleGetDevices(
         MessageTypeId typeId,
-        ref (int id, string name, string endpoint)[]? cache,
-        Func<(int id, string name, string endpoint)[]> enumerate,
+        ref (int id, string name, string endpoint, bool isDefault)[]? cache,
+        Func<(int id, string name, string endpoint, bool isDefault)[]> enumerate,
         ReadOnlySpan<byte> payload)
     {
         var req = BinarySerializer.ReadGetDevicesRequest(payload);
-        if (req.Page == 0 || cache == null) cache = enumerate();
+        if (req.Page == 0 || cache == null)
+        {
+            try { cache = enumerate(); }
+            catch (Exception ex)
+            {
+                cache = [];
+                // Legacy callers expect an empty page. Extended requests must distinguish a failed scan.
+                if (payload is [_, 1])
+                {
+                    WriteErrorResponse(ex is UnauthorizedAccessException || ex.HResult == unchecked((int)0x80070005)
+                        ? ErrorCode.DeviceAccessDenied : ErrorCode.DeviceEnumerationFailed);
+                    return;
+                }
+            }
+        }
         var devices = cache;
 
         int total = devices.Length;
@@ -344,6 +375,8 @@ public class PlayerIpcService : IDisposable
                 offset += BinarySerializer.WriteDeviceEntry(buf[offset..], devices[i].id, devices[i].endpoint);
             }
         }
+        // Clients requesting extended enumeration receive the default flag from this page's snapshot.
+        if (payload is [_, 1] && count == 1) buf[offset++] = devices[start].isDefault ? (byte)1 : (byte)0;
         SetResponse(typeId, buf[..offset]);
     }
 

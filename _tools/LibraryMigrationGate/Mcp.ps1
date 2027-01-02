@@ -1,4 +1,4 @@
-﻿# 仅由 Msix.ps1 点入。复用隔离包、随机执行别名及播放器控制，不能回退到正式用户的别名。
+# 仅由 Msix.ps1 点入。复用隔离包、随机执行别名及播放器控制，不能回退到正式用户的别名。
 if ($cli -notmatch '^sincerus-query-[0-9a-f]{12}\.exe$' -or $cli -ne "sincerus-query-$id.exe") {
     throw 'Requires an isolated MSIX test session'
 }
@@ -55,7 +55,45 @@ function Stop-McpSession {
     finally { $mcp.Dispose() }
 }
 
-if ($EditsOnly) { return }
+function Assert-McpCatalog($catalog, [string]$profile) {
+    # The MCP session profile limits the tool surface independently of the player's persistent grant.
+    $expectedCounts = @{read=70; export=79; write=151}
+    Assert-Fixture ($catalog.Count -eq $expectedCounts[$profile] -and
+        ($catalog.name | Sort-Object -Unique).Count -eq $catalog.Count) "Unexpected MCP $profile tool count"
+    $status = ($catalog | Where-Object name -EQ 'library_status').description
+    Assert-Fixture ($status -match 'allowFileWrites=false' -and $status -match 'overwrite external M3U/M3U8' -and
+        $status -match 'delete remote playlists' -and $status -match 'clear caches' -and
+        $status -match 'allowFileWrites=true') 'Incomplete player permission description'
+    $get = $catalog | Where-Object name -EQ 'playlists_get'
+    Assert-Fixture ($get.annotations.readOnlyHint -and $get.description -match 'resolvedMusicId' -and
+        ($catalog | Where-Object name -EQ 'favorites_list').annotations.readOnlyHint) 'Missing read-only collection tools'
+
+    $canWrite = $profile -eq 'write'
+    $generate = $catalog | Where-Object name -EQ 'playlists_generate'
+    Assert-Fixture ($generate.annotations.readOnlyHint -eq (-not $canWrite) -and
+        $generate.annotations.destructiveHint -eq $canWrite) "Wrong smart playlist hints for $profile"
+    foreach ($key in 'apply','planHash','planToken','requestId') {
+        Assert-Fixture (($generate.inputSchema.properties.PSObject.Properties.Name -contains $key) -eq $canWrite) "Wrong $profile access to $key"
+    }
+    foreach ($name in 'analysis_retry','playlists_rule_set','playlists_refresh','playlists_rule_detach','playlists_remote_delete','maintenance_cache_trim','playback_queue_clear') {
+        Assert-Fixture (($catalog.name -contains $name) -eq $canWrite) "Unexpected $profile access to $name"
+        if ($canWrite) {
+            Assert-Fixture (($catalog | Where-Object name -EQ $name).annotations.destructiveHint) "Missing destructive hint for $name"
+        }
+    }
+    foreach ($name in 'playlists_export_m3u8','favorites_export_m3u8') {
+        if ($profile -eq 'read') {
+            Assert-Fixture ($catalog.name -notcontains $name) "Read-only session exposes $name"
+            continue
+        }
+        $tool = $catalog | Where-Object name -EQ $name
+        $keys = $tool.inputSchema.properties.PSObject.Properties.Name
+        Assert-Fixture (($keys -contains 'outputPath') -eq $canWrite -and ($keys -contains 'overwrite') -eq $canWrite -and
+            $tool.annotations.readOnlyHint -eq (-not $canWrite) -and $tool.annotations.destructiveHint -eq $canWrite) "Unexpected $profile schema for $name"
+    }
+}
+
+if ($EditsOnly -or $SnapshotsOnly -or $CollectionsOnly -or $ControlOnly -or $LyricOnly -or $SavedOnly -or $SmartOnly -or $DiscoveryOnly -or $JobsOnly -or $ArtOnly -or $CatalogOnly) { return }
 
 foreach ($profile in 'read','export') {
     if ($profile -eq 'read') { Set-PlayerState '1' '1' }
@@ -64,6 +102,13 @@ foreach ($profile in 'read','export') {
     $mcp = Start-FixtureProcess $cli $parameters
     try {
         $catalog = Initialize-McpSession
+        Assert-McpCatalog $catalog $profile
+        $null = Invoke-McpRequest 'tools/call' @{name='playlists_generate';arguments=@{name='Denied';apply=$false}} -32602
+        $null = Invoke-McpRequest 'tools/call' @{name='analysis_retry';arguments=@{requestId='denied'}} -32602
+        $null = Invoke-McpRequest 'tools/call' @{name='playlists_export_m3u8';arguments=@{
+            playlistId=1; outputPath=(Join-Path $root 'denied-playlist.m3u8'); overwrite=$true; mode='offline'}} -32602
+        $null = Invoke-McpRequest 'tools/call' @{name='favorites_export_m3u8';arguments=@{
+            outputPath=(Join-Path $root 'denied-favorites.m3u8'); overwrite=$true; mode='offline'}} -32602
         Assert-Fixture ($catalog.name -notcontains 'batch_apply' -and $catalog.name -notcontains 'batch_stage' -and
             $catalog.name -notcontains 'batch_show') 'Restricted session exposes writes or batch history'
         $null = Invoke-McpRequest 'tools/call' @{name='batch_stage';arguments=@{}} -32602
@@ -83,15 +128,15 @@ foreach ($profile in 'read','export') {
         Assert-Fixture ($catalog.name -contains 'settings_list' -and $catalog.name -contains 'settings_get' -and
             $catalog.name -notcontains 'settings_set' -and $catalog.name -notcontains 'settings_reset') 'Unexpected settings access'
         $null = Invoke-McpRequest 'tools/call' @{name='settings_reset';arguments=@{category='audio'}} -32602
-        $null = Invoke-McpTool 'settings_list' @{mode='offline'} 'online_required'
+        $null = Invoke-McpTool 'settings_list' @{mode='offline'} 'owner_busy'
         if ($profile -eq 'read') {
-            Assert-Fixture ($catalog.Count -eq 8 -and $catalog.name -notcontains 'lyrics_export' -and $catalog.name -notcontains 'lyrics_audio_export') 'Unexpected default tools'
+            Assert-Fixture ($catalog.name -notcontains 'lyrics_export' -and $catalog.name -notcontains 'lyrics_audio_export') 'Unexpected default tools'
             Assert-Fixture ($catalog.name -contains 'lyrics_original_missing') 'Read session missing lyrics_original_missing'
             $null = Invoke-McpRequest 'tools/call' @{name='lyrics_export';arguments=@{musicId=3}} -32602
             $null = Invoke-McpRequest 'tools/call' @{name='lyrics_audio_export';arguments=@{musicId=3}} -32602
             $null = Invoke-McpRequest 'tools/call' @{name='batch_preview';arguments=@{items=@(@{musicId=3;taskId=('A'*64);lines=@()})}} -32602
         } else {
-            Assert-Fixture ($catalog.Count -eq 10 -and $catalog.name -contains 'lyrics_audio_export') 'Unexpected export tools'
+            Assert-Fixture ($catalog.name -contains 'lyrics_audio_export') 'Unexpected export tools'
             $exported = Invoke-McpTool 'lyrics_export' @{musicId=3}
             Assert-Fixture ($exported.data.items[0].state -eq 'missing') 'Export-only session failed'
         }
@@ -102,7 +147,8 @@ Set-PlayerState '3' '3'
 $mcp = Start-FixtureProcess $cli @('mcp','--access','write')
 try {
     $catalog = Initialize-McpSession
-    Assert-Fixture ($catalog.Count -eq 24 -and ($catalog | Where-Object name -EQ 'settings_get').annotations.readOnlyHint -and
+    Assert-McpCatalog $catalog 'write'
+    Assert-Fixture (($catalog | Where-Object name -EQ 'settings_get').annotations.readOnlyHint -and
         -not ($catalog | Where-Object name -EQ 'settings_set').annotations.readOnlyHint -and
         -not ($catalog | Where-Object name -EQ 'settings_reset').annotations.readOnlyHint -and ($catalog | Where-Object name -EQ 'tracks_list').annotations.readOnlyHint -and
         ($catalog | Where-Object name -EQ 'lyrics_original_missing').annotations.readOnlyHint -and
@@ -135,12 +181,13 @@ try {
     $original = @{musicId=5;taskId=$audioTask.taskId;instrumental=$true;evidence='Fixture'}
     $preview = (Invoke-McpTool 'batch_preview' @{items=@($original);target='en'}).data.items[0]
     Assert-Fixture ($preview.state -eq 'would_mark_instrumental') 'Instrumental preview failed'
-    foreach ($lyricsBatchId in 'lyrics-first','lyrics-correction') {
-        if ($lyricsBatchId -eq 'lyrics-correction') {
+    foreach ($lyricsBatchId in 'lyrics-first','lyrics-linked','lyrics-correction') {
+        if ($lyricsBatchId -ne 'lyrics-first') {
             $proposal.taskId = (Invoke-McpTool 'lyrics_audio_export' @{musicId=5;target='en';prepare='none'}).data.items[0].audio.taskId
             $proposal.intent = 'correct'
-            $proposal.lyrics = '[00:01.00]Revised'
-            $proposal.translation = '[00:01.00]Revision'
+            # 相同原文的译文覆盖依赖上次变更。改写原文时 v28 按新的绑定键独立保存语言译文。
+            if ($lyricsBatchId -eq 'lyrics-correction') { $proposal.lyrics = '[00:01.00]Revised' }
+            $proposal.translation = "[00:01.00]$lyricsBatchId"
             $original.taskId = $proposal.taskId
             $original.intent = 'correct'
             $blocked = (Invoke-McpTool 'batch_preview' @{items=@($original);target='en'}).data.items[0]
@@ -150,13 +197,16 @@ try {
         $plan = (Invoke-McpTool 'batch_seal' @{batchId=$lyricsBatchId;frames=1;requestId="$lyricsBatchId.seal";planHash=$frame.planHash}).batch.batch
         $done = (Invoke-McpTool 'batch_apply' @{batchId=$lyricsBatchId;requestId="$lyricsBatchId.apply";planHash=$plan.planHash}).batch.batch
         Assert-Fixture ($done.changed -eq 2 -and $done.state -eq 'completed') 'Original and translation commit failed'
+        if ($lyricsBatchId -eq 'lyrics-linked') {
+            $null = Invoke-McpTool 'batch_undo_plan' @{batchId=$lyricsBatchId;onlyFields='translation'} 'partial_dependency'
+        }
     }
-    $null = Invoke-McpTool 'batch_undo_plan' @{batchId='lyrics-correction';onlyFields='translation'} 'partial_dependency'
-    foreach ($lyricsBatchId in 'lyrics-correction','lyrics-first') {
+    $null = Invoke-McpTool 'batch_undo_plan' @{batchId='lyrics-correction';onlyFields='lyrics'} 'partial_dependency'
+    foreach ($lyricsBatchId in 'lyrics-correction','lyrics-linked','lyrics-first') {
         $undo = (Invoke-McpTool 'batch_undo_plan' @{batchId=$lyricsBatchId}).batch
         $done = (Invoke-McpTool 'batch_undo' @{batchId=$lyricsBatchId;requestId="$lyricsBatchId.undo";planHash=$undo.undoHash}).batch.batch
         Assert-Fixture ($done.changed -eq 2 -and $done.state -eq 'completed') 'Original and translation undo failed'
-        if ($lyricsBatchId -eq 'lyrics-correction') {
+        if ($lyricsBatchId -ne 'lyrics-first') {
             $restored = (Invoke-McpTool 'lyrics_export' @{musicId=5;target='en'}).data.items[0]
             Assert-Fixture ($restored.state -eq 'translation_present') 'Restored translation lost ownership'
         }

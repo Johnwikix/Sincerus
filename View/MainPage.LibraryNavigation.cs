@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using System;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
+using WinUIMusicPlayer.Services;
 
 namespace WinUIMusicPlayer.View;
 
@@ -38,14 +39,42 @@ public sealed partial class MainPage
         PrepareForBrowseNavigation();
         WinUIMusicPlayer.Services.UiLayoutDiagnostics.SetContext(pageType.FullName ?? pageType.Name);
         if (!MainFrame.Navigate(pageType)) return false;
-        if (pageType == typeof(HomePage))
-        {
-            AppData.CurrentPage = typeof(HomePage);
+        // 曲库在同步 Enter 时已按当前页签和详情状态设置返回按钮，复用页面时不会再次激活。
+        if (MainFrame.Content is not MusicBrowsePage)
             ViewModel.AppViewModel.IsBackBtnEnable = false;
-        }
+        if (pageType == typeof(HomePage))
+            AppData.CurrentPage = typeof(HomePage);
+        else if (pageType == typeof(DiscoverPage))
+            AppData.CurrentPage = typeof(DiscoverPage);
         if (MainFrame.Content is PlayListPage playlist)
             ViewModel.AppViewModel.IsBackBtnEnable = playlist.ViewModel.IsInDetailMode;
+        if (MainFrame.Content is DiscoverPage discover)
+            ViewModel.AppViewModel.IsBackBtnEnable = discover.ViewModel.CanGoBack;
         return true;
+    }
+
+    public void NavigateToDiscoverPage(string? searchQuery = null)
+    {
+        PrepareForBrowseNavigation();
+        foreach (var item in NavigationViewControl.MenuItems)
+            if (item is NavigationViewItem navigationItem && navigationItem.Tag?.ToString() == "Discover")
+            {
+                NavigationViewControl.SelectedItem = navigationItem;
+                break;
+            }
+        if (MainFrame.Content is not DiscoverPage)
+            NavigateTo(typeof(DiscoverPage));
+        if (!string.IsNullOrWhiteSpace(searchQuery) && MainFrame.Content is DiscoverPage discover)
+            discover.ViewModel.SubmitExternalSearch(searchQuery);
+    }
+
+    internal object? PlaybackLinkOrigin => MainFrame.Content;
+
+    internal void NavigateToDiscoverEntity(int sourceId, SourceStamp stamp, string kind, string id, string name)
+    {
+        NavigateToDiscoverPage();
+        if (MainFrame.Content is DiscoverPage discover)
+            discover.ViewModel.SubmitExternalEntity(sourceId, stamp, kind, id, name);
     }
 
     public void NavigateToFoldersPage()

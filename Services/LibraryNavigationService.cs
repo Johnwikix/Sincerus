@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Threading;
 using System.Threading.Tasks;
+using WinUIMusicPlayer.Services.Online;
 using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.View;
@@ -10,7 +12,8 @@ using WinUIMusicPlayer.Model;
 namespace WinUIMusicPlayer.Services;
 
 /// <summary>浏览交互的视图边界；不缓存页面。延迟取得应用级外壳，避免其构造链与浏览 VM 循环依赖。</summary>
-public sealed class LibraryNavigationService(Func<MainPage> getShell, ILogger<LibraryNavigationService> logger)
+public sealed class LibraryNavigationService(Func<MainPage> getShell, ILogger<LibraryNavigationService> logger,
+    OnlineDiscoveryService online)
 {
     public void ShowSongDetails(Music music, FrameworkElement? sourceCover = null, FrameworkElement? sourceTitle = null, int playlistEntryId = 0)
         => ShowSongDetails(new MusicDetailsRequest(music, AppData.CurrentPage, PlaylistEntryId: playlistEntryId), sourceCover, sourceTitle);
@@ -21,8 +24,60 @@ public sealed class LibraryNavigationService(Func<MainPage> getShell, ILogger<Li
     public void ShowPlayingDetail() => getShell().NavigateToPlayingDetailPage();
 
     public void ShowFolders() => getShell().NavigateToFoldersPage();
+    public void ShowMusicSources() => getShell().NavigateToMusicSourcesPage();
 
     public void Back() => getShell().CurrentLibraryPage?.BackButton();
+
+    private CancellationTokenSource? _pendingLink;
+
+    internal async Task SelectPlaybackEntityAsync(Music? music, string kind)
+    {
+        _pendingLink?.Cancel();
+        if (music is null) return;
+        string? name = kind == "artist" ? music.Author : music.Album;
+        if (string.IsNullOrWhiteSpace(name)) return;
+        // WebDAV, OpenList and other library sources retain their local index and artist picker.
+        if (music.OnlineTrack is null && !(music.SourceId > 0 && music.Id > 0 &&
+            music.Path.StartsWith("online://", StringComparison.Ordinal)))
+        {
+            if (kind == "artist") await SelectArtistAsync(name);
+            else SelectAlbum(name);
+            return;
+        }
+        if (music.OnlineTrack is { IsLiveStream: true } or { RequiresMetadataResolution: true }) return;
+
+        using var request = new CancellationTokenSource();
+        _pendingLink = request;
+        try
+        {
+            var shell = getShell();
+            var origin = shell.PlaybackLinkOrigin;
+            bool StillCurrent() => !request.IsCancellationRequested && ReferenceEquals(origin, shell.PlaybackLinkOrigin)
+                && ReferenceEquals(music, shell.ViewModel.AppViewModel.DisplayedPlaybackMusic);
+            name = name.Trim();
+            if (kind == "artist")
+            {
+                var names = ArtistHelper.GetArtistNames(name);
+                if (names.Length > 1)
+                {
+                    if (shell.XamlRoot is null) return;
+                    name = await DialogHelper.ShowArtistPickerAsync(shell.XamlRoot, names);
+                    if (string.IsNullOrWhiteSpace(name) || !StillCurrent()) return;
+                }
+            }
+            var link = await online.GetPlaybackEntityAsync(music, kind, name, request.Token);
+            if (StillCurrent()) shell.NavigateToDiscoverEntity(music.SourceId, link.Stamp, kind, link.Id, name);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            logger.LogWarning("打开点播来源详情失败 {Kind}: {ErrorType}", kind, ex.GetType().Name);
+        }
+        finally
+        {
+            if (ReferenceEquals(_pendingLink, request)) _pendingLink = null;
+        }
+    }
 
     public void SelectAlbum(string album)
     {

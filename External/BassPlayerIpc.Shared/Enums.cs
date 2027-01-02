@@ -42,6 +42,10 @@ public enum CommandId : short
     TransitionNowAudioInput = 31,
     // Same occurrence payload as PlayOccurrence, but prepare without starting playback.
     SetAudioOccurrence = 32,
+    // Same payload as PlayAudioInput, but prepare a sample range without starting playback.
+    SetAudioInputOccurrence = 33,
+    // Idempotent local play, distinct from the user's toggle.
+    Resume = 34,
 }
 
 /// <summary>播放进程处理带曲目令牌的手动过渡请求后报告的状态。</summary>
@@ -86,4 +90,6 @@ public enum ErrorCode : short
     PlaybackFailed = 5,
     BufferTooLarge = 6,
     DeviceNotAvailable = 7,
+    DeviceAccessDenied = 8,
+    DeviceEnumerationFailed = 9,
 }

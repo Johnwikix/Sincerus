@@ -1,5 +1,6 @@
 using System;
-using WinUIMusicPlayer.AudioAnalysis;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using WinUIMusicPlayer.Services.Recommendations;
 
 namespace WinUIMusicPlayer.Services.AudioAnalysis;
@@ -15,6 +16,19 @@ public sealed class AudioNeighborProfile
     private int _count;
     private double _normalization;
 
+    // R2R 与 NativeAOT 可能选择不同的 Vector<float> 宽度。固定分组和最终加法顺序，
+    // 使同一特征的相似度和临界候选排序可以跨执行端重放。两侧均为 128 维。
+    internal static float Dot(ReadOnlySpan<float> left, ReadOnlySpan<float> right)
+    {
+        if (left.Length != Dimensions || right.Length != Dimensions) throw new ArgumentException();
+        ref float a = ref MemoryMarshal.GetReference(left);
+        ref float b = ref MemoryMarshal.GetReference(right);
+        var sum = Vector128<float>.Zero;
+        for (nuint i = 0; i < Dimensions; i += 4)
+            sum += Vector128.LoadUnsafe(ref a, i) * Vector128.LoadUnsafe(ref b, i);
+        return (sum[0] + sum[1]) + (sum[2] + sum[3]);
+    }
+
     /// <summary>获取是否包含有效正向样本。</summary>
     public bool HasSamples => _count > 0;
 
@@ -26,7 +40,7 @@ public sealed class AudioNeighborProfile
     {
         if (vector.Length != Dimensions || musicId <= 0 || !double.IsFinite(weight) || weight <= 0) return;
         foreach (float value in vector) if (!float.IsFinite(value)) return;
-        if (FeatureMath.Dot(vector, vector) < 1e-8f) return;
+        if (Dot(vector, vector) < 1e-8f) return;
         double priority = NeighborScoring.Priority(musicId, weight);
         int slot = _count;
         if (_count == NeighborScoring.SampleLimit)
@@ -55,7 +69,7 @@ public sealed class AudioNeighborProfile
         for (int i = 0; i < _count; i++)
         {
             if (_ids[i] == musicId) continue;
-            float similarity = FeatureMath.Dot(vector, _samples.AsSpan(i * Dimensions, Dimensions));
+            float similarity = Dot(vector, _samples.AsSpan(i * Dimensions, Dimensions));
             NeighborScoring.Offer(nearest, ref count, _ids[i], similarity, _weights[i]);
         }
         return (float)NeighborScoring.Aggregate(nearest[..count], _normalization, out _);

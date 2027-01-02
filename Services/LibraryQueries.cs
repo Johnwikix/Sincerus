@@ -20,6 +20,12 @@ public sealed class LibraryQueries(LibraryState library)
     private long _indexedVersion = -1;
     private long _browseIndexedVersion = -1;
     private int _sourceFilter = -1;
+    internal void InvalidateVersionAvailability()
+    {
+        _displayVersions.Clear();
+        _browseIndexedVersion = -1;
+    }
+
     public void SetSourceFilter(int sourceId)
     {
         _sourceFilter = sourceId;
@@ -97,6 +103,8 @@ public sealed class LibraryQueries(LibraryState library)
         List<Music> available = [];
         foreach (var version in versions) if (MatchesSource(version, sourceId) && (!browse || IsBrowsable(version))) available.Add(version);
         if (available.Count == 0) return null;
+        // Keep a single representative for an entirely unavailable song without changing its preference.
+        if (available.Exists(static item => item.IsPlayable)) available.RemoveAll(static item => !item.IsPlayable);
         var selected = SongVersionPolicy.Order(available, available[0].SongPreferredMusicId)[0];
         // 全组缺失时缓存可能是唯一可播副本。下一次查询应观察最新缓存状态。
         if (!selected.IsMissing || selected.SongPreferredMusicId == selected.Id)

@@ -8,7 +8,8 @@ namespace WinUIMusicPlayer.Helper;
 
 /// <summary>Owns the decoded sources for the current image and its outgoing layer.</summary>
 internal sealed class FadingCoverPresenter(
-    Image image, UIElement? placeholder = null, Func<bool>? animationsEnabled = null) : IDisposable
+    Image image, UIElement? placeholder = null, Func<bool>? animationsEnabled = null,
+    Action<ImageSource?>? release = null) : IDisposable
 {
     private static readonly UISettings MotionSettings = new();
     private Image? _outgoing;
@@ -35,15 +36,14 @@ internal sealed class FadingCoverPresenter(
         ClearOutgoing(source);
 
         bool animate = duration > TimeSpan.Zero && image.IsLoaded && image.Visibility == Visibility.Visible &&
-            double.IsFinite(image.ActualWidth) && image.ActualWidth > 0 &&
-            double.IsFinite(image.ActualHeight) && image.ActualHeight > 0 &&
+            HasRenderSize(image) &&
             (animationsEnabled?.Invoke() ?? MotionSettings.AnimationsEnabled);
         if (!animate)
         {
             _motion = null;
             RemoveLayers();
             image.Source = source;
-            (old as IDisposable)?.Dispose();
+            Release(old);
             Finish();
             return;
         }
@@ -59,6 +59,7 @@ internal sealed class FadingCoverPresenter(
 
         if (old is not null && image.Parent is Grid parent)
         {
+            if (placeholder is not null) placeholder.Visibility = Visibility.Collapsed;
             PrepareLayers(parent, old);
             image.Source = source;
             if (GetMotion().TryStart(duration, blend: (_outgoing!, _blendHost!))) return;
@@ -66,10 +67,22 @@ internal sealed class FadingCoverPresenter(
         else
         {
             image.Source = source;
-            (old as IDisposable)?.Dispose();
+            Release(old);
             if (placeholder is not null && GetMotion().TryStart(duration)) return;
         }
         Finish();
+    }
+
+    private static bool HasRenderSize(Image image)
+    {
+        if (double.IsFinite(image.ActualWidth) && image.ActualWidth > 0 &&
+            double.IsFinite(image.ActualHeight) && image.ActualHeight > 0)
+            return true;
+        return image.Source is null &&
+            double.IsNaN(image.Width) && double.IsNaN(image.Height) &&
+            image.Parent is FrameworkElement parent &&
+            double.IsFinite(parent.ActualWidth) && parent.ActualWidth > 0 &&
+            double.IsFinite(parent.ActualHeight) && parent.ActualHeight > 0;
     }
 
     private CoverFadeTransition GetMotion() => _motion ??= new CoverFadeTransition(image, Finish);
@@ -119,7 +132,7 @@ internal sealed class FadingCoverPresenter(
             _fadingToPlaceholder = false;
             var old = image.Source;
             image.Source = null;
-            (old as IDisposable)?.Dispose();
+            Release(old);
         }
         ClearOutgoing();
         if (placeholder is not null)
@@ -133,7 +146,14 @@ internal sealed class FadingCoverPresenter(
         _outgoing.Source = null;
         _outgoing.Visibility = Visibility.Collapsed;
         if (_blendHost is not null) _blendHost.Visibility = Visibility.Collapsed;
-        if (!ReferenceEquals(old, keep)) (old as IDisposable)?.Dispose();
+        if (!ReferenceEquals(old, keep)) Release(old);
+    }
+
+    private void Release(ImageSource? source)
+    {
+        if (source is null) return;
+        if (release is not null) release(source);
+        else (source as IDisposable)?.Dispose();
     }
 
     private void RemoveLayers()
@@ -157,7 +177,7 @@ internal sealed class FadingCoverPresenter(
         ReleaseTransitions();
         var source = image.Source;
         image.Source = null;
-        (source as IDisposable)?.Dispose();
+        Release(source);
         if (placeholder is not null) placeholder.Visibility = Visibility.Visible;
     }
 }

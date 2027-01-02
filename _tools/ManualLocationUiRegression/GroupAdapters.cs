@@ -71,6 +71,7 @@ namespace WinUIMusicPlayer.View.Controls
         public System.Windows.Input.ICommand? PrepareMenuCommand => null;
         public IList<MenuModel> MenuOptions { get; } = [];
         public Music? CoverSource { get; set => SetProperty(ref field, value); }
+        public string? CoverArtistName { get; set => SetProperty(ref field, value); }
         public CornerRadius CoverCornerRadius => new(8);
         public string CoverGlyph => "";
         public string Title => "";
@@ -78,6 +79,9 @@ namespace WinUIMusicPlayer.View.Controls
         public string ThirdTitle => "";
         public System.Windows.Input.ICommand? PlayAllCommand => null;
         public System.Windows.Input.ICommand? AlbumInfoChangedCommand => null;
+        public Visibility ArtistCoverMenuVisibility => CoverArtistName is null ? Visibility.Collapsed : Visibility.Visible;
+        public System.Windows.Input.ICommand? ChooseArtistCoverCommand => null;
+        public System.Windows.Input.ICommand? ResetArtistCoverCommand => null;
         public Visibility IsAlbumDetail => Visibility.Collapsed;
         public Music? SelectedMusic { get; set; }
         public bool CanLocateCurrentTrack(Music? music, int count) => false;

@@ -120,13 +120,14 @@ internal sealed partial class TestWindow : Window
         services.AddSingleton(_app).AddSingleton(_shell);
         services.AddSingleton<AlbumViewModel>().AddSingleton<ArtistViewModel>().AddSingleton<FolderViewModel>();
         services.AddSingleton<MusicBrowseViewModel>().AddSingleton<SongListViewModel>().AddSingleton<FavouritePlayListViewModel>();
-        services.AddSingleton<BassPlayerCommandService>().AddSingleton<SystemMediaControlsService>().AddSingleton<MusicDatabaseService>()
+        services.AddSingleton<MusicActionUiService>().AddSingleton<BassPlayerCommandService>().AddSingleton<SystemMediaControlsService>().AddSingleton<MusicDatabaseService>()
             .AddSingleton<UsbDeviceService>().AddSingleton<PlaybackCoordinator>().AddSingleton<PlaybackCommands>().AddSingleton<CoverPresentationService>()
             .AddSingleton<AddFolderViewModel>();
 #if LIBRARY_COVER_CHECK
         services.AddSingleton<WebDavSourcesViewModel>();
 #endif
-        services.AddSingleton(provider => new LibraryNavigationService(() => _shell, NullLogger<LibraryNavigationService>.Instance));
+        services.AddSingleton(provider => new LibraryNavigationService(() => _shell, NullLogger<LibraryNavigationService>.Instance,
+            new WinUIMusicPlayer.Services.Online.OnlineDiscoveryService()));
         App.Services = services.BuildServiceProvider();
         App.MainWindow = this;
         var actions = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 120, ItemHeight = 32, MaximumRowsOrColumns = 8 };
@@ -199,6 +200,13 @@ internal sealed partial class TestWindow : Window
             }
             if (Environment.GetEnvironmentVariable("LIBRARY_PRESENTER_CHECK") == "1")
             {
+                Check(!_app.IsBackBtnEnable, "initial songs tab starts without a back action");
+                _app.IsBackBtnEnable = true;
+                Check(_shell.NavigateHomeForFixture() && !_app.IsBackBtnEnable,
+                    "home clears the previous page's back action");
+                _shell.NavigateToMusicBrowsePage();
+                await Wait(() => ActiveTab is SongListPage { IsLoaded: true });
+                Check(!_app.IsBackBtnEnable, "returning to the cached song list keeps the back action disabled");
                 await CheckTabPresenter();
                 await CheckNavigation();
                 await CheckCrossDetailsNavigation();
@@ -471,8 +479,8 @@ internal sealed partial class TestWindow : Window
             "returning from folders reuses the browser and restores the current tab's navigation state");
         _shell.NavigateToFoldersPage();
         Check(_shell.ShellFrame.Content is FolderBrowsePage, "playbar cross-link starts outside the cached library");
-        vm.AlbumButtonCommand.Execute(_all[0].Album);
-        vm.AlbumButtonCommand.Execute(_all[0].Album);
+        vm.AlbumButtonCommand.Execute(_all[0]);
+        vm.AlbumButtonCommand.Execute(_all[0]);
         await Task.Delay(150);
         Check(ReferenceEquals(browser, _shell.CurrentLibraryPage), "cross-link reuses the cached outer browser");
         Check(_shell.ShellFrame.HasPendingPage, "short returns retain at most the last inactive view");
@@ -515,7 +523,8 @@ internal sealed partial class TestWindow : Window
         Check(CurrentTrackLookup.Find(wrappers, new Music { Id = 4 }) is null, "playlist lookup rejects filtered-out playback");
         var queueVm = new WinUIMusicPlayer.ViewModel.Pages.MainViewModel(_app,
             App.Services.GetRequiredService<BassPlayerCommandService>(), browser.ViewModel,
-            new WinUIMusicPlayer.DesktopLyrics.DesktopLyricsViewModel());
+            new WinUIMusicPlayer.DesktopLyrics.DesktopLyricsViewModel(),
+            new WinUIMusicPlayer.Services.Online.OnlineDiscoveryService());
         await _app.CurrentPlayingList.ReplaceAllAsync([_all[100], _all[800]]);
         _app.SelectedPlaybackMusic = new Music { Id = 801 };
         Check(queueVm.LocateCurrentTrack() == 1, "shared queue ViewModel resolves the displayed current queue instance");

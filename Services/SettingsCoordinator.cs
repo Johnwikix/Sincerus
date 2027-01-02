@@ -12,7 +12,7 @@ using WinUIMusicPlayer.State;
 namespace WinUIMusicPlayer.Services;
 
 /// <summary>偏好编辑到持久化的应用边界。启动恢复只改内存，Ready 后才接受自动保存。</summary>
-public sealed class SettingsCoordinator(AppState state, MusicDatabaseService database, LyricsPresentationService lyrics, LyricsLoader lyricsLoader, LibraryProjectionService library, DesktopLyricsViewModel desktopLyrics, HotKeyService hotKeys, ILogger<SettingsCoordinator> logger, Lyrics.LyricsOnlineSearch onlineLyrics, ApplicationFontService applicationFont, IpcService ipc) : IDisposable
+public sealed class SettingsCoordinator(AppState state, MusicDatabaseService database, LyricsPresentationService lyrics, LyricsLoader lyricsLoader, LibraryProjectionService library, DesktopLyricsViewModel desktopLyrics, HotKeyService hotKeys, ILogger<SettingsCoordinator> logger, Lyrics.LyricsOnlineSearch onlineLyrics, ApplicationFontService applicationFont, IpcService ipc, ArtistImageService artistImages) : IDisposable
 {
     public event Action? ThemeChanged;
     private bool _started;
@@ -45,6 +45,7 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
     {
         if (_started) return;
         _started = true;
+        artistImages.Configure(state.Preferences.MusicCoverCache, state.Preferences.IsAutoArtistImageEnabled);
         state.Preferences.PropertyChanged += OnPreferencesChanged;
         state.Preferences.Appearance.PlaybackSpectrum.PropertyChanged += OnSpectrumChanged;
         AppSettings.PlaybackTransitionsChanged += OnPlaybackTransitionsChanged;
@@ -84,6 +85,7 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
             case nameof(state.Preferences.UseIndependentDesktopLyricsFont):
             case nameof(state.Preferences.WindowBackgroundImagePath):
             case nameof(state.Preferences.WindowBackgroundBlurAmount):
+            case nameof(state.Preferences.OnlinePlaybackQuality):
                 if (state.Lifecycle.IsReady)
                 {
                     _ = database.SaveSettingAsync();
@@ -174,6 +176,11 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
                 AppSettings.LyricsSourceOrder = state.Preferences.LyricsSourceOrder;
                 if (state.Lifecycle.IsReady) _ = database.SaveSettingAsync();
                 break;
+            case nameof(state.Preferences.Lyrics.OnlineLyricsProviders):
+                AppSettings.OnlineLyricsProviders = state.Preferences.Lyrics.OnlineLyricsProviders;
+                onlineLyrics.CancelAutomaticSearch();
+                if (state.Lifecycle.IsReady) _ = database.SaveSettingAsync();
+                break;
             case nameof(state.Preferences.IsAutoLyricsEnabled):
                 AppSettings.IsAutoLyricsEnabled = state.Preferences.IsAutoLyricsEnabled;
                 if (!state.Preferences.IsAutoLyricsEnabled) onlineLyrics.CancelAutomaticSearch();
@@ -220,6 +227,10 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
                     _ = database.SaveSettingAsync();
                     library.RequestRefresh();
                 }
+                break;
+            case nameof(state.Preferences.IsAutoArtistImageEnabled):
+                artistImages.Configure(state.Preferences.MusicCoverCache, state.Preferences.IsAutoArtistImageEnabled);
+                if (state.Lifecycle.IsReady) _ = database.SaveSettingAsync();
                 break;
             case nameof(state.Preferences.IsAutoCoverEnabled):
                 AppSettings.IsAutoCoverEnabled = state.Preferences.IsAutoCoverEnabled;
@@ -487,6 +498,7 @@ public sealed class SettingsCoordinator(AppState state, MusicDatabaseService dat
                 break;
             case nameof(state.Preferences.MusicCoverCache):
                 AppSettings.MusicCoverCache = state.Preferences.MusicCoverCache;
+                artistImages.Configure(state.Preferences.MusicCoverCache, state.Preferences.IsAutoArtistImageEnabled);
                 if (state.Lifecycle.IsReady) AppSettings.OnOutputSettingsUpdated();
                 if (state.Lifecycle.IsReady)
                 {

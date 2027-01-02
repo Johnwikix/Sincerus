@@ -258,6 +258,9 @@ public sealed partial class AnimatedTextBlock : Control, ISharedTickable
 
         var canvas = _canvas;
         DetachCanvas();
+        // Win2D 不会从 Border 移除自己，卸载后 Parent 也可能已为空。
+        if (canvas is not null && GetTemplateChild("ContentBorder") is Border border && ReferenceEquals(border.Child, canvas))
+            border.Child = null;
         canvas?.RemoveFromVisualTree();
         _canvas = null;
 

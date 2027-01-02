@@ -393,7 +393,82 @@ static async Task CheckDiskCacheAsync(string fixtures)
         Check(!File.Exists(oldRemote) && reader.ReadByte() == 0 && File.Exists(raw) && File.Exists(recentRaw),
             "Lowering the combined limit did not preserve the active cover reader.");
 
+        string artists = Directory.CreateDirectory(Path.Combine(root, "Cache", "Artists")).FullName;
+        string artistFile = Path.Combine(artists, new string('A', 64) + ".bin");
+        string artistIndex = Path.Combine(artists, new string('B', 64) + ".json");
+        string customPhoto = Path.Combine(artists, "user.bin");
+        File.WriteAllBytes(artistFile, [1]);
+        File.WriteAllBytes(artistIndex, [2]);
+        File.WriteAllBytes(customPhoto, [3]);
+        string onlineThumbs = Directory.CreateDirectory(WebDavCachePaths.OnlineThumbnails(root)).FullName;
+        string canonicalOnlineKey = "od2_" + new string('a', 64);
+        string onlineThumb = WebDavCachePaths.OnlineThumbnail(root, canonicalOnlineKey, 160);
+        string unrelatedOnlineThumb = Path.Combine(onlineThumbs, "keep.txt");
+        string userBmp = Path.Combine(onlineThumbs, "photo_2027.bmp");
+        string shortKeyBmp = Path.Combine(onlineThumbs, "od2_short_160.bmp");
+        string leadingZeroBmp = Path.Combine(onlineThumbs, canonicalOnlineKey + "_0160.bmp");
+        string oversizedBmp = Path.Combine(onlineThumbs, canonicalOnlineKey + "_1281.bmp");
+        await CoverThumbnail.WriteAsync(onlineThumb, thumb, static (temporary, destination) => File.Move(temporary, destination, true), default);
+        File.WriteAllText(unrelatedOnlineThumb, "keep");
+        File.WriteAllBytes(userBmp, bmp);
+        File.WriteAllBytes(shortKeyBmp, bmp);
+        File.WriteAllBytes(leadingZeroBmp, bmp);
+        File.WriteAllBytes(oversizedBmp, bmp);
+        Check(CoverDiskMaintenance.TracksPublication(root, artistFile, true) &&
+            CoverDiskMaintenance.TracksPublication(root, artistIndex, true) &&
+            !CoverDiskMaintenance.TracksPublication(root, customPhoto, true) &&
+            CoverDiskMaintenance.TracksPublication(root, onlineThumb, true) &&
+            !CoverDiskMaintenance.TracksPublication(root, unrelatedOnlineThumb, true) &&
+            !CoverDiskMaintenance.TracksPublication(root, userBmp, true) &&
+            !CoverDiskMaintenance.TracksPublication(root, shortKeyBmp, true) &&
+            !CoverDiskMaintenance.TracksPublication(root, leadingZeroBmp, true) &&
+            !CoverDiskMaintenance.TracksPublication(root, oversizedBmp, true),
+            "Wrong artist or online thumbnail cache ownership.");
         using (PlaybackCoverCache.BeginClear()) CoverDiskMaintenance.Clear(root);
+        Check(!File.Exists(artistFile) && !File.Exists(artistIndex) && File.Exists(customPhoto) &&
+            !File.Exists(onlineThumb) && File.Exists(unrelatedOnlineThumb) &&
+            File.Exists(userBmp) && File.Exists(shortKeyBmp) && File.Exists(leadingZeroBmp) && File.Exists(oversizedBmp),
+            "Manual clear must remove only managed artist and canonical online thumbnail files.");
+        foreach (string preserved in new[] { customPhoto, unrelatedOnlineThumb, userBmp, shortKeyBmp, leadingZeroBmp, oversizedBmp })
+            File.Delete(preserved);
+
+        string blockedByPredicate = WebDavCachePaths.Cover(root, canonicalOnlineKey);
+        await PlaybackCoverCache.StoreAsync(blockedByPredicate, bmp, default, canPublish: () => false);
+        Check(!File.Exists(blockedByPredicate), "canPublish=false must prevent cache publication.");
+
+        string junctionRoot = Directory.CreateDirectory(Path.Combine(fixtures, "junction-" + Guid.NewGuid().ToString("N"))).FullName;
+        string junctionTarget = Directory.CreateDirectory(Path.Combine(fixtures, "jtarget-" + Guid.NewGuid().ToString("N"))).FullName;
+        string junctionWebDav = Path.Combine(junctionRoot, "WebDav");
+        try
+        {
+            using var mklink = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junctionWebDav}\" \"{junctionTarget}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            mklink?.WaitForExit(5000);
+            if (mklink?.ExitCode == 0 && Directory.Exists(junctionWebDav))
+            {
+                string targetCovers = Directory.CreateDirectory(Path.Combine(junctionTarget, "Covers")).FullName;
+                string outsideFile = Path.Combine(targetCovers, canonicalOnlineKey + "_raw.bin");
+                File.WriteAllBytes(outsideFile, bmp);
+                string viaJunctionCover = WebDavCachePaths.Cover(junctionRoot, canonicalOnlineKey);
+                Check(!WebDavCachePaths.CanUseCacheDirectory(junctionRoot, WebDavCachePaths.Covers(junctionRoot)) &&
+                    !WebDavCachePaths.IsOwnedCacheFile(junctionRoot, viaJunctionCover) &&
+                    !WebDavCachePaths.CanWriteCacheFile(junctionRoot, viaJunctionCover),
+                    "Reparse-point ancestor must be rejected for both cache reads and writes.");
+                string directInJunction = Path.Combine(junctionWebDav, "direct_raw.bin");
+                await PlaybackCoverCache.StoreAsync(directInJunction, bmp, default);
+                Check(!File.Exists(Path.Combine(junctionTarget, "direct_raw.bin")),
+                    "PlaybackCoverCache.StoreAsync must refuse to publish into a reparse-point directory.");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(junctionWebDav)) Directory.Delete(junctionWebDav, false);
+        }
         Check(File.Exists(legacyMatch) && !CoverDiskMaintenance.CanReadLegacyMatches(root) && !File.Exists(recentRaw) &&
             !File.Exists(raw) && !File.Exists(valid) && File.Exists(version) && File.Exists(marker),
             "Manual clearing left managed covers or removed unrelated files.");
@@ -656,6 +731,20 @@ static async Task CheckMatchedCoverRecoveryAsync(string fixtures, string image)
             byte[] restored = await File.ReadAllBytesAsync(raw);
             Check(bytes.AsSpan().SequenceEqual(restored), kind + " matching cache changed the image bytes.");
             Check(request.IsCurrent(), kind + " matching cache changed the assigned cover identity or source metadata.");
+
+            string manual = await ManualCoverStore.SaveSongAsync(root, music.Id, bytes, default);
+            music.CoverOverridePath = manual;
+            var display = CoverRequest.Capture(music);
+            var selected = await ToolUtils.ReadCoverAsync(display, default);
+            Check(selected is { } picked && picked.Bytes.AsSpan().SequenceEqual(bytes) && display.ImageHash != hash &&
+                ToolUtils.FindRawCachePath(display.ImageHash) == manual &&
+                Path.GetDirectoryName(ToolUtils.GetDisplayCoverCachePath(manual)) == Path.Combine(root, "Cache", "Display"),
+                "The song grid, playback and display cache must share the local selection.");
+            CoverDiskMaintenance.Clear(root);
+            Check(File.Exists(manual), "Clearing generated covers removed a manual original.");
+            music.CoverOverridePath = "";
+            ManualCoverStore.DeleteSong(root, music.Id, manual);
+            Check(!File.Exists(manual) && request.IsCurrent(), "Reset did not recover the previous cover key.");
         }
     }
     finally

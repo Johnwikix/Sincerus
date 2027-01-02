@@ -23,15 +23,13 @@ namespace WinUIMusicPlayer.ViewModel
         public AppViewModel AppViewModel { get; }
         public WinUIMusicPlayer.State.AppState State => AppViewModel.State;
         public bool IsWaitingForFirstSongRow { get; private set => SetProperty(ref field, value); }
-        private MusicDatabaseService _musicDatabaseService { get; }
         private MusicBrowseViewModel MusicBrowseViewModel { get; set; }
         internal bool IsSongListActive => State.LibraryViews.IsSongListActive;
 
-        public SongListViewModel(MusicBrowseViewModel musicBrowseViewModel, AppViewModel appViewModel, MusicDatabaseService musicDatabaseService)
+        public SongListViewModel(MusicBrowseViewModel musicBrowseViewModel, AppViewModel appViewModel)
         {
             MusicBrowseViewModel = musicBrowseViewModel;
             AppViewModel = appViewModel;
-            _musicDatabaseService = musicDatabaseService;
             OpenInExplorerCommand = new RelayCommand(() => MusicCommands.OpenSourceCommand.Execute(SelectedMusic));
             InitalizeOption();
         }
@@ -40,7 +38,7 @@ namespace WinUIMusicPlayer.ViewModel
         {
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutPlayItem"), Tag = "Play", Command = PlayCommand });
             MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutFavoriteItem"), Tag = "AddToFavour", Command = AddToFavourCommand });
-            MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToPlaylistItem"), Tag = "AddToPlayList", Children = [] });
+            MenuOptions.Add(new() { Title = ToolUtils.GetString("FlyoutAddToPlaylistItem"), Tag = "AddToPlayList", Command = AddToPlayListCommand });
             MenuOptions.Add(new()
             {
                 Title = ToolUtils.GetString("FlyoutConvertItem"),
@@ -58,23 +56,13 @@ namespace WinUIMusicPlayer.ViewModel
         [RelayCommand]
         private void PrepareMenu()
         {
-            UpdateAlbumMenuOptionsPlayList();
             UpDateUsbDeviceMenuflyout();
             ToolUtils.UpdateMusicMenuAvailability(MenuOptions, SelectedMusics, SelectedMusic);
+            MusicCommands.UpdateSaveOptions(MenuOptions, SelectedMusics, SelectedMusic);
         }
 
         public void UpDateUsbDeviceMenuflyout()
             => ToolUtils.UpdateUsbSendMenu(MenuOptions, TransmitFileToUsbCommand);
-
-        public void UpdateAlbumMenuOptionsPlayList()
-        {
-            var option = MenuOptions.AsValueEnumerable().FirstOrDefault(a => (string)a.Tag == "AddToPlayList");
-            option?.Children.Clear();
-            foreach (var item in AppViewModel.AllPlayList)
-            {
-                option?.Children.Add(new() { Title = item.Name, PlaylistOrigin = item.CreationOrigin, Tag = item.Id, Command = AddToPlayListCommand });
-            }
-        }
 
         public bool CanLocateCurrentTrack(Music? current, int itemCount)
             => itemCount > 0 && CurrentTrackLookup.Find(AppViewModel.ListSongs, current) is not null;
@@ -235,25 +223,12 @@ namespace WinUIMusicPlayer.ViewModel
             }
         }
         [RelayCommand]
-        private void AddToFavour()
-        {
-            if (SelectedMusics.Count > 0)
-            {
-                foreach (var music in SelectedMusics)
-                {
-                    MusicCommands.UpdateFavouriteCommand.Execute(music);
-                }
-            }
-        }
+        private Task AddToFavour()
+            => MusicCommands.ChangeSelectionFavoritesAsync(SelectedMusics, SelectedMusic);
 
         [RelayCommand]
-        private void AddToPlayList(int playListId)
-        {
-            if (SelectedMusics.Count > 0)
-            {
-                _ = _musicDatabaseService.AddMusicListToPlayList(SelectedMusics, playListId);
-            }
-        }
+        private Task AddToPlayList()
+            => MusicCommands.SaveToPlaylistAsync(MusicCommands.Snapshot(SelectedMusics, SelectedMusic));
 
         [RelayCommand]
         public void AddToCurrentPlayList()

@@ -6,8 +6,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Windowing;
 using Windows.Graphics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Xaml.Interactivity;
@@ -39,14 +42,18 @@ internal sealed partial class TestWindow
         double windowScale = _root.XamlRoot.RasterizationScale;
         AppWindow.ResizeClient(new((int)Math.Ceiling(860 * windowScale), (int)Math.Ceiling(850 * windowScale)));
         _app.SelectedPlaybackMusic = _all[1];
+        if (Environment.GetCommandLineArgs().Contains("--cover-grid-motion"))
+        {
+            await CheckCoverGrids();
+            return;
+        }
         var songList = Songs(ActiveTab!);
         await VerifyFirstCoverRows(songList, "initial songs");
         await CheckNarrowTrackRowSpacing(songList, windowScale);
         await CheckExplicitCoverBehaviorRemoval(songList);
         await CheckNestedFolderRows();
 
-        await CheckGroupCoverGrid<AlbumPage>("album", "AlbumGridView", _app.AlbumPageSource);
-        await CheckGroupCoverGrid<ArtistPage>("artist", "ArtistsGridView", _app.ArtistPageSource);
+        await CheckCoverGrids();
         var favoritesPage = await SelectCoverTab<FavouritePlayListPage>("favourite");
         var list = Songs(favoritesPage);
         var port = Find<ScrollContentPresenter>(list);
@@ -89,11 +96,31 @@ internal sealed partial class TestWindow
         Check(ReferenceEquals(favoritesPage, await SelectCoverTab<FavouritePlayListPage>("favourite")),
             "returning after scrolling reuses favorites");
         await VerifyCoverRows(list, distant, "cached favorites at saved offset");
+        VerifyFavoriteButtons(300);
         Check(Math.Abs(scroll.VerticalOffset - 18000) < 1, "cached covers load at the saved nonzero offset");
 
         Check(scroll.ChangeView(null, 0, null, true), "favorites can scroll to the top");
         await Wait(() => scroll.VerticalOffset == 0);
         await VerifyFirstCoverRows(list, "favorites after scrolling back");
+        VerifyFavoriteButtons(0);
+
+        void VerifyFavoriteButtons(int index)
+        {
+            var row = Find<MusicListRowControl>((ListViewItem)list.ContainerFromIndex(index)!);
+            var expected = _all[index];
+            var title = (Button)row.FindName("MusicTitleButton");
+            var peer = FrameworkElementAutomationPeer.CreatePeerForElement(title);
+            Check(title.ActualWidth > 0 && title.IsHitTestVisible && title.IsEnabled &&
+                peer.GetName() == expected.Title && peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider,
+                $"favorite row {index} exposes the current title and invoke action after scrolling");
+            foreach (string name in new[] { "isFavouriteIconButton", "AddToQueueButton", "OpenSourceButton" })
+            {
+                var button = (Button)row.FindName(name);
+                Check(button.ActualWidth > 0 && button.IsHitTestVisible &&
+                    ReferenceEquals(button.CommandParameter, expected),
+                    $"favorite row {index} keeps {name} bound to the current song after scrolling");
+            }
+        }
 
         CoverLoadQueue.Hold = true;
         int holdEvent = CoverLoadQueue.Events.Count;
@@ -619,6 +646,42 @@ internal sealed partial class TestWindow
         return (T)ActiveTab!;
     }
 
+    private async Task CheckCoverGrids()
+    {
+        await CheckCompositionLifetime();
+        var portraits = new FixtureArtistImages();
+        VisibleCoverLoader.ArtistImages = portraits;
+        try
+        {
+            await CheckGroupCoverGrid<AlbumPage>("album", "AlbumGridView", _app.AlbumPageSource);
+            Check(!portraits.HasSubscribers, "album grid and detail do not subscribe to artist settings");
+            await CheckGroupCoverGrid<ArtistPage>("artist", "ArtistsGridView", _app.ArtistPageSource);
+        }
+        finally { VisibleCoverLoader.ArtistImages = null; }
+    }
+
+    private sealed class FixtureArtistImages : IArtistImageSource
+    {
+        private string? _name;
+        public event Action<string?, string?>? Changed;
+        internal bool HasSubscribers => Changed is not null;
+        internal void Show(string? name)
+        {
+            _name = name;
+            Changed?.Invoke(null, null);
+        }
+        internal void Publish(string name)
+        {
+            _name = name;
+            Changed?.Invoke(name, "portrait-" + name);
+        }
+        public bool CanLoad(string name) => name == _name;
+        public ValueTask<ArtistImage?> LookupAsync(string name, CancellationToken token) =>
+            ValueTask.FromResult<ArtistImage?>(new("fixture-portrait", "portrait-" + name, DateTime.UtcNow.AddDays(1)));
+        public Task<ArtistImage?> RefreshAsync(string name, string title, string album, ArtistImage? previous, CancellationToken token)
+            => throw new InvalidOperationException("Fresh portrait must not issue a network request.");
+    }
+
     private async Task CheckGroupCoverGrid<T>(string tag, string gridName, CollectionViewSource source) where T : Page
     {
         var groups = source.Source;
@@ -630,6 +693,13 @@ internal sealed partial class TestWindow
             $"the actual {tag} GridView is active before its grouped items are published");
 
         source.Source = groups;
+        bool animations = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+        if (animations)
+        {
+            await Wait(() => grid.ContainerFromIndex(0) is GridViewItem { ContentTemplateRoot: Grid card } &&
+                ElementCompositionPreview.GetElementVisual(card).TryGetAnimationController("Scale") is not null);
+            Check(true, $"{tag} starts the entrance animation when late groups arrive");
+        }
         await VerifyCoverTiles(grid, $"{tag} initial grid");
         var scroll = Find<ScrollViewer>(grid);
         Check(scroll.VerticalOffset == 0, $"{tag} first screen covers loaded without scrolling");
@@ -643,17 +713,107 @@ internal sealed partial class TestWindow
         var representative = first.Card.Music!;
         Check(((ILibraryTab)page).Views.Detail is null && TryFind<Button>(first.Card) is null,
             $"{tag} browsing creates neither detail nor inactive card buttons");
-        // Drive the same action state used by focus, hover and touch without
-        // activating the off-screen window during the minimize/restore test.
-        first.Card.SetActionsActive(true);
+        // Drive the production hover path without moving the user's pointer.
+        var tracker = CoverGridItemHover.For(grid);
+        var item = (GridViewItem)grid.ContainerFromIndex(0);
+        var card = ElementCompositionPreview.GetElementVisual(first.Card);
+        var artwork = ElementCompositionPreview.GetElementVisual(first.Frame);
+        Check(((Grid)item.ContentTemplateRoot).FindName("CoverGridHoverBackground") is null,
+            $"{tag} template has no outer hover frame");
+        bool highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        if (!highContrast)
+        {
+            var presenter = Find<Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter>(item);
+            Check(presenter.PointerOverBackground is SolidColorBrush { Color.A: 0 } &&
+                presenter.PointerOverBorderBrush is SolidColorBrush { Color.A: 0 } &&
+                presenter.PressedBackground is SolidColorBrush { Color.A: 0 } &&
+                presenter.SelectedPressedBackground is SolidColorBrush { Color.A: > 0 },
+                $"{tag} native hover and press stay frameless without suppressing selection");
+        }
+        tracker.Enter(item);
+        Check((card.TryGetAnimationController("Scale") is not null) == animations &&
+            artwork.TryGetAnimationController("Scale") is null,
+            $"{tag} first hover animates the entire card and respects motion settings ({animations})");
         await Wait(() => TryFind<Button>(first.Card) is { IsTabStop: true });
         var play = (Button)first.Card.FindName("PlayBtn");
         var more = (Button)first.Card.FindName("MoreBtn");
         Check(ReferenceEquals(play.CommandParameter, representative) && more.Flyout is MenuFlyout && more.IsTabStop,
             $"{tag} first activation reveals the correct play target and menu");
-        first.Card.SetActionsActive(false);
-        await Wait(() => !play.IsTabStop && !more.IsTabStop);
+        await Wait(() => play.IsLoaded && more.IsLoaded && play.ActualWidth > 0 && more.ActualWidth > 0);
+        Check(HitsButton(play) && HitsButton(more), $"{tag} both actions are hittable on first hover");
+        var overlay = (Grid)first.Card.FindName("ActionOverlay");
+        await Wait(() => overlay.Opacity >= .99f && (!animations || card.Scale.X > 1.01f));
+        Check(card.Scale.X == card.Scale.Y && artwork.Scale == System.Numerics.Vector3.One,
+            $"{tag} title and cover enlarge together without a second artwork zoom");
+        // A transparent XAML subtree can still pass hit tests. Inspect its actual offscreen window pixels.
+        await Task.Delay(350);
+        var frame = WindowCapture.ReadFrame(this);
+        Check(IconVisible(play) && IconVisible(more), $"{tag} both lazy buttons render on the very first hover");
+        if (!highContrast)
+        {
+            foreach (var button in new[] { play, more })
+            {
+                var surface = (Grid)VisualTreeHelper.GetChild(button, 0);
+                byte previous = 0;
+                foreach (var state in new[] { "Normal", "PointerOver", "Pressed" })
+                {
+                    bool applied = VisualStateManager.GoToState(button, state, false);
+                    byte alpha = (surface.Background as SolidColorBrush)?.Color.A ?? 0;
+                    Check(applied && alpha > previous && alpha < 255,
+                        $"{tag} {button.Name} {state} strengthens the fill while preserving the cover underneath");
+                    previous = alpha;
+                }
+                VisualStateManager.GoToState(button, "Normal", false);
+            }
+        }
+        tracker.Leave(item);
+        Check(!play.IsTabStop && !more.IsTabStop && !HitsButton(play) && !HitsButton(more),
+            $"{tag} leaving releases hit testing and keyboard navigation immediately");
+        tracker.Enter(item);
+        tracker.Leave(item);
+        await Wait(() => card.Scale == System.Numerics.Vector3.One && overlay.Opacity == 0);
+        Check(item.Focus(FocusState.Keyboard), $"{tag} the card remains a keyboard focus target");
+        await Wait(() => play.IsTabStop && more.IsTabStop);
+        tracker.Enter(item);
+        tracker.Leave(item);
+        Check(HitsButton(play) && HitsButton(more), $"{tag} pointer exit preserves keyboard access");
+        Check(Selector.Focus(FocusState.Keyboard), $"{tag} keyboard focus can leave the grid");
+        await Wait(() => !play.IsTabStop && !more.IsTabStop && overlay.Opacity == 0);
+
+        bool HitsButton(Button button)
+        {
+            var center = button.TransformToVisual(_root).TransformPoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+            return VisualTreeHelper.FindElementsInHostCoordinates(center, _root, false).Contains(button);
+        }
+
+        bool IconVisible(Button button)
+        {
+            // The fixture cover is uniform gray. A rendered glyph contrasts with the button fill.
+            var center = button.TransformToVisual(_root).TransformPoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+            double scale = _root.XamlRoot.RasterizationScale;
+            int x0 = (int)Math.Round(center.X * scale), y0 = (int)Math.Round(center.Y * scale);
+            int radius = (int)Math.Ceiling(12 * scale);
+            if (x0 < radius || y0 < radius || x0 + radius >= frame.Width || y0 + radius >= frame.Height) return false;
+            int low = 255, high = 0;
+            for (int y = y0 - radius; y <= y0 + radius; y++)
+                for (int x = x0 - radius; x <= x0 + radius; x++)
+                {
+                    int green = frame.Pixels[(y * frame.Width + x) * 4 + 1];
+                    low = Math.Min(low, green);
+                    high = Math.Max(high, green);
+                }
+            return high - low > 70;
+        }
         var realSong = representative.ArtistTileSource ?? representative;
+        if (tag == "artist" && VisibleCoverLoader.ArtistImages is FixtureArtistImages portraits)
+        {
+            string before = realSong.ImageHash;
+            portraits.Publish(representative.Author);
+            await Wait(() => MatchesPortrait(first.Image));
+            Check(realSong.ImageHash == before, "artist tile uses its own name and keeps the representative song hash");
+            portraits.Show(null);
+            await Wait(() => MatchesCover(first.Image, realSong.Id));
+        }
         string hash = "cover-revision-" + tag;
         int revisionEvent = CoverLoadQueue.Events.Count;
         realSong.ImageHash = hash;
@@ -667,10 +827,19 @@ internal sealed partial class TestWindow
         await Wait(() => grid.IsActiveView);
         await VerifyCoverTiles(grid, $"{tag} after returning from its letter index");
 
+        // The native GridView can retain the first item for keyboard focus.
+        const int departingIndex = 2;
+        var departing = (GridViewItem)grid.ContainerFromIndex(departingIndex);
+        var departingCard = ElementCompositionPreview.GetElementVisual(CoverTile(grid, departingIndex)!.Value.Card);
+        tracker.Enter(departing);
         Check(scroll.ChangeView(null, 1610, null, true), $"{tag} grid can scroll beyond its first screen");
         await Wait(() => Math.Abs(scroll.VerticalOffset - 1610) < 1);
         int firstVisible = await VerifyCoverTiles(grid, $"{tag} distant grid");
         Check(firstVisible >= 16, $"{tag} validates recycled grid containers");
+        await Wait(() => !departing.IsLoaded || grid.IndexFromContainer(departing) != departingIndex);
+        Check(tracker.Card is null && departingCard.Scale == System.Numerics.Vector3.One &&
+            departingCard.TryGetAnimationController("Scale") is null,
+            $"{tag} recycling clears hover and cancels the card zoom (new index={grid.IndexFromContainer(departing)})");
 
         // Repeated viewport-sized jumps must resume the final visible covers even if no
         // further layout, scroll, or navigation event fires after the burst.
@@ -680,9 +849,25 @@ internal sealed partial class TestWindow
             await Wait(() => Math.Abs(scroll.VerticalOffset - offset) < 1);
             await Task.Delay(32);
         }
-        await VerifyCoverTiles(grid, $"{tag} after a burst of rapid jumps");
-        await SelectCoverTab<SongListPage>("song");
-        await Wait(() => !page.IsLoaded);
+        int activeIndex = await VerifyCoverTiles(grid, $"{tag} after a burst of rapid jumps");
+        var activeCard = ElementCompositionPreview.GetElementVisual(CoverTile(grid, activeIndex)!.Value.Card);
+        tracker.Enter((GridViewItem)grid.ContainerFromIndex(activeIndex));
+        // Page.IsLoaded can become false before GridView.Unloaded runs the production cleanup.
+        bool gridUnloaded = false;
+        void OnGridUnloaded(object sender, RoutedEventArgs args) => gridUnloaded = true;
+        grid.Unloaded += OnGridUnloaded;
+        try
+        {
+            await SelectCoverTab<SongListPage>("song");
+            await Wait(() => !page.IsLoaded && gridUnloaded && !grid.IsLoaded);
+        }
+        finally
+        {
+            grid.Unloaded -= OnGridUnloaded;
+        }
+        Check(tracker.Card is null && activeCard.Scale == System.Numerics.Vector3.One &&
+            activeCard.TryGetAnimationController("Scale") is null,
+            $"{tag} detaching a hovered page resets the whole card");
         Check(ReferenceEquals(page, await SelectCoverTab<T>(tag)), $"{tag} detaches and reattaches the same scrolled page");
         await VerifyCoverTiles(grid, $"{tag} cached grid at a nonzero offset");
         Check(Math.Abs(scroll.VerticalOffset - 1610) < 1, $"{tag} cached grid preserves its scrolling position");
@@ -701,6 +886,7 @@ internal sealed partial class TestWindow
         }
         var detail = ((ILibraryTab)page).Views.Detail ?? throw new InvalidOperationException($"{tag} missed detail creation");
         var image = (Image)detail.FindName("DetailCoverImage");
+        if (tag == "artist") detail.ViewModel.CoverArtistName = representative.Author;
         detail.ViewModel.CoverSource = realSong;
         await Wait(() => detail.Opacity == 1 && MatchesCover(image, realSong.Id));
         detail.UpdateLayout();
@@ -714,6 +900,21 @@ internal sealed partial class TestWindow
             .TransformBounds(new Rect(0, 0, thirdTitle.ActualWidth, thirdTitle.ActualHeight));
         var buttonsRect = actionButtons.TransformToVisual(infoBar)
             .TransformBounds(new Rect(0, 0, actionButtons.ActualWidth, actionButtons.ActualHeight));
+        var edit = (Button)detail.FindName("ArtistCoverButton");
+        if (tag == "artist")
+        {
+            var bounds = edit.TransformToVisual(infoBar).TransformBounds(new Rect(0, 0, edit.ActualWidth, edit.ActualHeight));
+            double right = coverRect.Right - bounds.Right;
+            double bottom = coverRect.Bottom - bounds.Bottom;
+            Check(ReferenceEquals(edit.Style, more.Style) && Math.Abs(right - 4) < 1 && Math.Abs(bottom - 4) < 1 &&
+                edit.ActualWidth == 36 && edit.ActualHeight == 36 && HitsButton(edit) &&
+                ReferenceEquals(VisualTreeHelper.GetParent(edit), VisualTreeHelper.GetParent(detail.DetailCoverBorder)),
+                $"artist edit button outside round clip uses grid style (right={right:F1}, bottom={bottom:F1})");
+            var menu = (MenuFlyout)edit.Flyout;
+            Check(menu.Items.Count == 2 && menu.Items.Cast<MenuFlyoutItem>().All(i => Equals(i.CommandParameter, representative.Author)),
+                "both artist detail commands target the displayed artist");
+        }
+        else Check(edit.Visibility == Visibility.Collapsed, "album has no artist edit button");
         double headerGap = buttonsRect.Top - thirdRect.Bottom;
         Check(ReferenceEquals(VisualTreeHelper.GetParent(actionButtons), textGrid)
             && Math.Abs(infoBar.ActualHeight - 150) < 1.5
@@ -732,6 +933,15 @@ internal sealed partial class TestWindow
 
         var next = CoverTile(grid, firstVisible)!.Value.Card.Music!;
         var nextSong = next.ArtistTileSource ?? next;
+        if (tag == "artist" && VisibleCoverLoader.ArtistImages is FixtureArtistImages detailImages)
+        {
+            detailImages.Show(representative.Author);
+            await Wait(() => MatchesPortrait(image));
+            detail.ViewModel.CoverArtistName = next.Author;
+            await Wait(() => MatchesCover(image, realSong.Id));
+            Check(true, "artist detail independently tracks the name even when the representative is unchanged");
+            detailImages.Show(null);
+        }
         detail.ViewModel.CoverSource = nextSong;
         await Wait(() => MatchesCover(image, nextSong.Id));
         Check(true, $"{tag} detail updates its header when its representative changes");
@@ -739,6 +949,13 @@ internal sealed partial class TestWindow
         await Wait(() => image.Source is null);
         if (page is AlbumPage albumPage) albumPage.CollapseDetail();
         if (page is ArtistPage artistPage) artistPage.CollapseDetail();
+
+        static bool MatchesPortrait(Image image)
+        {
+            if (image.Source is not WriteableBitmap bitmap) return false;
+            using var pixels = bitmap.PixelBuffer.AsStream();
+            return pixels.ReadByte() == 254;
+        }
 
         static bool MatchesCover(Image image, int musicId)
         {

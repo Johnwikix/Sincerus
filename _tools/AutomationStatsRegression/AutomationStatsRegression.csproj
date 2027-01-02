@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
+    <Compile Include="../../Services/Automation/StatsQueries.cs;../../Services/Automation/StatsProtocol.cs;../../Services/Automation/BatchSql.cs" />
+    <Compile Include="../../Services/ListeningSql.cs;../../Services/ListeningSummaryQuery.cs;../../Services/ListeningReportQuery.cs;../../Model/Stats/ListeningReport.cs" />
+    <Compile Include="../../Utils/SourceAudioFormat.Quality.cs;../../Utils/WaveSourceFormat.cs" />
+  </ItemGroup>
+</Project>

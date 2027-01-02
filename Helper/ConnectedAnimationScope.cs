@@ -38,6 +38,7 @@ public sealed class ConnectedAnimationScope : IDisposable
         }
         catch (COMException exception)
         {
+            Cancel();
             App.GetLogger<ConnectedAnimationScope>().LogDebug(exception, "连接动画源已失效");
             return false;
         }
@@ -49,13 +50,17 @@ public sealed class ConnectedAnimationScope : IDisposable
         var animation = _animation;
         if (animation is null) { if (_owner.IsLoaded) completed?.Invoke(); return; }
         int generation = _generation;
+        bool IsCurrent() => generation == _generation && ReferenceEquals(animation, _animation);
         _completed = completed;
         if (_owner.DispatcherQueue.TryEnqueue(() =>
         {
-            if (generation != _generation || !ReferenceEquals(animation, _animation)) return;
+            if (!IsCurrent()) return;
             if (!_owner.IsLoaded) { Cancel(); return; }
+            // 布局和查找模板元素都可能同步取消或替换当前动画。
             _owner.UpdateLayout();
-            StartAnimation(animation, target());
+            if (!IsCurrent()) return;
+            var destination = target();
+            if (IsCurrent()) StartAnimation(animation, destination);
         })) return;
         Complete(animation);
     }
@@ -99,7 +104,7 @@ public sealed class ConnectedAnimationScope : IDisposable
     private void OwnerUnloaded(object sender, RoutedEventArgs args) => Cancel();
     private void TargetUnloaded(object sender, RoutedEventArgs args)
     {
-        if (_animation is { } animation) Complete(animation);
+        if (ReferenceEquals(sender, _target) && _animation is { } animation) Complete(animation);
     }
 
     public void Cancel()

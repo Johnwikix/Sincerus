@@ -11,6 +11,11 @@ using System.Xml.Linq;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.State;
 
+namespace WinUIMusicPlayer.View.Controls
+{
+    public sealed class DownloadBadge : Microsoft.UI.Xaml.Controls.UserControl { public Music? Music { get; set; } }
+}
+
 namespace AnimatedWin2dControls.Messages { }
 namespace Microsoft.Xaml.Interactivity { }
 namespace WinUIMusicPlayer.Behaviors { }
@@ -35,7 +40,7 @@ internal sealed class FixtureLogger<T> : ILogger<T>
 }
 namespace WinUIMusicPlayer.Model
 {
-    public enum PlaylistCreationOrigin { Local, FeiNiu, Jellyfin, Navidrome, M3u8 }
+    public enum PlaylistCreationOrigin { Local, FeiNiu, Jellyfin, Navidrome, M3u8, RemotePlugin }
     public sealed class PlayList
     {
         public int Id { get; set; }
@@ -54,7 +59,18 @@ namespace WinUIMusicPlayer.Model
         public static bool IsJapanesePronunciationEnabled => true;
         public static bool IsKoreanPronunciationEnabled => true;
         public static string[] ArtistSplitters { get; } = [";", "/"];
-        public static string MusicCoverCache { get; set; } = Path.Combine(AppContext.BaseDirectory, "covers");
+        private static long _cacheRevision;
+        internal static long CacheRevision => System.Threading.Interlocked.Read(ref _cacheRevision);
+        public static string MusicCoverCache
+        {
+            get => field;
+            set
+            {
+                if (string.Equals(field, value, StringComparison.OrdinalIgnoreCase)) return;
+                field = value;
+                System.Threading.Interlocked.Increment(ref _cacheRevision);
+            }
+        } = Path.Combine(AppContext.BaseDirectory, "covers");
     }
 }
 namespace WinUIMusicPlayer.Utils
@@ -134,6 +150,15 @@ namespace WinUIMusicPlayer.Utils
             finally { Interlocked.Decrement(ref RawActive); }
         }
 
+        internal static Task<byte[]> ReadCachedOnlineCoverAsync(CoverRequest request, CancellationToken token) =>
+            Task.FromResult(Array.Empty<byte>());
+
+        internal static Task<string?> ValidateOnlineCoverKeyAsync(CoverRequest request, CancellationToken token) =>
+            Task.FromResult<string?>(null);
+
+        internal static Task<CoverData?> ReadOnlineCoverAsync(CoverRequest request, int decodeSize, string cacheRoot, long cacheRevision, CancellationToken token) =>
+            ReadCoverAsync(request, token);
+
         internal static async Task<CoverData?> ReadCoverAsync(CoverRequest request, CancellationToken token)
         {
             var bytes = await GetRawImage(request.Music, cancellationToken: token);
@@ -152,13 +177,130 @@ namespace WinUIMusicPlayer.Utils
         public static double BoolToOpacityConverter(bool value) => value ? 1 : 0;
         public static bool BoolToBoolReConverter(bool value) => !value;
         public static Visibility BoolToVisibilityConverter(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+        public static string FavoriteActionName(Music? music, bool active) => music?.Title ?? "";
+        public static string FavoriteStateGlyph(Music? music, bool active) => FavouriteGlyphConverter(active);
         public static string FavouriteGlyphConverter(bool value) => value ? "\uEB52" : "\uEB51";
+        public static Visibility CanFavoriteMusicVisibility(Music? music)
+            => music is null || (music.IsEphemeralOnline && music.OnlineTrack?.RequiresMetadataResolution == true)
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+    }
+}
+namespace WinUIMusicPlayer.Services.RemoteSources
+{
+    public sealed record OnDemandCapabilities(bool Browse = false, bool LiveStreams = false);
+    public sealed record MusicSourceProviderCapabilities(OnDemandCapabilities? OnDemand = null)
+    {
+        public OnDemandCapabilities EffectiveOnDemand => OnDemand ?? new();
+    }
+    public sealed record MusicSourceProviderDescriptor(string Id, MusicSourceProviderCapabilities Capabilities)
+    {
+        public string ResolveLocalizedName(string? culture) => Id;
+    }
+    public sealed class MusicSourceProviderRegistry
+    {
+        public static MusicSourceProviderRegistry Default { get; } = new();
+        public MusicSourceProviderDescriptor? TryGetDescriptor(string? providerId) => null;
+    }
+    public sealed record OnDemandItem(string Id, string Kind, string Title, string Subtitle, string CoverId, bool IsPlayable, bool IsLiveStream = false);
+    public sealed record OnDemandBrowseSection(string Id, string Title, string Style, IReadOnlyList<OnDemandItem> Items);
+    public sealed record OnDemandPage(IReadOnlyList<OnDemandItem> Items, string? NextCursor = null, string? Title = null, IReadOnlyList<OnDemandBrowseSection>? Sections = null);
+}
+namespace WinUIMusicPlayer.Model
+{
+    public enum RemoteSourceKind { Plugin = 100 }
+    public sealed class WebDavSource
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public bool ShowInHome { get; set; } = true;
+    }
+    public sealed class PinnedRadioStation
+    {
+        public int SourceId { get; set; }
+        public string StationId { get; set; } = "";
+    }
+}
+namespace WinUIMusicPlayer.Services.Online
+{
+    using WinUIMusicPlayer.Services.RemoteSources;
+    public sealed record OnlineSourceEntry(WebDavSource Source, MusicSourceProviderDescriptor Descriptor);
+    public sealed record OnlineOutOfLibraryDiscoveryItem(Music Music, string Reason, float Score);
+    public static class OnlineTrackProjection
+    {
+        public static Music ToEphemeralMusic(WebDavSource source, OnDemandItem item) => new() { Title = item.Title };
+        internal static bool CanProjectStation(PinnedRadioStation station, WebDavSource source, bool liveStreams) =>
+            station.SourceId == source.Id && liveStreams;
+        public static Music ToEphemeralMusic(PinnedRadioStation station, WebDavSource source) => new()
+        {
+            SourceId = source.Id, Title = station.StationId,
+            OnlineTrack = new(source.Id, "fixture", station.StationId, IsLiveStream: true)
+        };
+    }
+    public sealed class OnlineDiscoveryService
+    {
+        internal long CatalogRevision { get; private set; }
+        internal List<OnlineSourceEntry> Entries { get; } = [];
+        internal List<PinnedRadioStation> Stations { get; } = [];
+        internal void DisableAll()
+        {
+            Entries.Clear();
+            ++CatalogRevision;
+            SourcesChanged?.Invoke();
+        }
+        public bool HasAnyOnlinePlaybackCapability => false;
+        public event Action? SourcesChanged;
+        public event Action? PinnedRadioStationsChanged;
+        public Task<List<PinnedRadioStation>> GetPinnedRadioStationsAsync(CancellationToken token = default) => Task.FromResult(Stations.ToList());
+        public Task<List<OnlineSourceEntry>> GetEnabledOnDemandSourcesAsync(CancellationToken token = default) => Task.FromResult(Entries.ToList());
+        public Task<OnDemandPage> BrowseAsync(int sourceId, string? nodeId = null, string? cursor = null, int pageSize = 12, bool bypassCache = false, CancellationToken token = default)
+            => Task.FromResult(new OnDemandPage([]));
+        public Task<List<OnlineOutOfLibraryDiscoveryItem>> BuildOutOfLibraryDiscoveryAsync(IReadOnlySet<string> inLibraryKeys, int limit = 12, CancellationToken token = default)
+            => Task.FromResult(new List<OnlineOutOfLibraryDiscoveryItem>());
+        public Task<Music> MaterializeAndAddToPlaylistAsync(WebDavSource source, Music ephemeral, int playlistId, CancellationToken token = default)
+            => Task.FromResult(ephemeral);
     }
 }
 namespace WinUIMusicPlayer.Services
 {
+    // The real picker runs under DiscoverUiRegression. This boundary controls confirmation and storage delays.
+    public sealed class MusicActionUiService(MusicDatabaseService database)
+    {
+        public MusicActionProjection Projection { get; } = new();
+        public TaskCompletionSource<int?>? Choice { get; set; }
+        public int Destination { get; set; }
+        public bool SaveFailed { get; private set; }
+        public bool CanAddToPlaylist(Music? music) => music is { Id: > 0 };
+        public async Task AddToPlaylistAsync(IReadOnlyList<Music> selection, bool pinCue = false, CancellationToken token = default)
+        {
+            var id = selection.Single().Id;
+            int? destination = Choice is null ? Destination : await Choice.Task.WaitAsync(token);
+            if (destination is not > 0) return;
+            try
+            {
+                await database.AddMusicToPlayList(destination.Value, id);
+                SaveFailed = false;
+            }
+            catch (IOException) { SaveFailed = true; }
+        }
+    }
+
+    public sealed class MusicActionProjection
+    {
+        public void Detach(object owner) { }
+        public Task AttachAsync(object owner, IReadOnlyList<Music> songs) => Task.CompletedTask;
+        public void Remember(Music music, WebDavSource source) { }
+    }
+
     public static class MusicCommands
     {
+        public static int DetailsPlaylistId;
+        public static bool CanSaveToPlaylist(Music? music) => music?.Id > 0;
+        public static Task SaveToPlaylistAsync(IReadOnlyList<Music> selection, bool pinCue = false, CancellationToken token = default)
+        {
+            var database = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<MusicDatabaseService>(App.Services);
+            return database.AddMusicToPlayList(DetailsPlaylistId, selection.Single().Id);
+        }
         public static MusicDetailsRequest? LastDetailsPlay;
         public static IAsyncRelayCommand<MusicDetailsRequest> DetailsPlayCommand { get; } = new AsyncRelayCommand<MusicDetailsRequest>(request => { LastDetailsPlay = request; return Task.CompletedTask; });
         public static Music? LastRowMusic;
@@ -219,6 +361,7 @@ namespace WinUIMusicPlayer.Services
         }
         public WinUIMusicPlayer.Services.Lyrics.LyricsRepository Lyrics { get; }
         public SQLiteAsyncConnection GetDbConnection() => _dbConnection;
+        public Task<WebDavSource?> GetRemoteSourceAsync(int sourceId) => Task.FromResult<WebDavSource?>(null);
     }
     public sealed class PlaybackStatsService
     {
@@ -251,11 +394,17 @@ namespace WinUIMusicPlayer.ViewModel
     {
         public void Notify() => OnPropertyChanged("ArtistSplitSymbols");
     }
+    public sealed class FixtureQueue
+    {
+        public int IndexOf(Music music) => -1;
+        public long EntryIdAt(int index) => 0;
+    }
     public sealed class FixtureState
     {
         public LibraryState Library { get; } = new();
         public Services.AppLifecycle Lifecycle { get; } = new();
         public FixturePreferences Preferences { get; } = new();
+        public FixtureQueue Queue { get; } = new();
     }
     public sealed class AppViewModel : ObservableObject
     {
@@ -302,6 +451,8 @@ namespace WinUIMusicPlayer.ViewModel
         public Visibility LibraryEmptyVisibility { get; set; } = Visibility.Collapsed;
         public void NotifySongsSourceChanged() => SongsSourceChanged?.Invoke();
         public event Action? SongsSourceChanged;
+        internal event Action? VersionAvailabilityChanged;
+        internal void NotifyVersionAvailabilityChanged() => VersionAvailabilityChanged?.Invoke();
         public event Action? SharedFavoriteChanged;
         public IReadOnlyList<Music>? FindMultipleVersions(int songId)
         {

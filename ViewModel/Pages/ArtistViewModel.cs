@@ -18,13 +18,15 @@ namespace WinUIMusicPlayer.ViewModel
         private MusicBrowseViewModel? _musicBrowseViewModel { get; }
         public AppViewModel AppViewModel { get; }
         public WinUIMusicPlayer.State.AppState State => AppViewModel.State;
-        private MusicDatabaseService _musicDatabaseService { get; }
 
-        public ArtistViewModel(MusicBrowseViewModel? musicBrowseViewModel, AppViewModel appViewModel, MusicDatabaseService musicDatabaseService)
+        private readonly ArtistCoverCommands _covers;
+
+        public ArtistViewModel(MusicBrowseViewModel? musicBrowseViewModel, AppViewModel appViewModel,
+            ArtistCoverCommands covers)
         {
+            _covers = covers;
             _musicBrowseViewModel = musicBrowseViewModel;
             AppViewModel = appViewModel;
-            _musicDatabaseService = musicDatabaseService;
         }
 
         public void ReceiveNavigation()
@@ -54,11 +56,14 @@ namespace WinUIMusicPlayer.ViewModel
         internal ObservableCollection<MenuModel> CreateMenu(Music group)
         {
             string artist = group.Author;
-            return MusicGroupCommands.BuildMenu(AppViewModel, group,
-                AppViewModel.SongsSource.Where(m => ArtistHelper.IsMusicByArtist(m, artist)),
-                () => AddToFavour(artist),
-                playlistId => AddToPlayList(artist, playlistId),
+            var menu = MusicGroupCommands.BuildMenu(group, FindOrderedSongs(artist),
                 target => TransmitFileToUsb(artist, target));
+            if (ArtistImageService.CanCustomize(artist))
+            {
+                menu.Add(new() { Title = ToolUtils.GetString("GridManualArtistCover"), Tag = artist, Command = _covers.Choose });
+                menu.Add(new() { Title = ToolUtils.GetString("GridRestoreArtistCover"), Tag = artist, Command = _covers.Reset });
+            }
+            return menu;
         }
 
         public void ArtistGridView_ItemClick(object sender, ItemClickEventArgs e)
@@ -129,15 +134,6 @@ namespace WinUIMusicPlayer.ViewModel
             }
             await _musicBrowseViewModel.PlayMusic(music: first, IsChangeList: true);
         }
-
-        private void AddToFavour(string artist)
-        {
-            foreach (var song in FindOrderedSongs(artist))
-                MusicCommands.AddToFavouriteCommand.Execute(song);
-        }
-
-        private void AddToPlayList(string artist, int playListId)
-            => _ = _musicDatabaseService.AddMusicListToPlayList(FindOrderedSongs(artist), playListId);
 
         private Task TransmitFileToUsb(string artist, UsbSendTarget? target) => target?.Device is null
             ? Task.CompletedTask

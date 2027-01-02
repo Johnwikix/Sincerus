@@ -8,6 +8,28 @@ using WinUIMusicPlayer.Services;
 
 namespace WinUIMusicPlayer.Model
 {
+    /// <summary>二期非全量入库在线曲目或直播电台的运行时载荷；仅随临时 Music 对象在内存流转，不写入 SQLite。</summary>
+    public sealed record OnlineTrackPayload(
+        int SourceId,
+        string ProviderId,
+        string ExternalId,
+        string CoverId = "",
+        bool IsLiveStream = false,
+        string PreferredQuality = "",
+        string ExtraMetaJson = "",
+        string Codec = "",
+        string HomepageUrl = "",
+        bool RequiresMetadataResolution = false,
+        string? RadioSubtitle = null,
+        string? RadioTags = null,
+        string? SourceIdentity = null)
+    {
+        public string IdentityKey =>
+            RequiresMetadataResolution && string.IsNullOrEmpty(ExternalId)
+                ? $"meta:{ProviderId}:{SourceId}"
+                : $"online:{SourceId}:{ProviderId}:{ExternalId}";
+    }
+
     public partial class Music : ObservableObject
     {
         [PrimaryKey, AutoIncrement]
@@ -76,6 +98,13 @@ namespace WinUIMusicPlayer.Model
         [Ignore] public bool HasVersionLyrics { get; set; }
         public int SourceId { get; set; }
         [Ignore] public bool IsRemote => SourceId != 0;
+        /// <summary>临时在线点播曲目或直播电台的运行时载荷；仅用于 Id=0 的未入库在线条目。</summary>
+        [Ignore, System.Text.Json.Serialization.JsonIgnore]
+        public OnlineTrackPayload? OnlineTrack { get; init; }
+        [Ignore, System.Text.Json.Serialization.JsonIgnore]
+        public bool IsEphemeralOnline => Id <= 0 && OnlineTrack is not null;
+        [Ignore, System.Text.Json.Serialization.JsonIgnore]
+        public bool IsLiveStream => OnlineTrack?.IsLiveStream == true;
         /// <summary>当前版本的完整网络音频已提交到缓存目录；不持久化此文件系统状态。</summary>
         [Ignore] public bool IsRemoteCached
         {
@@ -93,7 +122,12 @@ namespace WinUIMusicPlayer.Model
             }
         }
         /// <summary>供自动切歌和传输控制使用的最近状态；手动播放仍须进入服务重新探活。</summary>
-        [Ignore] public bool IsPlayable => !IsDetached && (IsRemoteCached || !IsMissing && !IsRemoteOffline);
+        [Ignore] internal bool IsSourceDisabled
+        {
+            get;
+            set { if (SetProperty(ref field, value)) OnPropertyChanged(nameof(IsPlayable)); }
+        }
+        [Ignore] public bool IsPlayable => !IsDetached && !IsSourceDisabled && (IsRemoteCached || !IsMissing && !IsRemoteOffline);
         [Ignore] public bool CanEditFile => !IsRemote && !IsCueTrack && !IsCueContainer;
         public string Path
         {
@@ -160,6 +194,41 @@ namespace WinUIMusicPlayer.Model
         public int Channel { get; set => SetProperty(ref field, value); } = 0;
         public int Year { get; set => SetProperty(ref field, value); } = 0;
         public bool IsFavorite { get; set => SetProperty(ref field, value); } = false;
+
+        // A failed projection is not evidence that an online song is absent from favorites.
+        [Ignore]
+        public bool IsFavoriteUnknown
+        {
+            get;
+            internal set
+            {
+                if (SetProperty(ref field, value))
+                    OnPropertyChanged(nameof(IsFavorite)); // Existing tray and compiled glyph bindings watch this property.
+            }
+        }
+        /// <summary>仅显式废弃的文件禁止按路径自动恢复。不用于网络或设备暂时离线。</summary>
+        public bool IsRetired { get; set; }
+
+        /// <summary>规范化的录音标识。旧库在下次读取标签时按需补充。</summary>
+        public string? Isrc { get; set; }
+
+        internal static string? NormalizeIsrc(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var text = value.AsSpan().Trim();
+            Span<char> code = stackalloc char[12];
+            int length = 0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (text.Length == 15 && i is 2 or 6 or 9 && c == '-') continue;
+                if (length == code.Length || !(length < 2 ? char.IsAsciiLetter(c) :
+                    length < 5 ? char.IsAsciiLetterOrDigit(c) : char.IsAsciiDigit(c))) return null;
+                code[length++] = char.ToUpperInvariant(c);
+            }
+            return length == code.Length ? new string(code) : null;
+        }
+
         public int TrackNumber { get; set => SetProperty(ref field, value); } = 0;
         public int DiskNumber { get; set => SetProperty(ref field, value); } = 0;
         public int LyricsOffsetMs
@@ -187,7 +256,9 @@ namespace WinUIMusicPlayer.Model
         public Music? ArtistTileSource { get; set => SetProperty(ref field, value); }
         public long CoverAudioWriteTicks { get; set => SetProperty(ref field, value); }
         public string CoverSourceStamp { get; set => SetProperty(ref field, value); } = "";
-        [Ignore] public string LocalTrackKey => IsCueTrack ? CuePath + "|" + CueTrackNo.ToString(System.Globalization.CultureInfo.InvariantCulture) : Path;
+        [Ignore] public string LocalTrackKey => IsEphemeralOnline
+            ? OnlineTrack!.IdentityKey
+            : IsCueTrack ? CuePath + "|" + CueTrackNo.ToString(System.Globalization.CultureInfo.InvariantCulture) : Path;
         [Ignore] public bool IsLocal => !IsRemote;
         public string ImageHash { get; set => SetProperty(ref field, value); } = string.Empty;
         /// <summary>获取或设置本版本的数据库封面原件，不随可重建缓存清理。</summary>
@@ -208,7 +279,7 @@ namespace WinUIMusicPlayer.Model
             IsMissing == row.IsMissing && IsDetached == row.IsDetached && HasVersionLyrics == row.HasVersionLyrics &&
             SongPreferredMusicId == row.SongPreferredMusicId && IsFavorite == row.IsFavorite && Order == row.Order &&
             Path == row.Path && Title == row.Title && TitleFromFileName == row.TitleFromFileName &&
-            Author == row.Author && Album == row.Album && Duration == row.Duration && FolderPath == row.FolderPath &&
+            Isrc == row.Isrc && Author == row.Author && Album == row.Album && Duration == row.Duration && FolderPath == row.FolderPath &&
             LastLevelFolderPath == row.LastLevelFolderPath && Extension == row.Extension &&
             BitDepth == row.BitDepth && BitRate == row.BitRate && SampleRate == row.SampleRate && Channel == row.Channel &&
             TrackNumber == row.TrackNumber && DiskNumber == row.DiskNumber && Year == row.Year &&
@@ -222,6 +293,7 @@ namespace WinUIMusicPlayer.Model
 
         [Ignore] public ICommand PlayCommand => MusicCommands.PlayCommand;
         [Ignore] public ICommand UpdateFavouriteCommand => MusicCommands.UpdateFavouriteCommand;
+        /// <summary>插入当前播放队列，不写入个人歌单。</summary>
         [Ignore] public ICommand AddMusicToCurrentPlayListCommand => MusicCommands.AddToPlayListCommand;
         [Ignore] public ICommand OpenSourceCommand => MusicCommands.OpenSourceCommand;
     }

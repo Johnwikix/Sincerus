@@ -385,6 +385,9 @@
   <data name="MaximumNumberOfPreLoadedCovers.Text" xml:space="preserve">
     <value>最大ジャケットプリロード数</value>
   </data>
+  <data name="AutoArtistImageMatching.Text" xml:space="preserve">
+    <value>アーティスト画像を自動取得</value>
+  </data>
   <data name="AutoCoverMatching.Text" xml:space="preserve">
     <value>自動ジャケットマッチング</value>
   </data>
@@ -1508,13 +1511,13 @@
   <data name="ScrollEasingType.Text" xml:space="preserve">
     <value>スクロールイージング曲線</value>
   </data>
-  <data name="EasingTypeDescription" xml:space="preserve">
+  <data name="EasingTypeDescription.Text" xml:space="preserve">
     <value>歌詞行間のスクロールアニメーション曲線の形状</value>
   </data>
   <data name="ScrollEasingMode.Text" xml:space="preserve">
     <value>スクロールイージング方向</value>
   </data>
-  <data name="EaseModeDescription" xml:space="preserve">
+  <data name="EaseModeDescription.Text" xml:space="preserve">
     <value>開始時、終了時、または両方にイージングを適用するか</value>
   </data>
   <data name="EasingTypeLinear.Content" xml:space="preserve">
@@ -1915,6 +1918,10 @@
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>Save preset…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>Preset name</value></data>
   <data name="CurveSaveNewPreset.Content" xml:space="preserve"><value>Save new preset</value></data>
+  <data name="CurveImportPreset.Content" xml:space="preserve"><value>JSON をインポート</value></data>
+  <data name="CurveExportPreset.Content" xml:space="preserve"><value>JSON をエクスポート</value></data>
+  <data name="CurveExportPresetHint" xml:space="preserve"><value>選択したプリセットを JSON でエクスポート</value></data>
+  <data name="CurveImportFailed" xml:space="preserve"><value>ヘッドホン補正プリセットを読み込めません。JSON ファイル、プリセット名、制御点を確認してください。</value></data>
   <data name="CurvePresetError" xml:space="preserve"><value>Could not read or save curve presets. Check the file and write access.</value></data>
   <data name="CurvePresetNameError" xml:space="preserve"><value>Use a nonempty, unique name. Up to 100 presets can be saved.</value></data>
   <data name="CurveSource" xml:space="preserve"><value>Correction source</value></data>
@@ -1993,6 +2000,7 @@
   </data>
   <data name="LicenseSurround51Locked" xml:space="preserve"><value>有効なライセンスがありません。5.1 出力はロックされています。「設定 → このアプリについて」で製品版を購入すると解除できます</value></data>
   <data name="LicenseAtmosLocked" xml:space="preserve"><value>有効なライセンスがありません。Atmos HDMI パススルーはロックされています。「設定 → このアプリについて」で製品版を購入すると解除できます</value></data>
+  <data name="LicenseMqaCoreLocked" xml:space="preserve"><value>有効なライセンスがありません。MQA Core デコードはロックされています。「設定 → このアプリについて」で製品版を購入すると解除できます</value></data>
   <data name="LicenseRestrictedOutput" xml:space="preserve"><value>一部の高度な出力機能には製品版ライセンスが必要です。購入すると解除され、保存済みの設定は保持されます。</value></data>
   <data name="DesktopLyricsAutoHide.Header" xml:space="preserve">
     <value>再生詳細ページ表示中はデスクトップ歌詞を隠す</value>
@@ -2458,6 +2466,14 @@ SHA-256: {5}
   <data name="LyricsFilesSaved" xml:space="preserve">
     <value>歌詞ファイルを保存しました：</value>
   </data>
+  <data name="OnlineLyricsPriority.Header" xml:space="preserve"><value>オンライン歌詞の検索順序</value></data>
+  <data name="OnlineLyricsPriority.Description" xml:space="preserve"><value>自動取得と手動検索でこの順序を使用します。有効にしたプラグインは曲名、アーティスト、アルバム、曲の長さを表示先のドメインに送信することがあります。</value></data>
+  <data name="OnlineLyricsQQ" xml:space="preserve"><value>QQ Music（単語単位）</value></data>
+  <data name="OnlineLyricsKugou" xml:space="preserve"><value>Kugou（単語単位）</value></data>
+  <data name="OnlineLyricsNetEase" xml:space="preserve"><value>NetEase Cloud Music（行単位）</value></data>
+  <data name="PluginDirectory.Header" xml:space="preserve"><value>プラグインフォルダー</value></data>
+  <data name="PluginDirectory.Description" xml:space="preserve"><value>音楽ソース、背景シェーダー、歌詞、音響効果のプラグインを管理します。歌詞や音響効果のプラグインファイルを変更した後はアプリを再起動してください。</value></data>
+  <data name="OpenPluginDirectory.Content" xml:space="preserve"><value>フォルダーを開く</value></data>
   <data name="LyricsSourcePriority.Header" xml:space="preserve"><value>歌詞ソースの優先順位</value></data>
   <data name="LyricsSourceFile" xml:space="preserve"><value>歌詞ファイル</value></data>
   <data name="LyricsSourceDatabase" xml:space="preserve"><value>データベース</value></data>
@@ -2466,6 +2482,21 @@ SHA-256: {5}
   <data name="LyricsPrioritySecond" xml:space="preserve"><value>優先順位 2</value></data>
   <data name="LyricsPriorityThird" xml:space="preserve"><value>優先順位 3</value></data>
   <data name="LyricsPriorityFourth" xml:space="preserve"><value>優先順位 4</value></data>
+  <data name="PlayListViewChoice" xml:space="preserve"><value>プレイリストの表示形式</value></data>
+  <data name="PlayListGridMode" xml:space="preserve"><value>グリッド</value></data>
+  <data name="PlayListListMode" xml:space="preserve"><value>リスト</value></data>
+  <data name="PlayListSortChoice" xml:space="preserve"><value>プレイリストの並べ替え</value></data>
+  <data name="PlayListAddedSort" xml:space="preserve"><value>既定（追加順）</value></data>
+  <data name="PlayListNameAscSort" xml:space="preserve"><value>名前の昇順</value></data>
+  <data name="PlayListNameDescSort" xml:space="preserve"><value>名前の降順</value></data>
+  <data name="PlayListCustomSort" xml:space="preserve"><value>カスタム順</value></data>
+  <data name="PlayListUseCustomSort" xml:space="preserve"><value>カスタム順に切り替え</value></data>
+  <data name="PlayListMoveUp" xml:space="preserve"><value>上へ</value></data>
+  <data name="PlayListMoveDown" xml:space="preserve"><value>下へ</value></data>
+  <data name="PlayListDragHint" xml:space="preserve"><value>ドラッグしてプレイリストを並べ替え</value></data>
+  <data name="PlayListNoPlayableTracks" xml:space="preserve"><value>現在の絞り込み条件に一致する再生可能な曲はありません。</value></data>
+  <data name="PlayListOrderChanged" xml:space="preserve"><value>プレイリストに変更があったため、表示を更新しました。もう一度お試しください。</value></data>
+  <data name="PlayListOrderSaveFailed" xml:space="preserve"><value>プレイリストの順序を保存できませんでした。もう一度お試しください。</value></data>
   <data name="PlayListEdit" xml:space="preserve">
     <value>編集</value>
   </data>
@@ -2673,7 +2704,6 @@ SHA-256: {5}
   <data name="HomePlay.Text" xml:space="preserve"><value>再生する</value></data>
   <data name="HomePlayTheme.AutomationProperties.Name" xml:space="preserve"><value>特集を再生</value></data>
   <data name="HomePlaySong.AutomationProperties.Name" xml:space="preserve"><value>この曲を再生</value></data>
-  <data name="HomeFavorite.AutomationProperties.Name" xml:space="preserve"><value>お気に入りを切り替え</value></data>
   <data name="HomeAddToQueue.AutomationProperties.Name" xml:space="preserve"><value>現在の再生キューに追加</value></data>
   <data name="HomePrevious.AutomationProperties.Name" xml:space="preserve"><value>前の特集</value></data>
   <data name="HomeNext.AutomationProperties.Name" xml:space="preserve"><value>次の特集</value></data>
@@ -2703,7 +2733,6 @@ SHA-256: {5}
   <data name="HomeError" xml:space="preserve"><value>おすすめを更新できませんでした。再試行してください。</value></data>
   <data name="HomePlaybackError" xml:space="preserve"><value>音楽を再生できませんでした。再試行してください。</value></data>
   <data name="HomeFollowing.AutomationProperties.Name" xml:space="preserve"><value>別の特集に切り替え</value></data>
-  <data name="HomeFavorite.ToolTipService.ToolTip" xml:space="preserve"><value>お気に入りを切り替え</value></data>
   <data name="HomePlaySong.ToolTipService.ToolTip" xml:space="preserve"><value>この曲を再生</value></data>
   <data name="HomePrevious.ToolTipService.ToolTip" xml:space="preserve"><value>前の特集</value></data>
   <data name="HomeNext.ToolTipService.ToolTip" xml:space="preserve"><value>次の特集</value></data>
@@ -2811,6 +2840,8 @@ SHA-256: {5}
     <value>フォルダーと曲の領域の幅を調整</value>
   </data>
   <data name="SongVersions" xml:space="preserve"><value>バージョン</value></data>
+  <data name="SongVersionsShowUnavailable" xml:space="preserve"><value>利用できないバージョンを表示</value></data>
+  <data name="SongVersionsNoneAvailable" xml:space="preserve"><value>現在すべてのバージョンが利用できません。曲、お気に入り、プレイリストの登録は保持されます。</value></data>
   <data name="SongVersionsAuto" xml:space="preserve"><value>自動再生では、利用可能なローカルファイル、完全にキャッシュされたバージョン、オンラインのバージョンの順に選びます。同種のバージョンでは音質が高いものを優先します。</value></data>
   <data name="SongVersionsRemoveMissing" xml:space="preserve"><value>見つからないバージョンを削除</value></data>
   <data name="SongVersionsManual" xml:space="preserve"><value>優先バージョンを固定中。通常再生では利用不可の場合に代替を使用します。</value></data>
@@ -3098,8 +3129,20 @@ SHA-256: {5}
   <data name="ListeningReportPreviewDialog.Title" xml:space="preserve">
     <value>サマリー画像のプレビュー</value>
   </data>
-  <data name="ListeningReportPreviewDialog.PrimaryButtonText" xml:space="preserve">
+  <data name="ListeningReportSavePng" xml:space="preserve">
     <value>PNG を保存</value>
+  </data>
+  <data name="ListeningReportExportMode.AutomationProperties.Name" xml:space="preserve">
+    <value>出力方法</value>
+  </data>
+  <data name="ListeningReportClipboard" xml:space="preserve">
+    <value>クリップボードにコピー</value>
+  </data>
+  <data name="ListeningReportCopyImage" xml:space="preserve">
+    <value>画像をコピー</value>
+  </data>
+  <data name="ListeningReportCopyFailed" xml:space="preserve">
+    <value>画像をコピーできませんでした。もう一度お試しください。</value>
   </data>
   <data name="ListeningReportMonthTitle" xml:space="preserve">
     <value>{0}のリスニングレポート</value>
@@ -3164,7 +3207,7 @@ SHA-256: {5}
   <data name="ListeningReportSaveFailed" xml:space="preserve">
     <value>画像を保存できませんでした。もう一度お試しいただくか、別の保存先を選んでください。</value>
   </data>
-  <data name="ListeningReportShader.Header" xml:space="preserve">
+  <data name="ListeningReportShader.AutomationProperties.Name" xml:space="preserve">
     <value>背景シェーダー</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">
@@ -3748,11 +3791,12 @@ SHA-256: {5}
   <data name="ProgressAiTranslating" xml:space="preserve"><value>AI で歌詞を翻訳中</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>{0} 曲の歌詞を AI で翻訳しました。</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌詞翻訳完了：成功 {0} 曲、失敗 {1} 曲。最初のエラー：{2}</value></data>
-  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>コマンドラインからのライブラリへのアクセス</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>既定で読取専用。2段階目はDB読み書き、3段階目はタグと .lrc 書込（.bak保持）。展開でSkill・MCP・例を取得。</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>ファイル書き込みを許可</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>コマンドラインと MCP アクセス</value></data>
+  <data name="LibraryAccessLevel" xml:space="preserve"><value>アクセスレベル</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>既定は読み取り専用です。第2段階ではライブラリの管理、再生操作、設定変更に加え、外部 M3U/M3U8 ファイルの出力や上書き、リモートプレイリストの削除、キャッシュの消去などが可能です。第3段階では音声タグと .lrc 歌詞の書き込みも可能です（上書き時に .bak を保存）。展開すると権限の変更や Skill・MCP・例の取得ができます。</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>タグと歌詞の書き込みも許可</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>データベース読み取り専用</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>データベース読み書き</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>ライブラリとプレーヤーの管理</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>アクセス権を変更できません。保存場所とファイルの権限を確認してください。</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>グループ変更 {0}、元 {1}、移動先 {2}（0 は新規）。バージョン {3}。プレイリストの移動 {4}/{5}、個別歌詞 {6}、自動関連付け除外 {7}、お気に入りの統合 {8}。</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>タイトル</value></data>
@@ -3788,8 +3832,13 @@ SHA-256: {5}
   <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>修正・グループ・書込</value></data>
   <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>バッチ再開と取消</value></data>
   <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>DB 点検と最適化</value></data>
-  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>プレイヤー設定（オンライン）</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>プレーヤー設定</value></data>
   <data name="LibraryPromptTitleShader" xml:space="preserve"><value>背景シェーダーを作成</value></data>
+  <data name="LibraryPromptTitlePlaylists" xml:space="preserve"><value>ローカルプレイリストの整理</value></data>
+  <data name="LibraryPromptTitlePlayback" xml:space="preserve"><value>再生・キュー操作（要起動）</value></data>
+  <data name="LibraryPromptTitleStats" xml:space="preserve"><value>聴取統計・音質プロファイル（読取）</value></data>
+  <data name="LibraryPromptTitleFavoritesVersions" xml:space="preserve"><value>お気に入りと優先バージョン</value></data>
+  <data name="LibraryPromptTitleMaintenance" xml:space="preserve"><value>ライブラリ点検・保守（要起動）</value></data>
   <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe エイリアスは利用可能です</value></data>
   <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe エイリアスが見つかりません。Windows の設定で有効にしてください。</value></data>
   <data name="LibrarySkillMissingSource" xml:space="preserve"><value>同梱 Skill ファイルが見つかりません</value></data>
@@ -3802,8 +3851,13 @@ SHA-256: {5}
   <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>sincerus-cli または MCP で「&lt;曲またはアルバム&gt;」を探し、タグ修正（intent: "correct"）またはグループ変更（intent: "regroup"）を準備してください。batch preview 後に元/先グループやプレイリスト・お気に入り・歌詞への影響を説明してください。音声タグや .lrc 書込（writeFile: true）は段階 3 と .bak バックアップを確認した上で承認後に実行してください。</value></data>
   <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>sincerus-cli または MCP の batch list で最近のバッチを確認してください（必要に応じ batch status / batch show）。未完了バッチは進捗と再開手順を示し、取消時は batch undo-plan で復元対象・競合・手動編集を確認（onlyMusicId / onlyFields で絞込可）して承認後に batch resume または batch undo を実行してください。</value></data>
   <data name="LibraryPromptCompact" xml:space="preserve"><value>sincerus-cli または MCP でまず読み取り専用の library compact（dryRun）を実行し、期限切れバッチ・孤立レコード・DB 容量を点検してください。影響説明の承認後に必要に応じ archiveExpired・pruneOrphans・vacuum を実行してください。</value></data>
-  <data name="LibraryPromptSettings" xml:space="preserve"><value>Sincerus が起動中であることを確認し、sincerus-cli または MCP の settings list / settings get で設定（appearance / lyrics / desktopLyrics / audio / dsp）を確認してください。「&lt;設定項目や要望&gt;」の変更やカテゴリ初期化は先に dryRun で before/after を提示し、restartRequired やライセンス制限項目を伝えて承認後に適用してください。</value></data>
-  <data name="LibraryPromptShader" xml:space="preserve"><value>Sincerus 用のコミュニティ HLSL 背景シェーダープラグインを「{0}\&lt;プラグインフォルダ名&gt;\」に作成してください。希望する効果：「&lt;スタイル・動き・雰囲気&gt;」。manifest.json と shader.hlsl（任意で同ディレクトリの .hlsli と最大 4 枚の ≤2048×2048 / 4 MB 静的テクスチャ）を含めてください。manifest.json は schemaVersion: 1、一意の小文字 id（builtin: 開始不可）、version、minHostVersion: "1.4.3"、ローカライズ name（最低 default）、entry: "shader.hlsl" を指定し、必要に応じて render（hdrMode: "auto-sdr" / "native"、renderScale: 0.25〜1.0、postBlurRatio: 0〜0.15、previewTime）、capabilities（needsArtwork / needsAudio）、parameters（最大 16 個の slider / toggle / choice）、textures（最大 4 枚）を定義してください。shader.hlsl は UTF-8 の ps_4_0（≤256 KB）で float4 RenderBackground(float2 fragCoord, float2 resolution) を実装し、組み込み uniform（uTime、uResolution、uIsDark、uColor1..uColor4、uAudio、uSeed、uHdrWhite、uHdrPeak、uIsHdr、uCoverMix、p_&lt;key&gt;）や補助関数（SampleCover、SampleTexture0..3、SincerusDither、SincerusToLinear、SincerusHdrBackground）は再宣言しないでください。まず構成・パラメータ・ファイル一覧を簡潔に説明してから書き込み、完了後は「設定 → カバーと背景」で選択できる旨を案内してください（保存後約 300ms でホットリロード、エラーは行番号付きで表示）。</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>settings list で対応範囲を、settings get --view saved で保存値を確認してください。終了中に変更できるのは general.defaultEntry と general.defaultPlayList のみで、次回起動時に反映されます。dryRun で変更内容と再起動やライセンスの要否を示し、私の確認を待ってください。</value></data>
+  <data name="LibraryPromptShader" xml:space="preserve"><value>Sincerus 用のコミュニティ HLSL 背景シェーダープラグインを「{0}\&lt;プラグインフォルダ名&gt;\」に作成してください。希望する効果：「&lt;スタイル・動き・雰囲気&gt;」。manifest.json と shader.hlsl（任意で同ディレクトリの .hlsli と最大 4 枚の ≤2048×2048 / 4 MB 静的テクスチャ）を含めてください。manifest.json は schemaVersion: 1、一意の小文字 id（builtin: 開始不可）、version、minHostVersion: "1.4.3"、ローカライズ name（最低 default）、entry: "shader.hlsl" を指定し、必要に応じて render（hdrMode: "auto-sdr" / "native"、renderScale: 0.25〜1.0、postBlurRatio: 0〜0.15、previewTime）、capabilities（needsArtwork / needsAudio）、parameters（最大 16 個の slider / toggle / choice）、textures（最大 4 枚）を定義してください。shader.hlsl は UTF-8 の ps_4_0（≤256 KB）で float4 RenderBackground(float2 fragCoord, float2 resolution) を実装し、組み込み uniform（uTime、uResolution、uIsDark、uColor1..uColor4、uAudio、uSeed、uHdrWhite、uHdrPeak、uIsHdr、uCoverMix、p_&lt;key&gt;）や補助関数（SampleCover、SampleTexture0..3、SincerusDither、SincerusToLinear、SincerusHdrBackground）は再宣言しないでください。まず構成・パラメータ・ファイル一覧を簡潔に説明してから書き込み、完了後、Sincerus が起動中かつ段階 2 であれば shaders reload と shaders diagnostics でコンパイル結果・隔離状態を確認し、承認後に shaders select / shaders set-params でプレビューや調整を行ってください。それ以外は「設定 → カバーと背景」で選択できる旨を案内してください（保存後約 300ms でホットリロード、エラーは行番号付きで表示）。 shaders diagnostics --static は GPU コンパイルを行わずにマニフェストとリソースを検査します。</value></data>
+  <data name="LibraryPromptPlaylists" xml:space="preserve"><value>CLI または MCP で曲を検索し、playlists create --dry-run でプレビューしてください。確認後に revision と一意の requestId を使って実行してください。レベル 2 なら終了後も編集できます。終了後も新規メディアと CUE をスキャンできます。通信前に私の確認を取ってください。recommend personal でおすすめを確認し、playlists generate --name Jazz --genre Jazz でジャズのプレイリストをプレビューしてください。ルールの保存と自動更新は私の確認後に限ります。</value></data>
+  <data name="LibraryPromptPlayback" xml:space="preserve"><value>Sincerus が起動中であることを確認し、sincerus-cli または MCP の playback status と playback queue-list で現在の再生とキューを確認した上で、次の要望に対応してください：「&lt;聴きたい曲・アルバム・プレイリスト・雰囲気、または操作・シーク・音量・再生モード・キュー編集&gt;」。playback start / play / pause / toggle / next / previous / seek / volume / mode および queue-add / queue-remove / queue-reorder / queue-clear（段階 2・アプリ起動中）を使用できます。キューの置換・消去や一括並び替えは先に内容を提示し、確認後に実行してください。 明示的に起動を依頼した場合のみ play または start に --launch を付けてください。</value></data>
+  <data name="LibraryPromptStats" xml:space="preserve"><value>まず capabilities --available で利用可能な操作を確認し、Sincerus の終了後も sincerus-cli または MCP の stats summary（30d / 365d / all または --from/--to）、stats report、stats history、stats unplayed（未再生または指定日数未再生）、stats audio-profile を使って、聴取傾向とライブラリ音質プロファイル（よく聴く曲・アーティスト・アルバム、未再生のおすすめ、Hi-Res / CD ロスレス / ロッシー / DSD、形式・ジャンル・年代分布）をまとめてください。読み取り専用で変更しないでください。</value></data>
+  <data name="LibraryPromptFavoritesVersions" xml:space="preserve"><value>favorites list と versions get で確認し、お気に入りや優先バージョンの変更をプレビューしてください。確認後に ifRevision と一意の requestId を使用してください。レベル 2 なら終了後も編集できます。バッチの取り消しはできません。</value></data>
+  <data name="LibraryPromptMaintenance" xml:space="preserve"><value>capabilities で利用可能な操作を確認し、library doctor、maintenance sources、maintenance cache-stats で読み取り専用の点検をしてください。maintenance sync-status --view saved で保存済みの状態を確認し、jobs get で変換、端末への転送、スキャン、解析の再試行の進捗を調べてください。MTP にはプレーヤーの起動が必要です。maintenance cache-trim --scope cli-audio --dry-run で削除量を見積もり、書き込み前に影響を説明して私の確認を待ってください。</value></data>
   <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>導入プロンプトをコピー</value></data>
   <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>"{0}" から sincerus-library Skill を使用中の skills ディレクトリにインストールし、SKILL.md を読んでください。完了後に sincerus-cli.exe library status で接続を確認してください（MCP は sincerus-cli.exe mcp --access {1}）。</value></data>
   <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Skill 導入プロンプトをコピーしました</value></data>
@@ -3895,4 +3949,259 @@ SHA-256: {5}
   <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
     <value>非対応</value>
   </data>
+  <data name="ShaderPluginGuide" xml:space="preserve">
+    <value>背景シェーダーガイド</value>
+  </data>
+  <data name="AudioRecoveryFailed" xml:space="preserve">
+    <value>オーディオプレーヤーに再接続できませんでした。再生を再開するにはアプリを再起動してください。</value>
+  </data>
+  <data name="ManualSongCover.Text" xml:space="preserve"><value>このデバイスでのみカバーを設定</value></data>
+  <data name="RestoreSongCover.Text" xml:space="preserve"><value>元のカバーに戻す</value></data>
+  <data name="ManualArtistMenu.AutomationProperties.Name" xml:space="preserve"><value>アーティスト画像のオプション</value></data>
+  <data name="ManualArtistMenu.ToolTipService.ToolTip" xml:space="preserve"><value>アーティスト画像のオプション</value></data>
+  <data name="ManualArtistCover.Text" xml:space="preserve"><value>このデバイスでのみアーティスト画像を設定</value></data>
+  <data name="GridManualArtistCover" xml:space="preserve"><value>このデバイスでのみアーティスト画像を設定</value></data>
+  <data name="RestoreArtistCover.Text" xml:space="preserve"><value>画像の自動選択に戻す</value></data>
+  <data name="GridRestoreArtistCover" xml:space="preserve"><value>画像の自動選択に戻す</value></data>
+  <data name="SourcePluginDefaultName" xml:space="preserve"><value>ソースプラグイン</value></data>
+  <data name="SourcePluginOpenFolder" xml:space="preserve"><value>ソースプラグインフォルダーを開く</value></data>
+  <data name="SourcePluginRefresh" xml:space="preserve"><value>ソースプラグインを更新</value></data>
+  <data name="SourcePluginPermissionsTitle" xml:space="preserve"><value>プラグインの権限</value></data>
+  <data name="SourcePluginPermissionsUserServer" xml:space="preserve"><value>設定したサーバーアドレスに接続します</value></data>
+  <data name="SourcePluginPermissionsHosts" xml:space="preserve"><value>許可された外部ホスト: {0}</value></data>
+  <data name="SourcePluginPermissionsPrivateNetwork" xml:space="preserve"><value>ローカルまたはプライベートネットワークアドレスへのアクセスを許可</value></data>
+  <data name="SourcePluginPermissionsMediaRedirects" xml:space="preserve"><value>クロスオリジンのメディアストリームリダイレクトを許可</value></data>
+  <data name="SourcePluginPermissionReviewTitle" xml:space="preserve"><value>プラグインの権限が変更されました</value></data>
+  <data name="SourcePluginPermissionReviewMessage" xml:space="preserve"><value>このプラグインの宣言されたネットワーク権限が更新されました。下の権限を確認し、接続テスト後に保存して再度有効にしてください。</value></data>
+  <data name="SourcePluginSecretSavedPlaceholder" xml:space="preserve"><value>保存済み（空欄のまま維持）</value></data>
+  <data name="SourcePluginHelpFallback" xml:space="preserve"><value>このソースプラグインに必要な接続情報を入力し、接続をテストしてから保存してください。</value></data>
+  <data name="SourcePluginStatusMissing" xml:space="preserve"><value>プラグイン未インストール（キャッシュ済みの曲はオフライン再生可能）</value></data>
+  <data name="SourcePluginStatusInvalid" xml:space="preserve"><value>プラグインが無効です</value></data>
+  <data name="SourcePluginStatusQuarantined" xml:space="preserve"><value>エラーが続いたためプラグインを隔離しました</value></data>
+  <data name="SourcePluginStatusPermissionReview" xml:space="preserve"><value>権限の再確認が必要です（ソースを編集して承認してください）</value></data>
+  <data name="SourcePluginStatusDeferred" xml:space="preserve"><value>このプラグイン形式はまだ有効になっていません</value></data>
+  <data name="SourcePluginDiagnosticsSummary" xml:space="preserve"><value>{0} 件のソースプラグインに問題があります: {1}</value></data>
+  <data name="SourcePluginErrorMissing" xml:space="preserve"><value>対応するソースプラグインがインストールされていません。</value></data>
+  <data name="SourcePluginErrorInvalid" xml:space="preserve"><value>ソースプラグインのマニフェストまたはスクリプトが無効です。</value></data>
+  <data name="SourcePluginErrorQuarantined" xml:space="preserve"><value>エラーが繰り返されたため、ソースプラグインは自動的に隔離されました。</value></data>
+  <data name="SourcePluginErrorPermissionChanged" xml:space="preserve"><value>プラグインの権限が変更されました。ソースを編集して確認・承認してください。</value></data>
+  <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>オンライン検索・ラジオ型プラグインはこのバージョンではまだサポートされていません。</value></data>
+  <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>ソースプラグインの実行がタイムアウトしました。</value></data>
+  <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>ソースプラグインがメモリ上限を超えました。</value></data>
+  <data name="OnlineTrackUnavailable" xml:space="preserve"><value>現在のアカウントまたは地域ではこの曲を最後まで再生できません。</value></data>
+  <data name="OnlinePlaybackRequestFailed" xml:space="preserve"><value>再生情報を取得できません。ネットワーク、ログイン状態、ローカルヘルパーを確認してください。</value></data>
+  <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>未許可のホストまたは制限されたネットワークアドレスへのリクエストをブロックしました。</value></data>
+  <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>このソースではレイアウトを表示できません。</value></data>
+  <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>項目が多すぎます。標準レイアウトを使用してください。</value></data>
+  <data name="DiscoverLayoutLoadFailed" xml:space="preserve"><value>ページを読み込めませんでした。もう一度お試しください。</value></data>
+  <data name="DiscoverSourceLayout" xml:space="preserve"><value>ソースのレイアウトを使用</value></data>
+  <data name="DiscoverDefaultLayout" xml:space="preserve"><value>標準レイアウトに戻す</value></data>
+  <data name="DiscoverDisableLayouts" xml:space="preserve"><value>すべてのソースのレイアウトを無効にする</value></data>
+  <data name="DiscoverSearchHeading" xml:space="preserve">
+    <value>オンラインで音楽を検索</value>
+  </data>
+  <data name="DiscoverSource" xml:space="preserve">
+    <value>オンラインソース</value>
+  </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>音質</value>
+  </data>
+  <data name="DiscoverCategory" xml:space="preserve">
+    <value>検索カテゴリ</value>
+  </data>
+  <data name="DiscoverOpen" xml:space="preserve">
+    <value>開く</value>
+  </data>
+  <data name="DiscoverManageSources" xml:space="preserve">
+    <value>音楽ソースを管理</value>
+  </data>
+  <data name="DiscoverEmptyDetail" xml:space="preserve">
+    <value>まだコンテンツがありません</value>
+  </data>
+  <data name="DiscoverRetry" xml:space="preserve">
+    <value>再試行</value>
+  </data>
+  <data name="DiscoverLoading" xml:space="preserve">
+    <value>読み込み中</value>
+  </data>
+  <data name="DiscoverAllSources" xml:space="preserve">
+    <value>すべてのオンラインソース</value>
+  </data>
+  <data name="DiscoverEmptySubtitle" xml:space="preserve">
+    <value>オンラインソースを追加または有効にすると、音楽を検索したりラジオを聴いたりできます。</value>
+  </data>
+  <data name="DiscoverEmptyTitle" xml:space="preserve">
+    <value>有効なオンラインソースがありません</value>
+  </data>
+  <data name="DiscoverFavoriteOrPin" xml:space="preserve">
+    <value>お気に入り / ラジオを固定</value>
+  </data>
+  <data name="DiscoverNav" xml:space="preserve">
+    <value>発見</value>
+  </data>
+  <data name="DiscoverPinnedRadioTitle" xml:space="preserve">
+    <value>お気に入りラジオ局</value>
+  </data>
+  <data name="DiscoverPlayAll" xml:space="preserve">
+    <value>すべて再生</value>
+  </data>
+  <data name="DiscoverPlayNext" xml:space="preserve">
+    <value>次に再生</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>自動音質</value>
+  </data>
+  <data name="DiscoverRefresh" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="DiscoverScopeAlbums" xml:space="preserve">
+    <value>アルバム</value>
+  </data>
+  <data name="DiscoverScopeArtists" xml:space="preserve">
+    <value>アーティスト</value>
+  </data>
+  <data name="DiscoverScopePlaylists" xml:space="preserve">
+    <value>プレイリスト</value>
+  </data>
+  <data name="DiscoverScopeRadio" xml:space="preserve">
+    <value>ラジオ</value>
+  </data>
+  <data name="DiscoverScopeTracks" xml:space="preserve">
+    <value>トラック</value>
+  </data>
+  <data name="DiscoverChooseSearchSource" xml:space="preserve">
+    <value>検索するソースを選択してください。</value>
+  </data>
+  <data name="DiscoverNoMatches" xml:space="preserve">
+    <value>一致する結果はありません。</value>
+  </data>
+  <data name="DiscoverSearchPlaceholder" xml:space="preserve">
+    <value>キーワードを入力</value>
+  </data>
+  <data name="DiscoverViewMore" xml:space="preserve">
+    <value>もっと見る</value>
+  </data>
+  <data name="HomeOnlineAddLocalFolder" xml:space="preserve">
+    <value>ローカルフォルダーを追加</value>
+  </data>
+  <data name="HomeOnlineDiscoveryReason" xml:space="preserve">
+    <value>Last.fm のライブラリ外おすすめ（再生時に解決）</value>
+  </data>
+  <data name="HomeOnlineDiscoveryTitle" xml:space="preserve">
+    <value>ライブラリ外の新発見</value>
+  </data>
+  <data name="HomeOnlineFeaturedTitle" xml:space="preserve">
+    <value>オンラインソースのおすすめ</value>
+  </data>
+  <data name="HomeOnlineOnlyLibraryHint" xml:space="preserve">
+    <value>ローカルフォルダーがまだありません。オンラインソースと併用していつでも追加できます。</value>
+  </data>
+  <data name="HomeOnlinePinnedRadioReason" xml:space="preserve">
+    <value>お気に入りラジオ局</value>
+  </data>
+  <data name="HomeOnlinePlaylistUnsupported" xml:space="preserve">
+    <value>ライブ配信や未解決のおすすめはプレイリストに追加できません</value>
+  </data>
+  <data name="HomeOnlineRadioTitle" xml:space="preserve">
+    <value>オンラインラジオ</value>
+  </data>
+  <data name="LiveStreamBadge" xml:space="preserve">
+    <value>ライブ</value>
+  </data>
+  <data name="OnlineSourceIncludeInSearch" xml:space="preserve">
+    <value>横断オンライン検索に含める</value>
+  </data>
+  <data name="OnlineSourceModeOnDemand" xml:space="preserve">
+    <value>オンライン発見ソース（ライブラリ非登録）</value>
+  </data>
+  <data name="OnlineSourceModeResolver" xml:space="preserve">
+    <value>ストリーム解決ソース（オンデマンド）</value>
+  </data>
+  <data name="OnlineSourceResolverPriority" xml:space="preserve">
+    <value>ストリーム解決の優先順位（小さいほど優先）</value>
+  </data>
+  <data name="OnlineSourceShowInHome" xml:space="preserve">
+    <value>ホームにおすすめとラジオを表示</value>
+  </data>
+  <data name="SearchOnlineActionFormat" xml:space="preserve">
+    <value>オンラインソースで「{0}」を検索</value>
+  </data>
+  <data name="MusicActionSaving" xml:space="preserve"><value>保存中…</value></data>
+  <data name="MusicActionSummary" xml:space="preserve"><value>保存 {0} 件 · 変更なし {1} 件 · 未保存 {2} 件</value></data>
+  <data name="MusicActionUnknown" xml:space="preserve"><value>保存を確認できません。再読み込みしてください。</value></data>
+  <data name="MusicActionUnavailable" xml:space="preserve"><value>曲を利用できないか、ソースが変更されました</value></data>
+  <data name="MusicActionFailed" xml:space="preserve"><value>保存に失敗しました。もう一度お試しください。</value></data>
+  <data name="MusicActionBusy" xml:space="preserve"><value>処理中の変更が多すぎます。しばらくしてからお試しください。</value></data>
+  <data name="MusicActionRefresh" xml:space="preserve"><value>保存しました。確認して表示を更新してください。</value></data>
+  <data name="MusicActionFavoriteLoaded" xml:space="preserve"><value>読み込み済みの全曲をお気に入りに追加</value></data>
+  <data name="MusicActionSaveLoaded" xml:space="preserve"><value>読み込み済みの全曲をプレイリストに追加</value></data>
+  <data name="PlaylistPickerSummary" xml:space="preserve"><value>追加可能 {0}/{1} 曲 · 追加不可 {2} 曲</value></data>
+  <data name="PlaylistPickerCreate" xml:space="preserve"><value>新規プレイリスト</value></data>
+  <data name="PlaylistPickerOption" xml:space="preserve"><value>#{0}  {1} · {2} · {3} 曲</value></data>
+  <data name="PlaylistPickerExisting" xml:space="preserve"><value>追加済みの曲はスキップします。</value></data>
+  <data name="PlaylistPickerReadOnly" xml:space="preserve"><value>ライブラリは読み取り専用です。プレイリストを作成・編集できません。</value></data>
+  <data name="PlaylistPickerDeleted" xml:space="preserve"><value>プレイリストが削除されました。選び直してください。</value></data>
+  <data name="PlaylistPickerDuplicate" xml:space="preserve"><value>同名のプレイリストがあります。別の名前を入力してください。</value></data>
+  <data name="MusicActionPinRadio" xml:space="preserve"><value>放送局を固定</value></data>
+  <data name="MusicActionUnpinRadio" xml:space="preserve"><value>放送局の固定を解除</value></data>
+  <data name="MusicActionLimit" xml:space="preserve"><value>一度に選択できるのは {0} 曲までです。複数回に分けてください。</value></data>
+  <data name="PlaylistPickerCoverage" xml:space="preserve"><value>追加済み {0}/{1} 曲</value></data>
+  <data name="MusicActionStateUnknown" xml:space="preserve"><value>お気に入りの状態が不明です。選択して再確認してください。</value></data>
+  <data name="MusicActionStateRetry" xml:space="preserve"><value>お気に入りの状態を取得できません。もう一度選択して再読み込みしてください。</value></data>
+  <data name="DiscoverBrowseOnly" xml:space="preserve"><value>このソースは閲覧専用です。検索するにはソースを切り替えてください。</value></data>
+  <data name="MusicActionCheck" xml:space="preserve"><value>保留中の変更を確認 ({0})</value></data>
+  <data name="MusicActionChecking" xml:space="preserve"><value>保存結果を確認中…</value></data>
+  <data name="MusicActionReselect" xml:space="preserve"><value>新しいプレイリストを確認できません。再試行時に選択し直してください。</value></data>
+  <data name="MusicActionUnconfirmed" xml:space="preserve"><value>未確認 {0} 件</value></data>
+  <data name="MusicActionAwaitRefresh" xml:space="preserve"><value>更新待ち {0} 件</value></data>
+  <data name="MusicActionDenied" xml:space="preserve"><value>権限なし {0} 件</value></data>
+  <data name="MusicActionExpired" xml:space="preserve"><value>無効 {0} 件</value></data>
+  <data name="MusicActionSkipped" xml:space="preserve"><value>利用不可 {0} 件</value></data>
+  <data name="MusicActionNotSent" xml:space="preserve"><value>未送信 {0} 件</value></data>
+  <data name="MusicActionFailures" xml:space="preserve"><value>保存失敗 {0} 件</value></data>
+  <data name="SourcePluginSameAccount" xml:space="preserve"><value>新しい認証情報が同じアカウントのものであることを確認しました。別のアカウントを使う場合は、お気に入りやプレイリストの誤った関連付けを防ぐため、新しいソースを追加してください。</value></data>
+  <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>このソースにはライブラリに保存した曲または固定したラジオ局があります。別のアカウントやサーバーを使うには、新しいソースを追加してください。</value></data>
+  <data name="MusicActionVersionSaved" xml:space="preserve"><value>ライブラリ登録済み・変更保留 {0} 件</value></data>
+  <data name="PlaylistPickerOnline" xml:space="preserve"><value>{0} のオンラインプレイリストに追加…</value></data>
+  <data name="PlaylistPickerOnlineFailed" xml:space="preserve"><value>オンラインプレイリストを開けませんでした。ログイン状態とローカルヘルパーを確認してください。</value></data>
+  <data name="NativePlaylistTitle" xml:space="preserve"><value>{0} のマイプレイリスト</value></data>
+  <data name="NativePlaylistConfirm" xml:space="preserve"><value>追加</value></data>
+  <data name="NativePlaylistSaving" xml:space="preserve"><value>プレイリストに追加中…</value></data>
+  <data name="NativePlaylistEmpty" xml:space="preserve"><value>自分で作成したプレイリストがありません。音楽サービスで作成してください。</value></data>
+  <data name="NativePlaylistLoadFailed" xml:space="preserve"><value>プレイリストを読み込めません。接続を確認して、もう一度お試しください。</value></data>
+  <data name="NativePlaylistAdded" xml:space="preserve"><value>選択したプレイリストに追加しました。</value></data>
+  <data name="NativePlaylistDuplicate" xml:space="preserve"><value>この曲は選択したプレイリストに追加済みです。</value></data>
+  <data name="NativePlaylistExpired" xml:space="preserve"><value>セッションの有効期限が切れました。プレイリストの選択画面を開き直してください。</value></data>
+  <data name="NativePlaylistBlocked" xml:space="preserve"><value>音楽サービスがこの操作を一時的に制限しています。しばらくしてからお試しください。</value></data>
+  <data name="NativePlaylistDenied" xml:space="preserve"><value>プレイリストにアクセスできません。ログイン状態とプレイリストの権限を確認してください。</value></data>
+  <data name="NativePlaylistFailed" xml:space="preserve"><value>曲を追加できませんでした。しばらくしてからお試しください。</value></data>
+  <data name="NativePlaylistUnknown" xml:space="preserve"><value>曲が追加されたか確認できません。再試行する前にオンラインのプレイリストを確認してください。</value></data>
+  <data name="DiscoverSimilarArtists" xml:space="preserve"><value>似ているアーティスト</value></data>
+  <data name="DiscoverIntroduction" xml:space="preserve"><value>概要</value></data>
+  <data name="MusicLocalLibraryCopy" xml:space="preserve"><value>ローカルライブラリ</value></data>
+  <data name="MusicDownloaded" xml:space="preserve"><value>ダウンロード済み</value></data>
+  <data name="DownloadMusic" xml:space="preserve"><value>曲をダウンロード</value></data>
+  <data name="DownloadChecking" xml:space="preserve"><value>ダウンロード可能な音質を確認しています…</value></data>
+  <data name="DownloadQuality" xml:space="preserve"><value>音質</value></data>
+  <data name="DownloadOriginal" xml:space="preserve"><value>元のファイル</value></data>
+  <data name="DownloadFallback" xml:space="preserve"><value>選択した音質を利用できない場合は、同じ配信元で音質を一段ずつ下げて試します。</value></data>
+  <data name="DownloadChooseFolder" xml:space="preserve"><value>保存先を選択</value></data>
+  <data name="DownloadFolderError" xml:space="preserve"><value>フォルダーを選択できませんでした。もう一度お試しください。</value></data>
+  <data name="DownloadUnsupported" xml:space="preserve"><value>この配信元では、この曲のダウンロードが許可されていません。</value></data>
+  <data name="DownloadProgress" xml:space="preserve"><value>ダウンロード中 · {0}</value></data>
+  <data name="DownloadSaved" xml:space="preserve"><value>ダウンロード完了 · {0}&#xA;{1}</value></data>
+  <data name="DownloadUnavailable" xml:space="preserve"><value>選択した音質以下ではダウンロードできません。しばらくしてからもう一度お試しください。</value></data>
+  <data name="DownloadFailed" xml:space="preserve"><value>ダウンロードできませんでした。接続とフォルダーの書き込み権限を確認し、もう一度お試しください。</value></data>
+  <data name="SourceAccountGuest" xml:space="preserve"><value>ゲスト · {0}</value></data>
+  <data name="SourceAccountActive" xml:space="preserve"><value>ログイン済み {0} · {1}</value></data>
+  <data name="SourceAccountRenew" xml:space="preserve"><value>{0} のアカウント {1} でもう一度スキャンしてください。</value></data>
+  <data name="SourceAccountSignIn" xml:space="preserve"><value>QR ログイン</value></data>
+  <data name="SourceAccountCancel" xml:space="preserve"><value>キャンセル</value></data>
+  <data name="SourceAccountSignOut" xml:space="preserve"><value>ログアウト</value></data>
+  <data name="SourceAccountScan" xml:space="preserve"><value>公式アプリで QR コードを読み取ってください。</value></data>
+  <data name="SourceAccountConfirm" xml:space="preserve"><value>スマートフォンでログインを確認してください。</value></data>
+  <data name="SourceAccountTest" xml:space="preserve"><value>接続テスト後に保存すると変更が反映されます。</value></data>
+  <data name="SourceAccountExpired" xml:space="preserve"><value>QR コードの有効期限が切れました。再度スキャンしてください。</value></data>
+  <data name="SourceAccountPermission" xml:space="preserve"><value>{0} にログインして許可されたアカウント情報を読み取ります</value></data>
+  <data name="SourceAccountPlaylist" xml:space="preserve"><value>確認後にのみ自分のオンラインプレイリストに曲を追加します</value></data>
 </root>

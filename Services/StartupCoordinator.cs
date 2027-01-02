@@ -20,7 +20,7 @@ using WinUIMusicPlayer.ViewModel;
 
 namespace WinUIMusicPlayer.Services
 {
-    public class StartupCoordinator
+    public partial class StartupCoordinator
     {
         private readonly AppViewModel AppViewModel;
         private readonly MusicDatabaseService MusicDatabaseService;
@@ -47,6 +47,13 @@ namespace WinUIMusicPlayer.Services
             var shutdown = App.Services.GetRequiredService<ShutdownCoordinator>();
             shutdown.RegisterLibraryClose(MusicDatabaseService.CloseLibraryAsync);
             shutdown.RegisterStop(() => _libraryAccess?.StopAsync() ?? Task.CompletedTask);
+            var artistImages = App.Services.GetRequiredService<ArtistImageService>();
+            VisibleCoverLoader.ArtistImages = artistImages;
+            shutdown.RegisterStop(() =>
+            {
+                VisibleCoverLoader.ArtistImages = null;
+                return artistImages.StopAsync();
+            });
             shutdown.RegisterStop(CoverLoadQueue.ShutdownAsync);
             shutdown.RegisterStop(UiLayoutDiagnostics.StopAsync);
             // 先停止 USB 发现/扫描，再等待导出任务排空，避免台账提交被长扫描阻塞。
@@ -78,6 +85,9 @@ namespace WinUIMusicPlayer.Services
                 });
             };
             _ = shaderPlugins.StartAsync();
+            var sourcePlugins = App.Services.GetRequiredService<SourcePlugins.MusicSourcePluginService>();
+            shutdown.RegisterProviderStop(sourcePlugins.ShutdownAsync);
+            await sourcePlugins.StartAsync();
             var lyricsPresentation = App.Services.GetRequiredService<LyricsPresentationService>();
             lyricsPresentation.Start();
             shutdown.RegisterStop(() => { lyricsPresentation.Dispose(); return Task.CompletedTask; });
@@ -92,6 +102,7 @@ namespace WinUIMusicPlayer.Services
             var ipcService = App.Services.GetRequiredService<IpcService>();
             await App.Services.GetRequiredService<AudioProcessService>().StartAsync().WaitAsync(cancellationToken);
             shutdown.RegisterCleanup(ipcService.Dispose);
+            ObserveAudioConnection(ipcService, lifecycle, shutdown);
             AppViewModel.Progress.Begin(ProgressCenter.Keys.IpcConnecting, ToolUtils.GetString("ProgressConnecting"));
             _ = ipcService.InitializingAsync();
             var preparedSettings = MusicDatabaseService.PrepareStartupSettingsAsync(cancellationToken);
@@ -132,7 +143,32 @@ namespace WinUIMusicPlayer.Services
             devices.Attach(ipcService, App.MainWindow.DispatcherQueue);
             shutdown.RegisterCleanup(appViewModel.StopAsync);
             var remoteLibrary = App.Services.GetRequiredService<WebDavLibraryService>();
+            remoteLibrary.OnlineCoversInvalidated += CoverLoadQueue.ClearOnlineMemoryCache;
+            remoteLibrary.SourcesChanged += CoverLoadQueue.ClearOnlineMemoryCache;
+            shutdown.RegisterStop(() =>
+            {
+                remoteLibrary.OnlineCoversInvalidated -= CoverLoadQueue.ClearOnlineMemoryCache;
+                remoteLibrary.SourcesChanged -= CoverLoadQueue.ClearOnlineMemoryCache;
+                return Task.CompletedTask;
+            });
             var remotePlayback = App.Services.GetRequiredService<RemotePlaybackService>();
+            var onlinePlayback = App.Services.GetRequiredService<Online.OnlinePlaybackResolver>();
+            shutdown.RegisterCleanup(onlinePlayback.Dispose);
+            var onlineDiscovery = App.Services.GetRequiredService<Online.OnlineDiscoveryService>();
+            Action onSourcePluginsInitialScanFinished = () => _ = onlineDiscovery.RefreshSourceAvailabilityAsync(lifecycle.StoppingToken);
+            shutdown.RegisterProviderStop(() =>
+            {
+                sourcePlugins.InitialScanFinished -= onSourcePluginsInitialScanFinished;
+                onlineDiscovery.Dispose();
+                return Task.CompletedTask;
+            });
+            sourcePlugins.InitialScanFinished += onSourcePluginsInitialScanFinished;
+            var discoverVm = App.Services.GetRequiredService<ViewModel.Pages.DiscoverViewModel>();
+            // 每个消费者在解析后独立登记，部分启动失败或单项停止异常不影响其他清理。
+            shutdown.RegisterStop(() => { discoverVm.Stop(); return Task.CompletedTask; });
+            var mainVm = App.Services.GetRequiredService<ViewModel.Pages.MainViewModel>();
+            shutdown.RegisterStop(() => { mainVm.Dispose(); return Task.CompletedTask; });
+            _ = onlineDiscovery.RefreshSourceAvailabilityAsync(lifecycle.StoppingToken);
             ipcService.AttachRemoteProgress(remotePlayback.GetProgress);
             var lastFm = App.Services.GetRequiredService<LastFm.LastFmService>();
             var lastFmPlayback = App.Services.GetRequiredService<LastFm.LastFmPlaybackBridge>();
@@ -204,9 +240,13 @@ namespace WinUIMusicPlayer.Services
             App.MainWindow.InitializeTray();
             shutdown.RegisterCleanup(App.Services.GetRequiredService<PlaybackCommands>().Dispose);
             shutdown.RegisterCleanup(App.Services.GetRequiredService<OneShotPlaybackService>().Dispose);
-            App.MainWindow.Activate();
+            if (Program.BackgroundStartup)
+                App.MainWindow.InitializeHiddenBindings();
+            else
+                App.MainWindow.Activate();
             shell.CompleteWindowCreation();
-            await WaitForContentLoadedAsync((FrameworkElement)App.MainWindow.Content, cancellationToken);
+            if (!Program.BackgroundStartup || App.MainWindow.Visible)
+                await WaitForContentLoadedAsync((FrameworkElement)App.MainWindow.Content, cancellationToken);
             logger.LogInformation("启动窗口就绪：{ElapsedMs} ms", startup.ElapsedMilliseconds);
             var (acceptance, accepted) = await agreementInitialization;
             var playlists = await startupPlaylists;
@@ -214,6 +254,7 @@ namespace WinUIMusicPlayer.Services
             UserAgreementViewModel? agreement = null;
             if (!accepted)
             {
+                Program.Session?.RequireInteraction();
                 lifecycle.TransitionTo(AppPhase.WaitingForAgreement);
                 agreement = await UserAgreementViewModel.LoadAsync(acceptance);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -229,6 +270,8 @@ namespace WinUIMusicPlayer.Services
             _ = remoteSources.RefreshCacheSizeAsync();
             if (agreement is not null)
             {
+                if (Program.BackgroundStartup && !App.MainWindow.Visible)
+                    await WaitForContentLoadedAsync((FrameworkElement)App.MainWindow.Content, cancellationToken);
                 var result = await new View.SubView.UserAgreementDialog(agreement)
                     .ShowThemedAsync(App.MainWindow.Content.XamlRoot);
                 if (result != ContentDialogResult.Primary)
@@ -265,8 +308,9 @@ namespace WinUIMusicPlayer.Services
             shutdown.RegisterSave(() => { player.MusicEnd(); App.MainWindow.Hide(); return Task.CompletedTask; });
             var licenseInitialization = App.Services.GetRequiredService<LicenseService>().InitializeAsync();
             AppViewModel.Progress.Begin(ProgressCenter.Keys.LibraryLoading, ToolUtils.GetString("ProgressLoadingLibrary"));
+            var initialSourceScan = sourcePlugins.WaitForInitialScanAsync(cancellationToken);
             var playbackRestoration = Task.Run(
-                () => LoadCachedLibraryAsync(MusicDatabaseService, cancellationToken), cancellationToken);
+                () => LoadCachedLibraryAsync(MusicDatabaseService, initialSourceScan, cancellationToken), cancellationToken);
             var libraryInitialization = Task.Run(async () =>
             {
                 await playbackRestoration.ConfigureAwait(false);
@@ -280,6 +324,10 @@ namespace WinUIMusicPlayer.Services
             shutdown.RegisterCleanup(() => _engineInitialization ?? Task.CompletedTask);
             await Task.WhenAll(licenseInitialization, libraryInitialization).WaitAsync(cancellationToken);
             AppViewModel.Progress.Complete(ProgressCenter.Keys.LibraryLoading);
+            // 入库点播沿用 Music + RemoteTrack 的持久化封面键，首次读取仍需要已注册的插件。
+            if (AppViewModel.CurrentPlayingMusic is { Id: > 0, IsRemote: true } current &&
+                current.Path?.StartsWith("online://", StringComparison.OrdinalIgnoreCase) == true)
+                await initialSourceScan;
             await musicBrowseViewModel.LoadPlayStateToMusicBrowsePage();
             // 缓存和播放状态恢复完成后才允许监视器发布音乐库变化。
             var watcher = App.Services.GetRequiredService<LibraryWatcherService>();
@@ -299,6 +347,7 @@ namespace WinUIMusicPlayer.Services
             enrichment.Start();
             remoteSyncPlayback.Start(App.MainWindow.DispatcherQueue);
             await remoteSync.StartAsync();
+            await initialSourceScan;
             await remoteLibrary.StartConfiguredScansAsync();
             cancellationToken.ThrowIfCancellationRequested();
             logger.LogInformation("协议确认后核心启动完成：{ElapsedMs} ms", startup.ElapsedMilliseconds);
@@ -369,6 +418,8 @@ namespace WinUIMusicPlayer.Services
             _libraryAccess.Start(App.Services.GetRequiredService<AppLifecycle>().StoppingToken);
             // Ready 不再隐含 IPC 已连接：引擎初始化未完成时播放入口保持置灰，完成时由引擎轨再次刷新。
             UpdatePlaybackEngineReady();
+            // 协议确认或曲库初始化期间已经断线时，等恢复曲目确定后再准备新连接。
+            BeginAudioRecovery(App.Services.GetRequiredService<IpcService>(), App.Services.GetRequiredService<AppLifecycle>());
             App.Services.GetRequiredService<DesktopLyricsViewModel>().IsMainWindowShown =
                 App.MainWindow.Visible;
             App.Services.GetRequiredService<AppState>().DesktopLyrics.IsMainWindowMinimized =
@@ -383,7 +434,7 @@ namespace WinUIMusicPlayer.Services
             appViewModel.InitHotKeys();
             StartLibraryScan();
             // 更新日志改为后台弹出：不阻塞交互启用，关闭后才记录已读版本。
-            _ = CheckVersionUpdateAsync();
+            if (!Program.BackgroundStartup) _ = CheckVersionUpdateAsync();
             App.GetLogger<StartupCoordinator>().LogInformation("启动完成，主界面与系统交互已启用");
         }
 
@@ -507,8 +558,12 @@ namespace WinUIMusicPlayer.Services
             }
         }
 
-        private static async Task LoadCachedLibraryAsync(MusicDatabaseService db, CancellationToken ct)
+        private static async Task LoadCachedLibraryAsync(MusicDatabaseService db, Task initialSourceScan, CancellationToken ct)
         {
+            // 在占用曲库门之前等首扫，按当前插件版本恢复临时点播封面，避免先发布过期键。
+            if (!initialSourceScan.IsCompletedSuccessfully && db.CurrentPlayState?.QueueOnlineItems is { } items &&
+                Array.Exists(items, static item => !item.RequiresMetadataResolution && !string.IsNullOrWhiteSpace(item.CoverId)))
+                await initialSourceScan;
             using var lease = await LibraryOperationGate.EnterAsync(ct);
             await db.LoadStartupLibraryAsync(ct);
         }

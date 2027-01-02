@@ -385,6 +385,9 @@
   <data name="MaximumNumberOfPreLoadedCovers.Text" xml:space="preserve">
     <value>Макс. количество 미리 загруженных обложек</value>
   </data>
+  <data name="AutoArtistImageMatching.Text" xml:space="preserve">
+    <value>Автоматически загружать фотографии исполнителей</value>
+  </data>
   <data name="AutoCoverMatching.Text" xml:space="preserve">
     <value>Автоматическое сопоставление обложек</value>
   </data>
@@ -1508,13 +1511,13 @@
   <data name="ScrollEasingType.Text" xml:space="preserve">
     <value>Кривая скролла</value>
   </data>
-  <data name="EasingTypeDescription" xml:space="preserve">
+  <data name="EasingTypeDescription.Text" xml:space="preserve">
     <value>Форма кривой анимации скролла между строками текста</value>
   </data>
   <data name="ScrollEasingMode.Text" xml:space="preserve">
     <value>Направление скролла</value>
   </data>
-  <data name="EaseModeDescription" xml:space="preserve">
+  <data name="EaseModeDescription.Text" xml:space="preserve">
     <value>Применяется ли ускорение в начале, в конце или с обеих сторон</value>
   </data>
   <data name="EasingTypeLinear.Content" xml:space="preserve">
@@ -1915,6 +1918,10 @@
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>Save preset…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>Preset name</value></data>
   <data name="CurveSaveNewPreset.Content" xml:space="preserve"><value>Save new preset</value></data>
+  <data name="CurveImportPreset.Content" xml:space="preserve"><value>Импорт из JSON</value></data>
+  <data name="CurveExportPreset.Content" xml:space="preserve"><value>Экспорт в JSON</value></data>
+  <data name="CurveExportPresetHint" xml:space="preserve"><value>Экспорт выбранного пресета в JSON</value></data>
+  <data name="CurveImportFailed" xml:space="preserve"><value>Не удалось импортировать пресет коррекции наушников. Проверьте файл JSON, название и контрольные точки.</value></data>
   <data name="CurvePresetError" xml:space="preserve"><value>Could not read or save curve presets. Check the file and write access.</value></data>
   <data name="CurvePresetNameError" xml:space="preserve"><value>Use a nonempty, unique name. Up to 100 presets can be saved.</value></data>
   <data name="CurveSource" xml:space="preserve"><value>Correction source</value></data>
@@ -1993,6 +2000,7 @@
   </data>
   <data name="LicenseSurround51Locked" xml:space="preserve"><value>Нет действующей лицензии: вывод 5.1 заблокирован. Купите полную версию в разделе Настройки → О программе</value></data>
   <data name="LicenseAtmosLocked" xml:space="preserve"><value>Нет действующей лицензии: сквозная передача Atmos по HDMI заблокирована. Купите полную версию в разделе Настройки → О программе</value></data>
+  <data name="LicenseMqaCoreLocked" xml:space="preserve"><value>Нет действующей лицензии: декодирование MQA Core заблокировано. Купите полную версию в разделе Настройки → О программе</value></data>
   <data name="LicenseRestrictedOutput" xml:space="preserve"><value>Для некоторых расширенных функций вывода нужна полная лицензия. Купите её для разблокировки; сохранённые настройки будут сохранены.</value></data>
   <data name="DesktopLyricsAutoHide.Header" xml:space="preserve">
     <value>Скрывать текст на рабочем столе на странице воспроизведения</value>
@@ -2458,6 +2466,14 @@ SHA-256: {5}
   <data name="LyricsFilesSaved" xml:space="preserve">
     <value>Файлы текста песни сохранены:</value>
   </data>
+  <data name="OnlineLyricsPriority.Header" xml:space="preserve"><value>Порядок источников текстов песен в сети</value></data>
+  <data name="OnlineLyricsPriority.Description" xml:space="preserve"><value>Этот порядок используется при автоматическом и ручном поиске. Включённые плагины могут отправлять название песни, исполнителя, альбом и длительность на указанный домен.</value></data>
+  <data name="OnlineLyricsQQ" xml:space="preserve"><value>QQ Music (по словам)</value></data>
+  <data name="OnlineLyricsKugou" xml:space="preserve"><value>Kugou (по словам)</value></data>
+  <data name="OnlineLyricsNetEase" xml:space="preserve"><value>NetEase Cloud Music (по строкам)</value></data>
+  <data name="PluginDirectory.Header" xml:space="preserve"><value>Папка плагинов</value></data>
+  <data name="PluginDirectory.Description" xml:space="preserve"><value>Управление источниками музыки, фоновыми шейдерами, текстами песен и звуковыми эффектами. После изменения файлов плагинов текстов или эффектов перезапустите приложение.</value></data>
+  <data name="OpenPluginDirectory.Content" xml:space="preserve"><value>Открыть папку</value></data>
   <data name="LyricsSourcePriority.Header" xml:space="preserve"><value>Приоритет источников текста</value></data>
   <data name="LyricsSourceFile" xml:space="preserve"><value>Файлы текста</value></data>
   <data name="LyricsSourceDatabase" xml:space="preserve"><value>База данных</value></data>
@@ -2466,6 +2482,21 @@ SHA-256: {5}
   <data name="LyricsPrioritySecond" xml:space="preserve"><value>Приоритет 2</value></data>
   <data name="LyricsPriorityThird" xml:space="preserve"><value>Приоритет 3</value></data>
   <data name="LyricsPriorityFourth" xml:space="preserve"><value>Приоритет 4</value></data>
+  <data name="PlayListViewChoice" xml:space="preserve"><value>Вид плейлистов</value></data>
+  <data name="PlayListGridMode" xml:space="preserve"><value>Сетка</value></data>
+  <data name="PlayListListMode" xml:space="preserve"><value>Список</value></data>
+  <data name="PlayListSortChoice" xml:space="preserve"><value>Сортировка плейлистов</value></data>
+  <data name="PlayListAddedSort" xml:space="preserve"><value>По умолчанию (по добавлению)</value></data>
+  <data name="PlayListNameAscSort" xml:space="preserve"><value>Название (А–Я)</value></data>
+  <data name="PlayListNameDescSort" xml:space="preserve"><value>Название (Я–А)</value></data>
+  <data name="PlayListCustomSort" xml:space="preserve"><value>Свой порядок</value></data>
+  <data name="PlayListUseCustomSort" xml:space="preserve"><value>Перейти к своему порядку</value></data>
+  <data name="PlayListMoveUp" xml:space="preserve"><value>Вверх</value></data>
+  <data name="PlayListMoveDown" xml:space="preserve"><value>Вниз</value></data>
+  <data name="PlayListDragHint" xml:space="preserve"><value>Перетащите, чтобы изменить порядок плейлистов</value></data>
+  <data name="PlayListNoPlayableTracks" xml:space="preserve"><value>С текущими фильтрами нет доступных для воспроизведения треков.</value></data>
+  <data name="PlayListOrderChanged" xml:space="preserve"><value>Плейлисты изменились. Список обновлён. Повторите попытку.</value></data>
+  <data name="PlayListOrderSaveFailed" xml:space="preserve"><value>Не удалось сохранить порядок плейлистов. Повторите попытку.</value></data>
   <data name="PlayListEdit" xml:space="preserve">
     <value>Изменить</value>
   </data>
@@ -2673,7 +2704,6 @@ SHA-256: {5}
   <data name="HomePlay.Text" xml:space="preserve"><value>Начать прослушивание</value></data>
   <data name="HomePlayTheme.AutomationProperties.Name" xml:space="preserve"><value>Воспроизвести подборку</value></data>
   <data name="HomePlaySong.AutomationProperties.Name" xml:space="preserve"><value>Воспроизвести эту песню</value></data>
-  <data name="HomeFavorite.AutomationProperties.Name" xml:space="preserve"><value>Изменить избранное</value></data>
   <data name="HomeAddToQueue.AutomationProperties.Name" xml:space="preserve"><value>Добавить в текущую очередь воспроизведения</value></data>
   <data name="HomePrevious.AutomationProperties.Name" xml:space="preserve"><value>Предыдущая подборка</value></data>
   <data name="HomeNext.AutomationProperties.Name" xml:space="preserve"><value>Следующая подборка</value></data>
@@ -2703,7 +2733,6 @@ SHA-256: {5}
   <data name="HomeError" xml:space="preserve"><value>Не удалось обновить рекомендации. Повторите попытку.</value></data>
   <data name="HomePlaybackError" xml:space="preserve"><value>Не удалось воспроизвести музыку. Повторите попытку.</value></data>
   <data name="HomeFollowing.AutomationProperties.Name" xml:space="preserve"><value>Перейти к другой подборке</value></data>
-  <data name="HomeFavorite.ToolTipService.ToolTip" xml:space="preserve"><value>Изменить избранное</value></data>
   <data name="HomePlaySong.ToolTipService.ToolTip" xml:space="preserve"><value>Воспроизвести эту песню</value></data>
   <data name="HomePrevious.ToolTipService.ToolTip" xml:space="preserve"><value>Предыдущая подборка</value></data>
   <data name="HomeNext.ToolTipService.ToolTip" xml:space="preserve"><value>Следующая подборка</value></data>
@@ -2811,6 +2840,8 @@ SHA-256: {5}
     <value>Изменить ширину областей папок и композиций</value>
   </data>
   <data name="SongVersions" xml:space="preserve"><value>Версии</value></data>
+  <data name="SongVersionsShowUnavailable" xml:space="preserve"><value>Показывать недоступные версии</value></data>
+  <data name="SongVersionsNoneAvailable" xml:space="preserve"><value>Все версии временно недоступны. Трек и его записи в избранном и плейлистах сохранены.</value></data>
   <data name="SongVersionsAuto" xml:space="preserve"><value>При автоматическом выборе сначала используются доступные локальные файлы, затем полностью кэшированные и онлайн-версии. Из сопоставимых версий выбирается вариант с более высоким качеством звука.</value></data>
   <data name="SongVersionsRemoveMissing" xml:space="preserve"><value>Убрать отсутствующую версию</value></data>
   <data name="SongVersionsManual" xml:space="preserve"><value>Предпочтительная версия закреплена; при недоступности возможна замена.</value></data>
@@ -3098,8 +3129,20 @@ SHA-256: {5}
   <data name="ListeningReportPreviewDialog.Title" xml:space="preserve">
     <value>Предпросмотр изображения отчёта</value>
   </data>
-  <data name="ListeningReportPreviewDialog.PrimaryButtonText" xml:space="preserve">
+  <data name="ListeningReportSavePng" xml:space="preserve">
     <value>Сохранить PNG</value>
+  </data>
+  <data name="ListeningReportExportMode.AutomationProperties.Name" xml:space="preserve">
+    <value>Способ экспорта</value>
+  </data>
+  <data name="ListeningReportClipboard" xml:space="preserve">
+    <value>В буфер обмена</value>
+  </data>
+  <data name="ListeningReportCopyImage" xml:space="preserve">
+    <value>Копировать</value>
+  </data>
+  <data name="ListeningReportCopyFailed" xml:space="preserve">
+    <value>Не удалось скопировать изображение. Повторите попытку.</value>
   </data>
   <data name="ListeningReportMonthTitle" xml:space="preserve">
     <value>Отчёт о прослушивании · {0}</value>
@@ -3164,7 +3207,7 @@ SHA-256: {5}
   <data name="ListeningReportSaveFailed" xml:space="preserve">
     <value>Не удалось сохранить изображение. Повторите попытку или выберите другую папку.</value>
   </data>
-  <data name="ListeningReportShader.Header" xml:space="preserve">
+  <data name="ListeningReportShader.AutomationProperties.Name" xml:space="preserve">
     <value>Шейдер фона</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">
@@ -3748,11 +3791,12 @@ SHA-256: {5}
   <data name="ProgressAiTranslating" xml:space="preserve"><value>Перевод текста с помощью ИИ</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>Текст переведён с ИИ для треков: {0}.</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>Перевод с ИИ завершён: успешно {0}, с ошибкой {1}. Первая ошибка: {2}</value></data>
-  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Доступ к медиатеке из командной строки</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>По умолчанию: чтение; уровень 2: БД; уровень 3: теги и .lrc (.bak). Разверните для Skill, MCP и примеров.</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Разрешить запись файлов</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>Доступ через командную строку и MCP</value></data>
+  <data name="LibraryAccessLevel" xml:space="preserve"><value>Уровень доступа</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>По умолчанию доступно только чтение. Уровень 2 позволяет управлять медиатекой и воспроизведением, менять настройки, а также экспортировать или перезаписывать внешние файлы M3U/M3U8, удалять плейлисты на сервере, очищать кэш и выполнять другие действия. Уровень 3 также разрешает запись аудиотегов и текстов .lrc с созданием копии .bak при перезаписи. Разверните для настройки доступа и получения Skill, MCP и примеров.</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>Также теги и тексты песен</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>БД: только чтение</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>БД: чтение и запись</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>Медиатека и плеер</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>Не удалось изменить доступ. Проверьте путь к медиатеке и права на файлы.</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>Группировка {0}, из {1} в {2} (0 создаёт группу). Версии {3}. Перемещено записей плейлистов {4}/{5}, отдельный текст {6}, исключить автосвязь {7}, объединить избранное {8}.</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>Название</value></data>
@@ -3788,8 +3832,13 @@ SHA-256: {5}
   <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>Правки, группы и файлы</value></data>
   <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>Пакеты и откат</value></data>
   <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>Проверка и сжатие БД</value></data>
-  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>Настройки плеера (онлайн)</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>Настройки плеера</value></data>
   <data name="LibraryPromptTitleShader" xml:space="preserve"><value>Создать фоновый шейдер</value></data>
+  <data name="LibraryPromptTitlePlaylists" xml:space="preserve"><value>Локальные плейлисты</value></data>
+  <data name="LibraryPromptTitlePlayback" xml:space="preserve"><value>Управление плеером и очередью (нужен запуск)</value></data>
+  <data name="LibraryPromptTitleStats" xml:space="preserve"><value>Статистика и профиль звука (чтение)</value></data>
+  <data name="LibraryPromptTitleFavoritesVersions" xml:space="preserve"><value>Избранное и предпочтительные версии</value></data>
+  <data name="LibraryPromptTitleMaintenance" xml:space="preserve"><value>Проверка и обслуживание (нужен запуск)</value></data>
   <data name="LibraryCliAliasReady" xml:space="preserve"><value>Псевдоним sincerus-cli.exe готов к работе</value></data>
   <data name="LibraryCliAliasMissing" xml:space="preserve"><value>sincerus-cli.exe не найден. Включите псевдоним в параметрах Windows.</value></data>
   <data name="LibrarySkillMissingSource" xml:space="preserve"><value>Встроенные файлы Skill не найдены</value></data>
@@ -3802,8 +3851,13 @@ SHA-256: {5}
   <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>Используй sincerus-cli или MCP: найди «&lt;трек или альбом&gt;» и подготовь исправление (intent: "correct") или смену группы (intent: "regroup"). После batch preview опиши влияние на группы, плейлисты, избранное и тексты. Для записи тегов аудио или .lrc (writeFile: true) убедись в уровне 3 и напомни про резервные копии .bak. Дождись подтверждения перед применением.</value></data>
   <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>Используй sincerus-cli или MCP и batch list для проверки недавних пакетов (или batch status / batch show для конкретного ID). Для незавершённых опиши прогресс и продолжение; для отката сначала выполни batch undo-plan (при необходимости onlyMusicId / onlyFields) и дождись подтверждения перед batch resume или batch undo.</value></data>
   <data name="LibraryPromptCompact" xml:space="preserve"><value>Используй sincerus-cli или MCP: сначала запусти library compact в режиме только чтения (dryRun) для проверки устаревших пакетов, осиротевших строк и размера БД. Опиши последствия и дождись подтверждения перед archiveExpired, pruneOrphans или vacuum.</value></data>
-  <data name="LibraryPromptSettings" xml:space="preserve"><value>Убедись, что Sincerus запущен, и через sincerus-cli или MCP settings list / settings get посмотри настройки (appearance, lyrics, desktopLyrics, audio, dsp). Для изменения «&lt;параметр или задача&gt;» или сброса категории сначала выполни dryRun (before/after), укажи restartRequired или ограничения лицензии и дождись подтверждения.</value></data>
-  <data name="LibraryPromptShader" xml:space="preserve"><value>Создай пользовательский плагин фонового HLSL-шейдера для Sincerus в папке «{0}\&lt;папка-плагина&gt;\». Желаемый эффект: «&lt;визуальный стиль, движение или настроение&gt;». Включи manifest.json и shader.hlsl (при необходимости локальные .hlsli и до 4 статических текстур ≤2048×2048 / 4 МБ). В manifest.json укажи schemaVersion: 1, уникальный строчный id (не начинающийся с builtin:), version, minHostVersion: "1.4.3", локализованное name (минимум default), entry: "shader.hlsl", а при необходимости render (hdrMode: "auto-sdr" или "native", renderScale: 0.25–1.0, postBlurRatio: 0–0.15, previewTime), capabilities (needsArtwork / needsAudio), parameters (до 16 slider / toggle / choice) и textures (до 4). Пиши shader.hlsl в UTF-8 для ps_4_0 (≤256 КБ) с функцией float4 RenderBackground(float2 fragCoord, float2 resolution). Не объявляй повторно встроенные uniform-переменные (uTime, uResolution, uIsDark, uColor1..uColor4, uAudio, uSeed, uHdrWhite, uHdrPeak, uIsHdr, uCoverMix, p_&lt;key&gt;) и вспомогательные функции (SampleCover, SampleTexture0..3, SincerusDither, SincerusToLinear, SincerusHdrBackground). Сначала кратко опиши идею, параметры и файлы, а после записи напомни выбрать плагин в Настройках → Обложка и фон (горячая перезагрузка ~300 мс, ошибки с номером строки).</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>Проверь доступные параметры через settings list и сохранённые значения через settings get --view saved. При закрытом плеере можно изменить только general.defaultEntry и general.defaultPlayList. Они вступят в силу при следующем запуске. Покажи изменения через dryRun, уточни требования к лицензии и перезапуску и дождись моего подтверждения.</value></data>
+  <data name="LibraryPromptShader" xml:space="preserve"><value>Создай пользовательский плагин фонового HLSL-шейдера для Sincerus в папке «{0}\&lt;папка-плагина&gt;\». Желаемый эффект: «&lt;визуальный стиль, движение или настроение&gt;». Включи manifest.json и shader.hlsl (при необходимости локальные .hlsli и до 4 статических текстур ≤2048×2048 / 4 МБ). В manifest.json укажи schemaVersion: 1, уникальный строчный id (не начинающийся с builtin:), version, minHostVersion: "1.4.3", локализованное name (минимум default), entry: "shader.hlsl", а при необходимости render (hdrMode: "auto-sdr" или "native", renderScale: 0.25–1.0, postBlurRatio: 0–0.15, previewTime), capabilities (needsArtwork / needsAudio), parameters (до 16 slider / toggle / choice) и textures (до 4). Пиши shader.hlsl в UTF-8 для ps_4_0 (≤256 КБ) с функцией float4 RenderBackground(float2 fragCoord, float2 resolution). Не объявляй повторно встроенные uniform-переменные (uTime, uResolution, uIsDark, uColor1..uColor4, uAudio, uSeed, uHdrWhite, uHdrPeak, uIsHdr, uCoverMix, p_&lt;key&gt;) и вспомогательные функции (SampleCover, SampleTexture0..3, SincerusDither, SincerusToLinear, SincerusHdrBackground). Сначала кратко опиши идею, параметры и файлы, после записи, если Sincerus запущен с уровнем 2, выполни shaders reload и shaders diagnostics для проверки компиляции или карантина и после моего подтверждения используй shaders select / shaders set-params; иначе напомни выбрать плагин в Настройках → Обложка и фон (горячая перезагрузка ~300 мс, ошибки с номером строки). Проверь манифесты и ресурсы через shaders diagnostics --static без компиляции на GPU.</value></data>
+  <data name="LibraryPromptPlaylists" xml:space="preserve"><value>Найди треки через CLI или MCP и покажи результат playlists create --dry-run. После подтверждения используй revision и уникальный requestId. Уровень 2 работает и после выхода. Новые файлы и CUE можно сканировать и после выхода. Спроси разрешение перед выходом в сеть. Покажи рекомендации через recommend personal и предварительный список джаза через playlists generate --name Jazz --genre Jazz. Сохраняй правила и включай автообновление только с моего согласия.</value></data>
+  <data name="LibraryPromptPlayback" xml:space="preserve"><value>Убедись, что Sincerus запущен, проверь playback status и playback queue-list через sincerus-cli или MCP и помоги с задачей: «&lt;трек, альбом, плейлист, настроение или управление, перемотка, громкость, режим и очередь&gt;». Доступны playback start / play / pause / toggle / next / previous / seek / volume / mode и queue-add / queue-remove / queue-reorder / queue-clear (уровень 2, плеер запущен). Перед заменой, очисткой или массовой перестановкой очереди покажи план и дождись подтверждения. Добавляй --launch к play или start только по моей явной просьбе запустить плеер.</value></data>
+  <data name="LibraryPromptStats" xml:space="preserve"><value>Сначала проверь capabilities --available. Даже если Sincerus закрыт, через sincerus-cli или MCP вызови stats summary (30d / 365d / all или --from/--to), stats report, stats history, stats unplayed (никогда или давно не воспроизводившиеся) и stats audio-profile, чтобы составить отчёт о привычках прослушивания и качестве медиатеки (топ треков/артистов/альбомов, непрослушанные, Hi-Res / CD lossless / lossy / DSD, форматы, жанры и десятилетия). Только чтение, без изменений.</value></data>
+  <data name="LibraryPromptFavoritesVersions" xml:space="preserve"><value>Проверь favorites list и versions get, покажи предлагаемые изменения и дождись подтверждения. Используй ifRevision и уникальный requestId. Уровень 2 работает и после выхода. Пакетная отмена недоступна.</value></data>
+  <data name="LibraryPromptMaintenance" xml:space="preserve"><value>Проверь capabilities, затем выполни library doctor, maintenance sources и maintenance cache-stats без изменений. Проверь сохранённое состояние через maintenance sync-status --view saved и ход преобразования, передачи на устройство, сканирования или повторного анализа через jobs get. Для MTP нужен запущенный плеер. Оцени очистку через maintenance cache-trim --scope cli-audio --dry-run. Перед записью объясни последствия и дождись моего подтверждения.</value></data>
   <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>Копировать промпт установки</value></data>
   <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>Установи skill sincerus-library из "{0}" в свой каталог skills и прочитай SKILL.md. Затем выполни sincerus-cli.exe library status для проверки (для MCP используй sincerus-cli.exe mcp --access {1}).</value></data>
   <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>Промпт установки Skill скопирован</value></data>
@@ -3895,4 +3949,259 @@ SHA-256: {5}
   <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
     <value>Несовместимо</value>
   </data>
+  <data name="ShaderPluginGuide" xml:space="preserve">
+    <value>Руководство по фоновым шейдерам</value>
+  </data>
+  <data name="AudioRecoveryFailed" xml:space="preserve">
+    <value>Не удалось повторно подключиться к аудиоплееру. Перезапустите приложение для восстановления воспроизведения.</value>
+  </data>
+  <data name="ManualSongCover.Text" xml:space="preserve"><value>Задать обложку на этом устройстве</value></data>
+  <data name="RestoreSongCover.Text" xml:space="preserve"><value>Восстановить исходную обложку</value></data>
+  <data name="ManualArtistMenu.AutomationProperties.Name" xml:space="preserve"><value>Параметры фото исполнителя</value></data>
+  <data name="ManualArtistMenu.ToolTipService.ToolTip" xml:space="preserve"><value>Параметры фото исполнителя</value></data>
+  <data name="ManualArtistCover.Text" xml:space="preserve"><value>Задать фото исполнителя на этом устройстве</value></data>
+  <data name="GridManualArtistCover" xml:space="preserve"><value>Задать фото исполнителя на этом устройстве</value></data>
+  <data name="RestoreArtistCover.Text" xml:space="preserve"><value>Вернуть автоматический выбор фото</value></data>
+  <data name="GridRestoreArtistCover" xml:space="preserve"><value>Вернуть автоматический выбор фото</value></data>
+  <data name="SourcePluginDefaultName" xml:space="preserve"><value>Плагин источника</value></data>
+  <data name="SourcePluginOpenFolder" xml:space="preserve"><value>Открыть папку плагинов источников</value></data>
+  <data name="SourcePluginRefresh" xml:space="preserve"><value>Обновить плагины источников</value></data>
+  <data name="SourcePluginPermissionsTitle" xml:space="preserve"><value>Разрешения плагина</value></data>
+  <data name="SourcePluginPermissionsUserServer" xml:space="preserve"><value>Подключается к указанному вами адресу сервера</value></data>
+  <data name="SourcePluginPermissionsHosts" xml:space="preserve"><value>Разрешённые внешние домены: {0}</value></data>
+  <data name="SourcePluginPermissionsPrivateNetwork" xml:space="preserve"><value>Может обращаться к локальным и частным сетевым адресам</value></data>
+  <data name="SourcePluginPermissionsMediaRedirects" xml:space="preserve"><value>Разрешает перенаправления медиапотоков на другие домены</value></data>
+  <data name="SourcePluginPermissionReviewTitle" xml:space="preserve"><value>Разрешения плагина изменились</value></data>
+  <data name="SourcePluginPermissionReviewMessage" xml:space="preserve"><value>Этот плагин обновил заявленные сетевые разрешения. Проверьте разрешения ниже, выполните проверку подключения и сохраните для повторного включения.</value></data>
+  <data name="SourcePluginSecretSavedPlaceholder" xml:space="preserve"><value>Сохранено (оставьте пустым, чтобы не менять)</value></data>
+  <data name="SourcePluginHelpFallback" xml:space="preserve"><value>Укажите параметры подключения для этого плагина источника, проверьте подключение и сохраните.</value></data>
+  <data name="SourcePluginStatusMissing" xml:space="preserve"><value>Плагин не установлен (кэшированные треки доступны офлайн)</value></data>
+  <data name="SourcePluginStatusInvalid" xml:space="preserve"><value>Некорректный плагин</value></data>
+  <data name="SourcePluginStatusQuarantined" xml:space="preserve"><value>Плагин изолирован после повторяющихся ошибок</value></data>
+  <data name="SourcePluginStatusPermissionReview" xml:space="preserve"><value>Требуется проверка разрешений (отредактируйте источник для подтверждения)</value></data>
+  <data name="SourcePluginStatusDeferred" xml:space="preserve"><value>Этот тип плагина пока не поддерживается</value></data>
+  <data name="SourcePluginDiagnosticsSummary" xml:space="preserve"><value>Проблемы у плагинов источников ({0}): {1}</value></data>
+  <data name="SourcePluginErrorMissing" xml:space="preserve"><value>Соответствующий плагин источника не установлен.</value></data>
+  <data name="SourcePluginErrorInvalid" xml:space="preserve"><value>Манифест или скрипт плагина источника некорректен.</value></data>
+  <data name="SourcePluginErrorQuarantined" xml:space="preserve"><value>Плагин источника был автоматически изолирован после повторных сбоев.</value></data>
+  <data name="SourcePluginErrorPermissionChanged" xml:space="preserve"><value>Разрешения плагина изменились. Отредактируйте источник для проверки и подтверждения.</value></data>
+  <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>Плагины онлайн-поиска и радио пока не поддерживаются в этой версии.</value></data>
+  <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>Превышено время выполнения плагина источника.</value></data>
+  <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>Плагин источника превысил лимит памяти.</value></data>
+  <data name="OnlineTrackUnavailable" xml:space="preserve"><value>Полное воспроизведение этого трека недоступно для текущего аккаунта или региона.</value></data>
+  <data name="OnlinePlaybackRequestFailed" xml:space="preserve"><value>Не удалось получить данные для воспроизведения. Проверьте сеть, вход в аккаунт и локальный помощник.</value></data>
+  <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>Запрос к неразрешённому домену или ограниченному сетевому адресу заблокирован.</value></data>
+  <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>Макет недоступен для выбранного источника.</value></data>
+  <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>Слишком много элементов. Выберите стандартный макет.</value></data>
+  <data name="DiscoverLayoutLoadFailed" xml:space="preserve"><value>Не удалось загрузить страницу. Повторите попытку.</value></data>
+  <data name="DiscoverSourceLayout" xml:space="preserve"><value>Макет источника</value></data>
+  <data name="DiscoverDefaultLayout" xml:space="preserve"><value>Вернуть стандартный макет</value></data>
+  <data name="DiscoverDisableLayouts" xml:space="preserve"><value>Отключить макеты всех источников</value></data>
+  <data name="DiscoverSearchHeading" xml:space="preserve">
+    <value>Поиск музыки в интернете</value>
+  </data>
+  <data name="DiscoverSource" xml:space="preserve">
+    <value>Онлайн-источник</value>
+  </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>Качество звука</value>
+  </data>
+  <data name="DiscoverCategory" xml:space="preserve">
+    <value>Категория поиска</value>
+  </data>
+  <data name="DiscoverOpen" xml:space="preserve">
+    <value>Открыть</value>
+  </data>
+  <data name="DiscoverManageSources" xml:space="preserve">
+    <value>Управление источниками музыки</value>
+  </data>
+  <data name="DiscoverEmptyDetail" xml:space="preserve">
+    <value>Здесь пока ничего нет</value>
+  </data>
+  <data name="DiscoverRetry" xml:space="preserve">
+    <value>Повторить</value>
+  </data>
+  <data name="DiscoverLoading" xml:space="preserve">
+    <value>Загрузка</value>
+  </data>
+  <data name="DiscoverAllSources" xml:space="preserve">
+    <value>Все онлайн-источники</value>
+  </data>
+  <data name="DiscoverEmptySubtitle" xml:space="preserve">
+    <value>Добавьте или включите онлайн-источник для поиска музыки и прослушивания радио.</value>
+  </data>
+  <data name="DiscoverEmptyTitle" xml:space="preserve">
+    <value>Нет активных онлайн-источников</value>
+  </data>
+  <data name="DiscoverFavoriteOrPin" xml:space="preserve">
+    <value>В избранное / Закрепить</value>
+  </data>
+  <data name="DiscoverNav" xml:space="preserve">
+    <value>Обзор</value>
+  </data>
+  <data name="DiscoverPinnedRadioTitle" xml:space="preserve">
+    <value>Закреплённые радиостанции</value>
+  </data>
+  <data name="DiscoverPlayAll" xml:space="preserve">
+    <value>Воспроизвести всё</value>
+  </data>
+  <data name="DiscoverPlayNext" xml:space="preserve">
+    <value>Воспроизвести следующим</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>Автокачество</value>
+  </data>
+  <data name="DiscoverRefresh" xml:space="preserve">
+    <value>Обновить</value>
+  </data>
+  <data name="DiscoverScopeAlbums" xml:space="preserve">
+    <value>Альбомы</value>
+  </data>
+  <data name="DiscoverScopeArtists" xml:space="preserve">
+    <value>Исполнители</value>
+  </data>
+  <data name="DiscoverScopePlaylists" xml:space="preserve">
+    <value>Плейлисты</value>
+  </data>
+  <data name="DiscoverScopeRadio" xml:space="preserve">
+    <value>Радио</value>
+  </data>
+  <data name="DiscoverScopeTracks" xml:space="preserve">
+    <value>Треки</value>
+  </data>
+  <data name="DiscoverChooseSearchSource" xml:space="preserve">
+    <value>Выберите источник для поиска.</value>
+  </data>
+  <data name="DiscoverNoMatches" xml:space="preserve">
+    <value>Совпадений не найдено.</value>
+  </data>
+  <data name="DiscoverSearchPlaceholder" xml:space="preserve">
+    <value>Введите запрос</value>
+  </data>
+  <data name="DiscoverViewMore" xml:space="preserve">
+    <value>Показать ещё</value>
+  </data>
+  <data name="HomeOnlineAddLocalFolder" xml:space="preserve">
+    <value>Добавить папку</value>
+  </data>
+  <data name="HomeOnlineDiscoveryReason" xml:space="preserve">
+    <value>За пределами медиатеки по рекомендациям Last.fm</value>
+  </data>
+  <data name="HomeOnlineDiscoveryTitle" xml:space="preserve">
+    <value>За пределами медиатеки</value>
+  </data>
+  <data name="HomeOnlineFeaturedTitle" xml:space="preserve">
+    <value>Из онлайн-источников</value>
+  </data>
+  <data name="HomeOnlineOnlyLibraryHint" xml:space="preserve">
+    <value>Локальные папки ещё не добавлены. Вы можете подключить их в любое время.</value>
+  </data>
+  <data name="HomeOnlinePinnedRadioReason" xml:space="preserve">
+    <value>Закреплённая радиостанция</value>
+  </data>
+  <data name="HomeOnlinePlaylistUnsupported" xml:space="preserve">
+    <value>Прямые эфиры и нераспознанные рекомендации нельзя добавлять в плейлисты</value>
+  </data>
+  <data name="HomeOnlineRadioTitle" xml:space="preserve">
+    <value>Онлайн-радио</value>
+  </data>
+  <data name="LiveStreamBadge" xml:space="preserve">
+    <value>ЭФИР</value>
+  </data>
+  <data name="OnlineSourceIncludeInSearch" xml:space="preserve">
+    <value>Включать в общий онлайн-поиск</value>
+  </data>
+  <data name="OnlineSourceModeOnDemand" xml:space="preserve">
+    <value>Онлайн-источник (без импорта в библиотеку)</value>
+  </data>
+  <data name="OnlineSourceModeResolver" xml:space="preserve">
+    <value>Резолвер потоков (по запросу)</value>
+  </data>
+  <data name="OnlineSourceResolverPriority" xml:space="preserve">
+    <value>Приоритет резолвера потоков (меньше — выше)</value>
+  </data>
+  <data name="OnlineSourceShowInHome" xml:space="preserve">
+    <value>Показывать подборки и радио на Главной</value>
+  </data>
+  <data name="SearchOnlineActionFormat" xml:space="preserve">
+    <value>Искать «{0}» в онлайн-источниках</value>
+  </data>
+  <data name="MusicActionSaving" xml:space="preserve"><value>Сохранение…</value></data>
+  <data name="MusicActionSummary" xml:space="preserve"><value>Сохранено {0} · Без изменений {1} · Не сохранено {2}</value></data>
+  <data name="MusicActionUnknown" xml:space="preserve"><value>Результат не подтверждён. Обновите данные.</value></data>
+  <data name="MusicActionUnavailable" xml:space="preserve"><value>Трек недоступен или источник изменился</value></data>
+  <data name="MusicActionFailed" xml:space="preserve"><value>Не удалось сохранить. Повторите попытку.</value></data>
+  <data name="MusicActionBusy" xml:space="preserve"><value>Слишком много изменений. Повторите попытку позже.</value></data>
+  <data name="MusicActionRefresh" xml:space="preserve"><value>Сохранено. Проверьте изменения, чтобы обновить вид.</value></data>
+  <data name="MusicActionFavoriteLoaded" xml:space="preserve"><value>В избранное все загруженные треки</value></data>
+  <data name="MusicActionSaveLoaded" xml:space="preserve"><value>Добавить все загруженные треки в плейлист</value></data>
+  <data name="PlaylistPickerSummary" xml:space="preserve"><value>Можно добавить {0}/{1} · Недоступно {2}</value></data>
+  <data name="PlaylistPickerCreate" xml:space="preserve"><value>Новый плейлист</value></data>
+  <data name="PlaylistPickerOption" xml:space="preserve"><value>№{0}  {1} · {2} · Треков {3}</value></data>
+  <data name="PlaylistPickerExisting" xml:space="preserve"><value>Треки, уже добавленные в плейлист, будут пропущены.</value></data>
+  <data name="PlaylistPickerReadOnly" xml:space="preserve"><value>Медиатека доступна только для чтения. Создавать и изменять плейлисты нельзя.</value></data>
+  <data name="PlaylistPickerDeleted" xml:space="preserve"><value>Плейлист удалён. Выберите другой.</value></data>
+  <data name="PlaylistPickerDuplicate" xml:space="preserve"><value>Это имя уже занято. Выберите другое.</value></data>
+  <data name="MusicActionPinRadio" xml:space="preserve"><value>Закрепить станцию</value></data>
+  <data name="MusicActionUnpinRadio" xml:space="preserve"><value>Открепить станцию</value></data>
+  <data name="MusicActionLimit" xml:space="preserve"><value>Выбирайте не более {0} треков за раз. Разделите выбор на несколько групп.</value></data>
+  <data name="PlaylistPickerCoverage" xml:space="preserve"><value>Уже добавлено {0}/{1}</value></data>
+  <data name="MusicActionStateUnknown" xml:space="preserve"><value>Статус избранного неизвестен. Нажмите для проверки.</value></data>
+  <data name="MusicActionStateRetry" xml:space="preserve"><value>Статус избранного недоступен. Нажмите ещё раз, чтобы обновить.</value></data>
+  <data name="DiscoverBrowseOnly" xml:space="preserve"><value>В этом источнике доступен только просмотр. Для поиска смените источник.</value></data>
+  <data name="MusicActionCheck" xml:space="preserve"><value>Проверить изменения ({0})</value></data>
+  <data name="MusicActionChecking" xml:space="preserve"><value>Проверяем сохранённые изменения…</value></data>
+  <data name="MusicActionReselect" xml:space="preserve"><value>Новый плейлист не подтверждён. При повторе выберите плейлист заново.</value></data>
+  <data name="MusicActionUnconfirmed" xml:space="preserve"><value>Не подтверждено {0}</value></data>
+  <data name="MusicActionAwaitRefresh" xml:space="preserve"><value>Ожидают обновления {0}</value></data>
+  <data name="MusicActionDenied" xml:space="preserve"><value>Нет доступа {0}</value></data>
+  <data name="MusicActionExpired" xml:space="preserve"><value>Недействительно {0}</value></data>
+  <data name="MusicActionSkipped" xml:space="preserve"><value>Недоступно {0}</value></data>
+  <data name="MusicActionNotSent" xml:space="preserve"><value>Не отправлено {0}</value></data>
+  <data name="MusicActionFailures" xml:space="preserve"><value>Ошибок {0}</value></data>
+  <data name="SourcePluginSameAccount" xml:space="preserve"><value>Подтверждаю, что новые данные относятся к прежнему аккаунту. При смене аккаунта добавьте новый источник, чтобы не перепутать избранное и плейлисты.</value></data>
+  <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>У источника есть сохранённые треки или закреплённые станции. Для смены аккаунта или сервера добавьте новый источник.</value></data>
+  <data name="MusicActionVersionSaved" xml:space="preserve"><value>В медиатеке, изменение ещё не сохранено {0}</value></data>
+  <data name="PlaylistPickerOnline" xml:space="preserve"><value>Добавить в онлайн-плейлист {0}…</value></data>
+  <data name="PlaylistPickerOnlineFailed" xml:space="preserve"><value>Не удалось открыть онлайн-плейлисты. Проверьте вход в аккаунт и локальное приложение-помощник.</value></data>
+  <data name="NativePlaylistTitle" xml:space="preserve"><value>Мои плейлисты в {0}</value></data>
+  <data name="NativePlaylistConfirm" xml:space="preserve"><value>Добавить</value></data>
+  <data name="NativePlaylistSaving" xml:space="preserve"><value>Добавление в плейлист…</value></data>
+  <data name="NativePlaylistEmpty" xml:space="preserve"><value>У вас пока нет своих плейлистов. Сначала создайте плейлист в музыкальном сервисе.</value></data>
+  <data name="NativePlaylistLoadFailed" xml:space="preserve"><value>Не удалось загрузить плейлисты. Проверьте подключение и повторите попытку.</value></data>
+  <data name="NativePlaylistAdded" xml:space="preserve"><value>Трек добавлен в выбранный плейлист.</value></data>
+  <data name="NativePlaylistDuplicate" xml:space="preserve"><value>Этот трек уже есть в выбранном плейлисте.</value></data>
+  <data name="NativePlaylistExpired" xml:space="preserve"><value>Время сеанса истекло. Откройте окно выбора плейлиста заново.</value></data>
+  <data name="NativePlaylistBlocked" xml:space="preserve"><value>Музыкальный сервис временно ограничил эту операцию. Повторите попытку позже.</value></data>
+  <data name="NativePlaylistDenied" xml:space="preserve"><value>Нет доступа к плейлистам. Проверьте вход в аккаунт и права доступа.</value></data>
+  <data name="NativePlaylistFailed" xml:space="preserve"><value>Не удалось добавить трек. Повторите попытку позже.</value></data>
+  <data name="NativePlaylistUnknown" xml:space="preserve"><value>Не удалось подтвердить добавление трека. Перед повторной попыткой проверьте плейлист в сервисе.</value></data>
+  <data name="DiscoverSimilarArtists" xml:space="preserve"><value>Похожие исполнители</value></data>
+  <data name="DiscoverIntroduction" xml:space="preserve"><value>Описание</value></data>
+  <data name="MusicLocalLibraryCopy" xml:space="preserve"><value>Локальная медиатека</value></data>
+  <data name="MusicDownloaded" xml:space="preserve"><value>Скачано</value></data>
+  <data name="DownloadMusic" xml:space="preserve"><value>Скачать трек</value></data>
+  <data name="DownloadChecking" xml:space="preserve"><value>Проверяем доступные варианты загрузки…</value></data>
+  <data name="DownloadQuality" xml:space="preserve"><value>Качество звука</value></data>
+  <data name="DownloadOriginal" xml:space="preserve"><value>Исходный файл</value></data>
+  <data name="DownloadFallback" xml:space="preserve"><value>Если выбранное качество недоступно, приложение поочерёдно проверит более низкие уровни качества у того же источника.</value></data>
+  <data name="DownloadChooseFolder" xml:space="preserve"><value>Выбрать папку</value></data>
+  <data name="DownloadFolderError" xml:space="preserve"><value>Не удалось выбрать папку. Повторите попытку.</value></data>
+  <data name="DownloadUnsupported" xml:space="preserve"><value>Источник не разрешает скачивать этот трек.</value></data>
+  <data name="DownloadProgress" xml:space="preserve"><value>Загрузка · {0}</value></data>
+  <data name="DownloadSaved" xml:space="preserve"><value>Скачано · {0}&#xA;{1}</value></data>
+  <data name="DownloadUnavailable" xml:space="preserve"><value>Загрузка недоступна ни в выбранном, ни в более низком качестве. Повторите попытку позже.</value></data>
+  <data name="DownloadFailed" xml:space="preserve"><value>Не удалось скачать трек. Проверьте подключение к сети и права на запись в папку, затем повторите попытку.</value></data>
+  <data name="SourceAccountGuest" xml:space="preserve"><value>Гость · {0}</value></data>
+  <data name="SourceAccountActive" xml:space="preserve"><value>Вход в {0} · {1}</value></data>
+  <data name="SourceAccountRenew" xml:space="preserve"><value>Повторите сканирование для аккаунта {1} на {0}.</value></data>
+  <data name="SourceAccountSignIn" xml:space="preserve"><value>Вход по QR</value></data>
+  <data name="SourceAccountCancel" xml:space="preserve"><value>Отмена</value></data>
+  <data name="SourceAccountSignOut" xml:space="preserve"><value>Выйти</value></data>
+  <data name="SourceAccountScan" xml:space="preserve"><value>Сканируйте QR-код в официальном приложении.</value></data>
+  <data name="SourceAccountConfirm" xml:space="preserve"><value>Подтвердите вход на телефоне.</value></data>
+  <data name="SourceAccountTest" xml:space="preserve"><value>Проверьте подключение и сохраните изменения.</value></data>
+  <data name="SourceAccountExpired" xml:space="preserve"><value>Срок QR-кода истёк. Повторите сканирование.</value></data>
+  <data name="SourceAccountPermission" xml:space="preserve"><value>Вход в {0} и чтение разрешённых данных аккаунта</value></data>
+  <data name="SourceAccountPlaylist" xml:space="preserve"><value>Добавление треков в свои онлайн-плейлисты только после подтверждения</value></data>
 </root>

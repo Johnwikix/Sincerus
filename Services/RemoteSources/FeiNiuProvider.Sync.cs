@@ -356,6 +356,7 @@ internal sealed partial class FeiNiuProvider : IRemoteSyncProvider
                         401 or 120001 => RemoteSyncFailure.Authentication,
                         403 => RemoteSyncFailure.Forbidden,
                         404 => RemoteSyncFailure.NotFound,
+                        429 => RemoteSyncFailure.RateLimited,
                         _ => RemoteSyncFailure.Rejected
                     };
                     throw new RemoteSyncException(failure, businessCode: code);
@@ -385,6 +386,7 @@ internal sealed partial class FeiNiuProvider : IRemoteSyncProvider
             HttpStatusCode.Forbidden => RemoteSyncFailure.Forbidden,
             HttpStatusCode.Unauthorized => RemoteSyncFailure.Authentication,
             HttpStatusCode.NotFound => RemoteSyncFailure.NotFound,
+            HttpStatusCode.TooManyRequests => RemoteSyncFailure.RateLimited,
             HttpStatusCode.RequestTimeout => dispatchedWrite ? RemoteSyncFailure.UnknownWriteOutcome : RemoteSyncFailure.Connection,
             >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError => RemoteSyncFailure.Rejected,
             _ when dispatchedWrite => RemoteSyncFailure.UnknownWriteOutcome,

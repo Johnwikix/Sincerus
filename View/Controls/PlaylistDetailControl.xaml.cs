@@ -61,6 +61,7 @@ namespace WinUIMusicPlayer.View.Controls
         internal void ReleaseView()
         {
             Bindings.StopTracking();
+            ListTextLayout.Release(MusicListView);
             MusicListView.ItemsSource = null;
             Content = null;
         }

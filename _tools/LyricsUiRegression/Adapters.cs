@@ -13,6 +13,9 @@ namespace WinUIMusicPlayer.Utils
             "LyricsPrioritySecond" => "第 2 优先级",
             "LyricsPriorityThird" => "第 3 优先级",
             "LyricsPriorityFourth" => "第 4 优先级",
+            "LyricsOriginalSourceLocalFile" => "歌词来源：本地同目录文件（{0}）",
+            "LyricsTranslationSourceLocalFile" => "译文来源：本地同目录文件（{0}）",
+            "LyricsPronunciationSourceLocalFile" => "发音来源：本地同目录文件（{0}）",
             "LyricsTranslationSourceCli" => "译文来源：CLI 补全（{0}）",
             "LyricsTranslationSourceLlmCache" => "译文来源：AI 翻译缓存（{0}）",
             "LyricsTranslationSourceCliFileMismatch" => "译文来源：CLI 译文未匹配（{0}）",
@@ -26,12 +29,19 @@ namespace WinUIMusicPlayer.State
     public sealed class AppState { public TestPreferences Preferences { get; } = new(); }
     public sealed class TestPreferences : ObservableObject
     {
+        public TestPreferences Lyrics => this;
+        public Model.OnlineLyricsPreference[] OnlineLyricsProviders { get; set; } = [];
         public string LocalLyricsFormatOrder { get => field; set => SetProperty(ref field, Services.Lyrics.LyricsFilePolicy.NormalizeOrder(value)); } = "krc,qrc,lrc,ttml";
         public string LyricsSourceOrder { get => field; set => SetProperty(ref field, Model.LyricsSourcePriority.NormalizeOrder(value)); } = Model.LyricsSourcePriority.DefaultOrder;
     }
 }
 namespace WinUIMusicPlayer.ViewModel
 {
+    public partial class SettingsViewModel
+    {
+        private void EnsureShaderOptionsInitialized() { }
+    }
+
     public sealed class AppViewModel { public State.AppState State { get; } = new(); }
 }
 namespace WinUIMusicPlayer.DesktopLyrics { public sealed class DesktopLyricsViewModel { } }

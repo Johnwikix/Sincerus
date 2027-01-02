@@ -41,7 +41,8 @@ internal static class TranslationGuardChecks
         var database = new MusicDatabaseService(db, parser);
         var search = new LyricsOnlineSearch { Handler = (_, _, _) => throw new InvalidOperationException("Unexpected network lookup.") };
         using var romanizer = new LyricsRomanizer();
-        var refresh = new LyricsRefreshService(database, parser, search, new(), service, romanizer, NullLogger<LyricsRefreshService>.Instance);
+        var library = new WebDavLibraryService();
+        var refresh = new LyricsRefreshService(database, parser, search, library, service, romanizer, NullLogger<LyricsRefreshService>.Instance);
         using var loader = new LyricsLoader(state, refresh, tasks, NullLogger<LyricsLoader>.Instance);
         var actions = new LibraryTrackActions(state, database, tasks, NullLogger<LibraryTrackActions>.Instance,
             search, refresh, loader, service, parser);
@@ -59,6 +60,7 @@ internal static class TranslationGuardChecks
             await CheckCacheBytesAsync(dir, service, handler, actions, parser, cache, check);
             await service.SetFeatureEnabledQuickAsync(false);
             await CheckLookupAsync(parser, cache, service, check);
+            await CheckOnlineLyricsAsync(state, database, library, search, loader, check);
             await CheckQueueAsync(dir, service, handler, actions, state, check);
         }
         finally
@@ -67,6 +69,54 @@ internal static class TranslationGuardChecks
             lifecycle.TryBeginExit(out _);
             await tasks.DrainAsync().WaitAsync(Timeout);
             await db.CloseAsync();
+        }
+    }
+
+    private static async Task CheckOnlineLyricsAsync(AppState state, MusicDatabaseService database,
+        WebDavLibraryService library, LyricsOnlineSearch search, LyricsLoader loader, Action<bool, string> check)
+    {
+        var oldOrder = AppSettings.LyricsSourceOrder;
+        var oldSearch = search.Handler;
+        int reads = 0, searches = 0;
+        string? key = null;
+        database.RemoteSources[91] = new() { Id = 91, Kind = RemoteSourceKind.Plugin };
+        library.ReadPluginLyrics = music =>
+        {
+            reads++;
+            key = music.LocalTrackKey;
+            return null;
+        };
+        search.Handler = (_, _, _) => { searches++; return Task.FromResult<LyricsDocument?>(null); };
+        try
+        {
+            AppSettings.LyricsSourceOrder = "feiniu,online,file,database";
+            foreach (bool live in new[] { false, true })
+            {
+                var music = new Music { SourceId = 91, OnlineTrack = new(live ? "radio" : "song", live) };
+                state.Playback.CurrentPlayingMusic = music;
+                var published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Published(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName == nameof(state.Presentation.UILyrics)) published.TrySetResult();
+                }
+                state.Presentation.PropertyChanged += Published;
+                try
+                {
+                    loader.Load(music);
+                    await published.Task.WaitAsync(Timeout);
+                }
+                finally { state.Presentation.PropertyChanged -= Published; }
+                check(reads == 1 && key == "song" && searches == 1, live
+                    ? "live radio skips plugin and online lyrics" : "temporary track retains readLyrics identity and online fallback");
+            }
+        }
+        finally
+        {
+            state.Playback.CurrentPlayingMusic = null;
+            AppSettings.LyricsSourceOrder = oldOrder;
+            search.Handler = oldSearch;
+            database.RemoteSources.Remove(91);
+            library.ReadPluginLyrics = null;
         }
     }
 

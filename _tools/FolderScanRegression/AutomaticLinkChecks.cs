@@ -33,6 +33,20 @@ internal static class AutomaticLinkChecks
             group = await database.Versions.GetVersionsAsync(first.Id);
             Check(group.All(m => !m.IsMissing) && SongVersionPolicy.Order(group)[0].Id == first.Id,
                 "restoring the original path returns its version to automatic selection");
+            var cleaned = new Music { Path = Path.Combine(root, "reused.flac"), Title = "Discarded", Author = "Artist", Album = "Album", IsFavorite = true };
+            await database.AddExternalFileAsync(cleaned, "[00:01.00]Original");
+            await database.Versions.SetPreferredAsync(cleaned.Id, cleaned.Id);
+            await database.Versions.RetireDeletedFileAsync(cleaned.Id, cleaned.Path);
+            await database.CommitScanBatchAsync([(cleaned, "")], null);
+            var replacement = new Music { Path = cleaned.Path, Title = "Replacement", Author = "Artist", Album = "Album", Isrc = "USABC2600001" };
+            await database.AddExternalFileAsync(replacement, "");
+            var historical = await database.Connection.GetAsync<Music>(cleaned.Id);
+            var oldSong = await database.Versions.GetSongAsync(cleaned.Id);
+            Check(historical.IsDetached && historical.IsRetired && historical.IsMissing && oldSong is { IsFavorite: true, PreferredMusicId: null } &&
+                replacement.Id > 0 && replacement.Id != cleaned.Id && replacement.SongId != cleaned.SongId &&
+                (await database.FindMusicByPathAsync(cleaned.Path))?.Id == replacement.Id &&
+                (await database.Connection.GetAsync<Music>(replacement.Id)).Isrc == "USABC2600001",
+                "retired local file cannot be revived by stale scan or same path reuse, favorite and old identity survive");
             var third = new Music { Path = Path.Combine(root, "auto-third.wav"), Title = "Other", Author = "Artist", Album = "Album" };
             await database.AddExternalFileAsync(third, "[00:03.00]Third");
             var document = await database.Lyrics.GetAsync(third.Id);

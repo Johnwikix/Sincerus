@@ -23,12 +23,18 @@ public sealed class PlaybackState : ObservableObject
             if (!ReferenceEquals(field, value)) LocalPlaybackId = 0;
             var previous = DisplayedPlaybackMusic;
             if (SetProperty(ref field, value) && !ReferenceEquals(previous, DisplayedPlaybackMusic))
+            {
                 OnPropertyChanged(nameof(DisplayedPlaybackMusic));
+                OnPropertyChanged(nameof(IsDisplayedPlaybackLiveStream));
+            }
         }
     }
 
     /// <summary>供播放页展示的曲目；曲间过渡可以早于实际队列提交。</summary>
     public Music? DisplayedPlaybackMusic => TransitionPresentation?.Music ?? CurrentPlayingMusic;
+
+    /// <summary>当前展示曲目是否为无固定时长的在线直播流（电台）。</summary>
+    public bool IsDisplayedPlaybackLiveStream => DisplayedPlaybackMusic?.IsLiveStream == true;
 
     /// <summary>过渡时钟的起点与身份。实时位置从播放进程快照读取。</summary>
     public PlaybackTransitionPresentation? TransitionPresentation
@@ -38,7 +44,10 @@ public sealed class PlaybackState : ObservableObject
         {
             var previous = DisplayedPlaybackMusic;
             if (SetProperty(ref field, value) && !ReferenceEquals(previous, DisplayedPlaybackMusic))
+            {
                 OnPropertyChanged(nameof(DisplayedPlaybackMusic));
+                OnPropertyChanged(nameof(IsDisplayedPlaybackLiveStream));
+            }
         }
     }
     public double Volume { get; set => SetProperty(ref field, value); } = 50;

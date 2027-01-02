@@ -74,6 +74,11 @@ internal static unsafe partial class Program
         Set(ipc, "_engine", engine);
         Set(engine, "_ipc", ipc);
 
+        var recovery = typeof(PlaybackEngine).GetField("_recovery", Private)!;
+        recovery.SetValue(engine, System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(recovery.FieldType));
+        Require(ipc.HandleCommand(CommandId.FadeOut, []).Type == MessageTypeId.Success &&
+            recovery.GetValue(engine) is null && !engine.IsPlaying, "Explicit pause failed to cancel pending device recovery");
+
         byte[] occurrence = AudioInputProtocol.WriteOccurrence(317, firstInput);
         Require(AudioInputProtocol.ReadOccurrence(occurrence) == (317, firstInput), "Playback identity or Unicode path changed in IPC");
         Require(ipc.HandleCommand(CommandId.PlayAudioInput, occurrence[..9]).Type == MessageTypeId.Failed, "Truncated range was accepted");
@@ -83,8 +88,19 @@ internal static unsafe partial class Program
         var first = (Session)typeof(PlaybackEngine).GetField("_session", Private)!.GetValue(engine)!;
         Require(!engine.IsPlaying && first.TotalMs == firstInput.SampleRange!.Value.DurationMs, "Startup prepared the full image");
 
+        Set(engine, "_output", new CorrectionOutput("cue-resume"));
+        for (int i = 0; i < 2; i++)
+        {
+            var resumed = ipc.HandleCommand(CommandId.Resume, []);
+            Require(resumed.Type == MessageTypeId.PlayState && BinarySerializer.ReadPlayStateResponse(resumed.Payload.Span).IsPlaying
+                && engine.IsPlaying && ReferenceEquals(first, typeof(PlaybackEngine).GetField("_session", Private)!.GetValue(engine)),
+                "Repeated Resume must keep the same local session playing");
+        }
+        var pausedByToggle = ipc.HandleCommand(CommandId.PlayButton, []);
+        Require(pausedByToggle.Type == MessageTypeId.PlayState && !BinarySerializer.ReadPlayStateResponse(pausedByToggle.Payload.Span).IsPlaying,
+            "PlayButton must still toggle a playing session");
+        Require(ipc.HandleCommand(CommandId.Resume, []).Type == MessageTypeId.PlayState && engine.IsPlaying, "Resume after toggle failed");
         var source = (GaplessSource)Invoke(engine, "OutputSource", first)!;
-        engine.IsPlaying = true;
         var request = new GaplessRequest(first.TimelineEpoch, 321, nextInput.Path, true, nextInput.SampleRange);
         Require(GaplessRequest.ReadRanged(request.WriteRanged()) == request, "Range plan changed in IPC");
         Require(ipc.HandleCommand(CommandId.QueueNextAudioInput, request.WriteRanged()).Type == MessageTypeId.Success, "Range preload rejected");
@@ -154,7 +170,8 @@ internal static unsafe partial class Program
                 "Play requests were rejected");
             Require(GetTestInput(engine) == initial && (int)fadeField.GetValue(engine)! == 1,
                 "In-flight fade overwrote the active decoder input");
-            engine.PlayButton();
+            Require(ipc.HandleCommand(CommandId.FadeOut, []).Type == MessageTypeId.Success &&
+                ipc.HandleCommand(CommandId.FadeOut, []).Type == MessageTypeId.Success, "Explicit pause was rejected during fade");
         }
         Require(SpinWait.SpinUntil(() => (int)fadeField.GetValue(engine)! == 0, 3000), "Fade did not settle");
         var paused = (Session)typeof(PlaybackEngine).GetField("_session", Private)!.GetValue(engine)!;

@@ -159,8 +159,9 @@ namespace WinUIMusicPlayer.DesktopLyrics
         {
             _trackDuration = trackDuration;
             _lyrics = lyrics as List<LyricLine> ?? (lyrics is null ? null : [.. lyrics]);
-            _currentIndex = _taskbar is null ? -1 : int.MinValue;
-            ApplyCurrentLine(_lastTotalMs - _offsetMs);
+            // 行号只在同一份歌词内可复用。空歌词或首句前的 -1 也必须撤销上一首待切换的文字。
+            _currentIndex = FindCurrentLineIndex(_lastTotalMs - _offsetMs);
+            UpdateText();
         }
 
         public void SetPlaybackTime(long totalMs)
@@ -183,13 +184,28 @@ namespace WinUIMusicPlayer.DesktopLyrics
             if (!_switchPending) UpdateTiming();
         }
 
-        public void SetSuspended(bool suspended) => _taskbar?.SetSuspended(suspended);
+        public void SetSuspended(bool suspended)
+        {
+            if (_disposed) return;
+            _taskbar?.SetSuspended(suspended);
+            _switchAnimator.IsEnabled = !suspended;
+            if (suspended) _switchAnimator.CompletePending();
+        }
+
         public void SetIsPlaying(bool isPlaying) => _taskbar?.SetPlaying(isPlaying);
 
         public void Dispose()
         {
+            if (_disposed) return;
             _disposed = true;
             _taskbar?.SetSuspended(true);
+            if (_mainPair is { } pair)
+            {
+                pair.Main.SizeChanged -= OnTextSizeChanged;
+                pair.Trans.SizeChanged -= OnTextSizeChanged;
+                pair.Pron.SizeChanged -= OnTextSizeChanged;
+            }
+            _switchAnimator.Cancel();
         }
 
         private (TextBlock Pron, TextBlock Main, TextBlock Trans) BuildRows()
@@ -247,12 +263,14 @@ namespace WinUIMusicPlayer.DesktopLyrics
             _pronShadowOuter.HorizontalAlignment = HorizontalAlignment.Center;
 
             // 布局尺寸变化（换字/字体/换行）后重取 mask，阴影形状不滞后
-            main.SizeChanged += (_, _) => RefreshShadowMask();
-            trans.SizeChanged += (_, _) => RefreshShadowMask();
-            pron.SizeChanged += (_, _) => RefreshShadowMask();
+            main.SizeChanged += OnTextSizeChanged;
+            trans.SizeChanged += OnTextSizeChanged;
+            pron.SizeChanged += OnTextSizeChanged;
 
             return (pron, main, trans);
         }
+
+        private void OnTextSizeChanged(object sender, SizeChangedEventArgs args) => RefreshShadowMask();
 
         private static CompositionShadow CreateTextShadow(FrameworkElement content)
         {
@@ -336,6 +354,7 @@ namespace WinUIMusicPlayer.DesktopLyrics
 
         private void UpdateText()
         {
+            if (_disposed) return;
             string main = string.Empty;
             string trans = string.Empty;
             string pron = string.Empty;

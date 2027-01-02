@@ -11,6 +11,7 @@
     xmlns:local="using:WinUIMusicPlayer.View"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:model="using:WinUIMusicPlayer.Model"
+    xmlns:pageVm="using:WinUIMusicPlayer.ViewModel.Pages"
     xmlns:tools="using:WinUIMusicPlayer.Utils"
     mc:Ignorable="d">
 
@@ -30,13 +31,38 @@
                         <AutoSuggestBox
                             x:Name="SearchAutoSuggestBox"
                             x:Uid="SearchMusic"
+                            ItemsSource="{x:Bind ViewModel.GlobalSearchSuggestions}"
+                            GotFocus="Search_GotFocus"
+                            LostFocus="Search_LostFocus"
+                            Unloaded="Search_LostFocus"
                             QueryIcon="Find"
                             QuerySubmitted="Search_QuerySubmitted"
-                            Text="{x:Bind ViewModel.AppViewModel.SearchText, Mode=TwoWay}" />
+                            SuggestionChosen="Search_SuggestionChosen"
+                            Text="{x:Bind ViewModel.AppViewModel.SearchText, Mode=TwoWay}"
+                            TextChanged="Search_TextChanged">
+                            <AutoSuggestBox.ItemTemplate>
+                                <DataTemplate x:DataType="pageVm:GlobalSearchSuggestionItem">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon FontSize="14" Glyph="{x:Bind Glyph}" />
+                                        <TextBlock Text="{x:Bind DisplayText}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </AutoSuggestBox.ItemTemplate>
+                        </AutoSuggestBox>
                     </NavigationView.AutoSuggestBox>
                     <NavigationView.MenuItems>
                         <NavigationViewItem Icon="Home" Tag="Home">
                             <NavigationViewItem.Content><TextBlock x:Uid="HomeNav" /></NavigationViewItem.Content>
+                        </NavigationViewItem>
+                        <NavigationViewItem
+                            Tag="Discover"
+                            Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.HasEnabledOnDemandSources), Mode=OneWay}">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xE774;" />
+                            </NavigationViewItem.Icon>
+                            <NavigationViewItem.Content>
+                                <TextBlock Text="{x:Bind tools:ToolUtils.GetString('DiscoverNav')}" />
+                            </NavigationViewItem.Content>
                         </NavigationViewItem>
                         <NavigationViewItem Icon="NewFolder" Tag="AddFolder">
                             <NavigationViewItem.Content>
@@ -201,7 +227,7 @@
                                 Background="Transparent"
                                 BorderThickness="0"
                                 Command="{x:Bind ViewModel.MusicBrowseVM.AlbumButtonCommand, Mode=OneWay}"
-                                CommandParameter="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic.Album, Mode=OneWay}"
+                                CommandParameter="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}"
                                 IsEnabled="{x:Bind tools:BindUtils.IsCurrentMusicExist(ViewModel.AppViewModel.DisplayedPlaybackMusic), Mode=OneWay}">
                                 <Button.Content>
                                     <localControls:AutoScrollView
@@ -227,7 +253,7 @@
                                 Background="Transparent"
                                 BorderThickness="0"
                                 Command="{x:Bind ViewModel.MusicBrowseVM.ArtistButtonCommand, Mode=OneWay}"
-                                CommandParameter="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic.Author, Mode=OneWay}"
+                                CommandParameter="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}"
                                 IsEnabled="{x:Bind tools:BindUtils.IsCurrentMusicExist(ViewModel.AppViewModel.DisplayedPlaybackMusic), Mode=OneWay}">
                                 <Button.Content>
                                     <localControls:AutoScrollView
@@ -246,15 +272,17 @@
                             </Button>
                             <Grid
                                 x:Name="MusicInfoRow"
+                                Margin="12,0,0,0"
                                 HorizontalAlignment="Left"
-                                ColumnDefinitions="*,Auto,Auto">
+                                ColumnDefinitions="*,Auto,Auto,Auto">
                                 <TextBlock
                                     x:Name="MusicInfoTextBlock"
                                     Grid.Column="0"
-                                    Margin="12,0,10,0"
+                                    Margin="0,0,10,0"
                                     FontSize="10"
                                     IsTextScaleFactorEnabled="False"
                                     Text="{x:Bind ViewModel.AppViewModel.SourceMusicInfo, Mode=OneWay}"
+                                    Visibility="{x:Bind MusicInfoVisibility(ViewModel.AppViewModel.SourceMusicInfo, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsRemote), Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis" />
                                 <trackControls:TrackBadges
                                     x:Name="MainBarTrackBadges"
@@ -262,10 +290,11 @@
                                     FontSize="7"
                                     IsTextScaleFactorEnabled="False"
                                     Music="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}" />
+                                <trackControls:DownloadBadge Grid.Column="3" Margin="6,0,0,0" Music="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
                                 <FontIcon
                                     x:Name="RemoteSourceIcon"
                                     Grid.Column="2"
-                                    Margin="8,0,0,0"
+                                    Margin="{x:Bind RemoteSourceMargin(MusicInfoTextBlock.Visibility, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsMqa), Mode=OneWay}"
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="{x:Bind tools:BindUtils.RemotePlaybackDescription(ViewModel.AppViewModel.RemotePlaybackStatus, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsRemoteCached), Mode=OneWay}"
                                     FontSize="12"
@@ -288,11 +317,13 @@
                             Background="Transparent"
                             BorderBrush="Transparent"
                             BorderThickness="0"
+                            AutomationProperties.Name="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.AppViewModel.DisplayedPlaybackMusic, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind tools:BindUtils.FavoriteActionName(ViewModel.AppViewModel.DisplayedPlaybackMusic, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}"
                             Command="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic.UpdateFavouriteCommand, Mode=OneWay}"
                             CommandParameter="{x:Bind ViewModel.AppViewModel.DisplayedPlaybackMusic, Mode=OneWay}"
                             IsEnabled="{x:Bind tools:BindUtils.IsCurrentMusicExist(ViewModel.AppViewModel.DisplayedPlaybackMusic), Mode=OneWay}"
                             Style="{StaticResource MenuButtonStyle}">
-                            <FontIcon Foreground="Red" Glyph="{x:Bind tools:BindUtils.FavouriteGlyphConverter(ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}" />
+                            <FontIcon Foreground="Red" Glyph="{x:Bind tools:BindUtils.FavoriteStateGlyph(ViewModel.AppViewModel.DisplayedPlaybackMusic, ViewModel.AppViewModel.DisplayedPlaybackMusic.IsFavorite), Mode=OneWay}" />
                         </Button>
 
                         <Button
@@ -523,8 +554,11 @@
                 </localControls:PlaybackBarPanel>
             </Grid>
         </Grid>
-        <ContentControl x:Name="PlaybackHost" Visibility="Collapsed"
-            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        <Grid x:Name="PlaybackHost" Visibility="Collapsed">
+            <Border x:Name="PlaybackCanvasHost" IsHitTestVisible="False" />
+            <ContentControl x:Name="PlaybackContent"
+                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </Grid>
         <TeachingTip
             x:Name="CurrentPlayListTeachingTip"
             Closed="CurrentPlayListTeachingTip_Closed"
@@ -546,11 +580,11 @@
                         ItemsSource="{x:Bind ViewModel.AppViewModel.CurrentPlayingList, Mode=OneWay}">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="model:Music">
-                                <TextBlock
-                                    Margin="5"
-                                    VerticalAlignment="Center"
-                                    Text="{x:Bind Title, Mode=OneWay}"
-                                    TextTrimming="CharacterEllipsis" />
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <trackControls:DownloadBadge x:Name="QueueDownloadBadge" x:Load="{x:Bind IsRemote, Mode=OneWay}" Margin="5,0,0,0" Music="{x:Bind Mode=OneWay}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                                    <TextBlock Grid.Column="1" Margin="5" VerticalAlignment="Center"
+                                        Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
@@ -784,5 +818,20 @@
                 </Button>
             </StackPanel>
         </Grid>
+        <StackPanel x:Name="MusicActionNotices" Margin="16,48,16,100" MaxWidth="560"
+            HorizontalAlignment="Center" VerticalAlignment="Bottom" Spacing="4">
+            <InfoBar IsOpen="{x:Bind ViewModel.AppViewModel.MusicActions.IsOpen, Mode=TwoWay}"
+                Message="{x:Bind ViewModel.AppViewModel.MusicActions.Message, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <Button Command="{x:Bind ViewModel.AppViewModel.MusicActions.RetryCommand}"
+                        Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.MusicActions.CanRetry), Mode=OneWay}"
+                        Content="{x:Bind tools:ToolUtils.GetString('DiscoverRetry')}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+            <Button HorizontalAlignment="Center"
+                Visibility="{x:Bind tools:BindUtils.BoolToVisibilityConverter(ViewModel.AppViewModel.MusicActions.HasRecovery), Mode=OneWay}"
+                Command="{x:Bind ViewModel.AppViewModel.MusicActions.RecoverCommand}"
+                Content="{x:Bind ViewModel.AppViewModel.MusicActions.RecoveryLabel, Mode=OneWay}" />
+        </StackPanel>
     </Grid>
 </Page>

@@ -8,9 +8,11 @@
   <p><strong>原音 HQ 播放器现已更名为 Sincerus 溯音。</strong></p>
 
   <h4>
-    为 Windows 打造的高保真音乐播放器，支持 WASAPI 独占、ASIO 和 DSD 输出<br>
-    在同一个曲库里播放本地音乐、NAS 与自建音乐服务器上的收藏
+    为 Windows 10/11 打造的高保真本地与流媒体音乐播放器（Bit-Perfect / WASAPI 独占 / ASIO / DSD / MQA）<br>
+    内置 4,796 份 AutoEQ 耳机校正与 FIR 卷积，统一管理本地、CUE、WebDAV、Jellyfin、Navidrome 与飞牛音乐
   </h4>
+
+  <p><sub>全功能免费试用 · Microsoft Store 一次性买断无订阅 · 国区 4.7★（59 个评级）</sub></p>
 
   <div>
     <img src="https://img.shields.io/badge/语言-C%23-purple" alt="C#">
@@ -28,7 +30,7 @@
 
 <div align="center">
 
-[**🏠 产品主页/使用说明**](https://johnwikix.github.io/sincerus-lightrhymes) | [**🎬 宣传视频**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 反馈问题**](https://github.com/Johnwikix/Sincerus/issues)
+[**🏠 官网与使用指南**](https://johnwikix.github.io/sincerus-lightrhymes/) | [**✨ 配套动态壁纸 LightRhymes 映律**](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct) | [**🎬 宣传视频**](https://www.bilibili.com/video/BV13ehE6DErQ) | [**🐞 反馈问题**](https://github.com/Johnwikix/Sincerus/issues)
 
 </div>
 
@@ -46,14 +48,17 @@
 
 ## 🔒 免费试用与完整版
 
-Microsoft Store 版提供全功能免费试用，时长以商店页面为准。试用结束后可一次性购买完整版继续使用。GitHub Release 版（含自行构建的版本）可继续播放本地音乐，基础播放、十段均衡器及响度归一化、统一前级增益、声道和耳机效果等 DSP 功能保持免费。以下功能需完整版：
+Microsoft Store 版提供全功能免费试用，时长与价格以商店页面为准。试用结束后可**一次性买断完整版**（无订阅），自动获取后续更新。GitHub Release 版（含自行构建的版本）可继续免费播放本地音乐，基础播放、1–16 频段均衡器、MQA 识别与音质徽标、响度归一化、统一前级增益、声道和耳机效果等 DSP 功能保持免费。以下 5 项高级功能需完整版：
 
 - **卷积校正**：曲线编辑器、WAV 脉冲响应（IR）导入、按输出设备绑定与预设管理
 - **DSD 位流输出**：DoP 与 DSD Native
+- **MQA Core 软件展开（实验性）**：支持本地 24 位双声道 MQA FLAC/WAV（44.1 / 48 kHz，不含 CUE），展开为 88.2 / 96 kHz PCM
 - **5.1 多声道 PCM 输出**
 - **Atmos（E-AC-3/JOC）HDMI 位流直通**（需兼容接收设备）
 
 受限期间你的原有设置不会被修改或清除；在音效页/通用设置页提示条或「设置 → 关于」页完成购买后，原设置自动恢复生效。非 Microsoft Store 渠道的版本（含自行从源码构建）无法通过商店确认许可，同样按未授权处理；如需使用完整版功能，请通过 Microsoft Store 获取。
+
+> **搭配推荐**：如果你还想把实时光追 3D 场景、同步歌词和音频可视化搬到桌面壁纸，可以搭配同一工作室的 **[LightRhymes 映律](https://apps.microsoft.com/detail/9PL2DSHJ79W7?referrer=appbadge&mode=direct)**，两款应用可独立使用，也能共享歌词设置。
 
 ## 🌟 核心功能
 
@@ -84,6 +89,10 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
   - 按账号同步收藏、歌单和播放上报，支持导入服务器歌单或将已有的本地与远程歌单配对。只读歌单可导入为本地副本
   - 支持本地与网络曲目混播，并在兼容的音源和输出模式下应用无缝播放或淡化过渡
 
+- **在线发现与音乐来源插件**
+  - 支持单一来源定制首页、搜索与详情，默认使用播放器布局。可从发现页的四格按钮启用，右键可关闭所有来源布局。
+  - [安装、布局协议与兼容说明](docs/MusicSourcePluginGuide.md) · [塞壬唱片（Monster Siren）播放源](https://github.com/Johnwikix/SincerusSiren) · [LX音乐播放源](https://github.com/Johnwikix/SincerusLX) · [OpenList 曲库示例](docs/SourcePluginSamples/openlist/)
+
 - 💿 **CUE 整轨专辑**
   - 本地 CUE 专辑按轨序入库，支持分轨播放、定位、标签与歌词管理，并读取同目录封面
   - 支持 FLAC、WAV、PCM AIFF/AIFC、ALAC M4A、可定位的 APE 和无损 PCM WavPack 整轨，分轨转码、声谱图和 USB 导出使用与播放一致的区间
@@ -99,7 +108,7 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
   - 文件缺失的版本整行置灰并可移除，同一首歌的收藏、歌单位置与歌词共享关系保持不变
 
 - 🎛️ **完整播放控制**
-  - 播放、暂停、切歌、随机播放、顺序播放、单曲循环
+  - 播放、暂停、切歌、随机播放、顺序播放、单曲循环、不重复
   - 普通、无缝、固定交叉淡化和智能曲间过渡，淡化时长可调 300–3000 毫秒，也可用于手动切换下一首
   - 当前播放队列支持拖拽排序，Windows 任务栏图标显示当前曲目进度
   - 0.25–5× 倍速播放，变速不变调
@@ -108,9 +117,10 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
 - 🔊 **专业音频处理**
   - 支持 DSD、FLAC、WAV、MP3 等 12 种以上音乐格式
   - 音频转换：WAV、FLAC、ALAC、MP3、AAC、OGG、OPUS，有损格式可指定码率
-  - 内置自定义十段均衡器（各频段增益与 Q 可调）与多种预设。快速音效提供音乐厅混响、清晰人声、温暖低频等场景
-  - 从播放栏打开「均衡器与校正」，在同一张频响图中切换十段 EQ 和曲线编辑。播放栏还可设置快速音效、升频和倍速
-  - 单击曲线添加控制点，或从 [734 份耳机测量和 6 条目标曲线](Libraries/AutoEq/README.md)中选择匹配的组合，预览后应用并微调
+  - 内置可编辑均衡器（1–16 个频率控制点，增益与 Q 可调）与多种预设。快速音效提供音乐厅混响、清晰人声、温暖低频等场景
+  - 从播放栏打开「均衡器与校正」，在同一张频响图中切换均衡器和曲线编辑。播放栏还可设置快速音效、升频和倍速
+  - 单击曲线添加控制点，或从 [4,796 份耳机测量、22 个来源与 40 条目标曲线（36,849 种兼容组合）](Libraries/AutoEq/README.md)中选择匹配的组合，预览后应用并微调
+  - MQA 识别与音质徽标（免费）及可选的 MQA Core 软件首次展开（完整版，实验性）：支持本地 24 位双声道 MQA FLAC/WAV（44.1 / 48 kHz，不含 CUE），展开为 88.2 / 96 kHz PCM，并在实际输出区展示处理链路
   - 卷积校正：绘制校正曲线（2–32 个可拖动控制点，支持保存、更新与删除命名预设）或导入耳机/房间校正 WAV 脉冲响应（IR），生成最小相位 FIR 实时卷积，按输出采样率自动重采样；支持按输出设备绑定独立校正曲线，插拔或切换输出设备时自动应用对应校正；编辑即时生效并自动保存，无音频输出时也可离线编辑草稿；编辑器内置 EQ 与卷积合成频响实时预览
   - 统一前级增益：作用于 EQ 与卷积，手动设定或按合成频响峰值自动补偿（预留 1 dB 余量、归一至 −1 dB），避免校正提升造成削波
   - 音量均一化：按 EBU R128 后台分析整曲响度，完成后平滑应用固定增益并缓存结果，不改文件、不压缩动态（目标 −24～−12 LUFS，默认 −18）
@@ -122,17 +132,17 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
 
 - 🌈 **动态着色器背景与逐字歌词**
   - 5 种内置动态着色器背景（流体、PS3 XMB、旋转网格、液态流、波动），按封面取色实时渲染，支持背景光波、雾化等氛围效果，也可使用自定义图片背景
-  - 支持目录式社区 HLSL 背景着色器插件热加载：放入 `Documents\OriginalSoundPlayer\ShaderBackgrounds\` 即可自动识别并在保存后约 300ms 热重载（无缝继承动画时间），支持声明式参数（滑块/开关/选项）、静态纹理、封面与音频响应、预编译 `.cso` 免编译秒开、`auto-sdr` / `native` HDR 映射及异常/GPU TDR 自动隔离；详见[插件编写指南](docs/ShaderBackgroundPluginGuide.md)与[官方示例包](docs/ShaderPluginSamples/)（原「渐变流动」「色彩共振」已迁出为预编译示例插件）
+  - 支持目录式社区 HLSL 背景着色器插件热加载：放入 `Documents\OriginalSoundPlayer\Plugins\Shaders\` 即可自动识别并在保存后约 300ms 热重载（无缝继承动画时间），支持声明式参数（滑块/开关/选项）、静态纹理、封面与音频响应、预编译 `.cso` 免编译秒开、`auto-sdr` / `native` HDR 映射及异常/GPU TDR 自动隔离；详见[插件编写指南](docs/ShaderBackgroundPluginGuide.md)与[官方示例包](docs/ShaderPluginSamples/)（原「渐变流动」「色彩共振」已迁出为预编译示例插件）
   - 播放页支持 HDR 着色器背景、标题和逐字歌词，参考白点与峰值可调，并随显示器的 SDR/HDR 状态切换。支持视差和频谱辉光
   - 播放页逐字歌词动效：逐字点亮、字符浮动与缩放，换行采用流波弹簧、逐行错峰等缓动曲线（可调），歌词字号、颜色与透明度均可自定义
   - 独立桌面歌词窗口：逐字/逐行模式、双行显示（原文+翻译）、描边发光、雾化/飘雪/雨滴特效与自定义配色，锁定不挡操作
-  - 歌词翻译与音译：原文+翻译双语对照，兼容 TTML 双语歌词，内置本地发音音译引擎
+  - 歌词翻译与音译：原文+翻译双语对照，兼容 TTML 双语歌词，内置本地发音音译引擎；支持自定义大模型（LLM）歌词翻译（OpenAI 兼容 API、Anthropic、本地无密钥 vLLM），支持思考模型与混排译文自动分离
   - 任务栏歌词与媒体控件：在任务栏查看歌词和频谱，控制播放与音量、查看或切换输出设备，并锁定或缩放歌词区域
 
 - 📝 **音乐信息与歌词**
   - 实时展示歌名、艺人、专辑、时长、采样率、码率与文件类型，曲库和播放栏显示音质徽标。常规设置显示实际输出设备、模式与格式
   - 支持自动匹配专辑封面与歌词
-  - 歌曲/专辑属性标签编辑：专辑艺术家、流派、作曲、作词、指挥、目录编号可编辑并参与搜索与排序，专辑属性支持批量保存（仅写入改动字段）
+  - 歌曲和专辑属性支持编辑并搜索专辑艺术家、流派、作曲、作词、指挥和目录编号，其中专辑艺术家和流派也可用于排序。批量保存专辑属性时只写入改动字段。
   - 歌曲详情频谱视图：整曲声谱图，支持缩放、平移、悬停读数与双击跳转，游标跟随播放
 
 - 📊 **播放统计与听歌报告**
@@ -153,7 +163,7 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
   - 扫描并导入已连接 USB 设备中的音乐
 
 - 🪟 **现代化界面体验**
-  - 基于 WinUI 3 构建简洁直观的界面
+  - 基于 WinUI 3 构建简洁直观的界面，支持低至 500×540 的窄窗口响应式布局
   - 支持 7 种界面语言（简体中文、英语、德语、西班牙语、日语、俄语、土耳其语），默认跟随系统，也可在常规设置中切换，重启后生效
   - 支持 Mica、Acrylic 等 3 种应用样式
   - 系统默认、深色、浅色 3 套主题
@@ -163,12 +173,12 @@ Microsoft Store 版提供全功能免费试用，时长以商店页面为准。�
 
 - 🗃️ **数据与基础能力**
   - SQLite 存储音乐库与播放列表数据
-  - [官方 Agent Skill 与可选 MCP 接口](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) 支持查询、补全缺失标签、补充缺失的翻译、音频识词、在线调整播放器设置和批量撤销。默认启用「数据库只读」。
+  - [官方 Agent Skill 与可选 MCP 接口](docs/Agent曲库自动化接口设计.md#14-阶段-d-官方-skill-与-mcp) 支持查询、补全缺失标签、补充缺失的翻译、音频识词、播放列表/M3U8/远程同步、播放控制、听歌统计、收藏与多版本、着色器管理、曲库维护、在线调整播放器设置和批量撤销。默认启用「数据库只读」。
   - 单实例运行，二次启动会激活已有窗口；窗口最小尺寸保护
 
 ### 用 Agent 整理本地曲库
 
-在「设置 → 常规 → 曲库命令行访问」中选择三档权限（默认「数据库只读」，无需手动开启）：`数据库只读` / `数据库读写操作` / `允许写入文件`。安装包随附 `sincerus-cli.exe`、[官方 Skill](skills/sincerus-library/SKILL.md) 和可选的本地 MCP 服务（`sincerus-cli.exe mcp --access read|export|write`，分别提供 5 / 6 / 18 个工具），播放器运行或退出后均可使用（自动在在线/离线模式间切换）。展开设置项可一键复制 Skill 安装提示词、MCP 配置和 9 类预设提示词（含曲库体检、补全缺失标签、补充缺失的翻译、音频识词、纠正/分组、批次续做与撤销、数据库压缩、在线设置及编写背景着色器）。
+在「设置 → 常规 → 命令行与 MCP 访问」中选择三档权限（默认「数据库只读」，无需手动开启）：`数据库只读` / `数据库读写操作` / `允许写入文件`。安装包随附 `sincerus-cli.exe`、[官方 Skill](skills/sincerus-library/SKILL.md) 和可选的本地 MCP 服务（`sincerus-cli.exe mcp --access read|export|write`，分别提供 70 / 79 / 151 个工具），其中 126 个工具提供双模入口。部分设置、着色器诊断、缓存清理和同步状态只允许离线查看已保存的数据或执行部分操作。MTP 需要运行播放器。用 `sincerus-cli.exe capabilities --available` 查看当前可用命令。使用 settings get --view saved 核对保存值，离线修改限于启动页和默认列表。shaders diagnostics --static 可检查清单。歌词支持来源检查、导入、校时和音译。显式请求 app start 或 playback play/start --launch 可启动播放器，运行时可检查输出设备与 DSP。退出后可查询听歌统计、歌单、收藏和歌曲版本，浏览艺人、专辑和目录，或用 `library doctor` 分页体检。可通过 `analysis missing` 检查特征，使用 `recommend personal` 获得本地推荐，或用 `playlists generate --name Jazz --genre Jazz` 预演歌单。保存规则需要二档，自动更新需要运行播放器。二档可预演本地封面和头像变更，使用 `library backup --request-id R` 在受管目录备份主库，再用 `jobs get J` 核对。离线清理仅限 CLI 音频。文件和图片查重、跨页检查丢失文件时，可在包内临时目录保留加密进度，最多 16 个会话，6 小时过期。二档可在退出后整理本地歌单、收藏与首选版本，也可导入或导出 M3U8。使用 `--dry-run` 预演，确认后带 `--if-revision` 和 `--request-id` 提交。退出后可导入新媒体与 CUE、核实远程缓存、重试音频分析或扫描已登记的目录。联网访问远程服务需明确加 --network allow。用 convert 或 devices sync-preview 预演转码与传输，确认后以三档权限执行，用 jobs get 查看结果。展开设置项可一键复制 Skill 安装提示词、MCP 配置和 14 类预设提示词（含曲库体检、补全缺失标签、补充缺失的翻译、音频识词、纠正/分组、批次续做与撤销、数据库压缩、播放器设置、编写背景着色器、创建与整理歌单、播放控制与队列、听歌统计与音质画像、收藏与多版本整理、曲库巡检与维护）。
 
 - **检索与过滤**：`tracks list` 支持 `--search <关键词>`（按标题、艺术家、专辑或文件路径不区分大小写匹配）和 `--missing <字段>` 筛选，支持 `lyrics missing` / `lyrics export` 导出缺失译文；普通本地曲目（FLAC、WAV、M4A、OGG、WavPack、DSF 等）均可查询和修改曲库信息。CUE 分轨暂不参与 CLI 操作。
 - **权限与安全**：三档权限均持续有效（无 24 小时到期），单次授权配额 50,000 项 / 256 MiB。「数据库读写操作」包含导出原词及所有仅改数据库的补缺、纠正、改组、补读标签、译文与撤销（直接执行并保留完整撤销记录，译文独立保存于 `LyricsTranslation` 并在播放时合成展示、歌曲信息页提示已通过 CLI 补全）；切换至「允许写入文件」后方可执行本地 FLAC / MP3 音频标签写回，始终保留同目录 `.bak` 原件用于恢复。
@@ -237,6 +247,50 @@ sincerus-cli.exe lyrics missing --target zh-CN
 <img src="doc/img/zh/library-versions.png" width="49%" alt="同一首歌的多个版本"><img src="doc/img/zh/lyrics-sources.png" width="49%" alt="歌词来源优先级">
 
 <img src="doc/img/zh/listening-report-preview.png" width="49%" alt="年度听歌报告预览"><img src="doc/img/zh/audio-convert.png" width="49%" alt="转码格式菜单">
+
+## ❓ 常见问题（FAQ）
+
+<details>
+<summary><b>Sincerus 溯音和「原音 HQ 播放器」是什么关系？</b></summary>
+
+「原音 HQ 播放器」现已正式更名为 **Sincerus 溯音**（英文名 Sincerus），原用户数据和协议 `originalsoundhqplayer://` 保持兼容，由 Sennpai Studio 持续开发维护。
+</details>
+
+<details>
+<summary><b>Sincerus 溯音支持真正的 Bit-Perfect（比特完美）输出吗？</b></summary>
+
+支持。通过 **WASAPI 独占模式**（Push/Event）或原生 **ASIO** 驱动，可直接绕过 Windows 系统混音器与 SRC 重采样；同时支持 **DSD DoP / ASIO Native** 位流输出。音频管线全程使用 float64 高精度处理，24-bit 源在关闭音效时位透明直通，并在播放页/常规设置实时显示实际输出设备、模式与格式。
+</details>
+
+<details>
+<summary><b>免费版和 Microsoft Store 完整版有什么区别？</b></summary>
+
+Microsoft Store 版提供全功能免费试用，试用结束后可一次性买断完整版（无订阅，自动接收更新）。GitHub Release 与自行构建版本可长期免费播放本地音乐，并包含均衡器、MQA 识别徽标、响度归一化、统一前级、Crossfeed 等基础 DSP。完整版解锁 **5 项高级功能**：卷积校正（含 4,796 份 AutoEQ 与 WAV IR 绑定）、DSD DoP/Native 位流输出、MQA Core 软件首次展开、5.1 多声道 PCM 和 Atmos HDMI 位流直通。
+</details>
+
+<details>
+<summary><b>支持连接 NAS 或自建音乐服务器吗？</b></summary>
+
+支持。可将 **WebDAV**（NAS、Alist/OpenList）、**Jellyfin**、**Navidrome** 和**飞牛音乐**与本地文件放进同一曲库，支持按音源筛选、HTTP Range 断点续播、边播边缓存离线听、同名专辑跨来源合并，以及收藏/歌单/播放状态同步。
+</details>
+
+<details>
+<summary><b>如何为耳机自动应用 AutoEQ 和卷积校正？</b></summary>
+
+完整版下，从播放栏打开「均衡器与校正 → 耳机校正」，搜索你的耳机型号并选择兼容目标曲线（离线内置 4,796 份测量、22 个来源、40 条目标曲线），预览合成频响与输出预览后一键应用，也可导入自己的 WAV 脉冲响应（IR）并绑定到指定输出设备，插拔或切换 DAC/耳机时自动生效。
+</details>
+
+<details>
+<summary><b>支持用 AI Agent 整理本地曲库和翻译歌词吗？</b></summary>
+
+支持。安装包自带 `sincerus-cli.exe`、官方 Skill 和本地 MCP 服务（按只读/读写/文件写入三档权限提供 70/79/151 个工具），可协助查重、体检、补全缺失标签、补充歌词译文、管理歌单与播放控制；此外播放器内置自定义 LLM 歌词翻译设置，可接入在线或本地模型。
+</details>
+
+<details>
+<summary><b>本地音乐文件和隐私数据会被上传吗？</b></summary>
+
+不会。Sincerus 无需注册开发者账号、无广告投放，本地曲库、音频文件和播放记录均保存在本机；详见 [隐私政策](policy.md)。
+</details>
 
 ## ✍️ 贡献与构建
 
@@ -348,7 +402,9 @@ Add-AppxPackage -Register "$layout\AppxManifest.xml"
 应用程序数据存储位置：
 
 - 用户数据：`%userprofile%\documents\OriginalSoundPlayer`
-- 社区着色器插件：`%userprofile%\Documents\OriginalSoundPlayer\ShaderBackgrounds`
+- 所有[插件](docs/PluginGuide.md)统一放在 `%userprofile%\Documents\OriginalSoundPlayer\Plugins` 下。按类型选择 `Lyrics`（自动歌词）、[`Audio`（音效）](docs/AudioPluginGuide.md)、[`Sources`（音乐来源）](docs/MusicSourcePluginGuide.md) 或 [`Shaders`（背景着色器）](docs/ShaderBackgroundPluginGuide.md)。
+  - [音效示例](docs/AudioPluginSamples/) 包括四个独立插件（耳机测量、目标曲线、个人均衡器、快速音效）和 [Studio 综合插件](docs/AudioPluginSamples/studio/)。将所需示例的整个文件夹复制到 `Plugins\Audio` 下并重启播放器，五个示例可以同时使用。
+- 升级时，请将使用当前 schema 3 的音乐来源插件安装到 `OriginalSoundPlayer\Plugins\Sources`，将 `OriginalSoundPlayer\ShaderBackgrounds` 中需要的插件文件夹复制到 `OriginalSoundPlayer\Plugins\Shaders`。播放器只读取新目录，不会自动迁移文件。详见[升级说明](docs/PluginGuide.md#从旧版升级)。
 - 响度分析缓存：`%LOCALAPPDATA%\WinUIMusicPlayer\LoudnessCache`（Store 打包安装时经 MSIX 虚拟化重定向至 `%LOCALAPPDATA%\Packages\<包家族名>\LocalCache\Local\` 下的同名目录）
 
 ### 曲库迁移备份与恢复

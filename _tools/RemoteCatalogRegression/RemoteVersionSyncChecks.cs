@@ -278,7 +278,18 @@ internal static class RemoteVersionSyncChecks
             if (music.SourceId == 0)
             {
                 coordinator.Select(music);
+                // Disconnect after a gapless handoff, before the first reportable interval.
+                sample = sample with { GaplessToken = occurrence };
+                ipc.Snapshot = sample;
                 coordinator.Confirm(music, sample);
+                state.Playback.IsPlaying = false;
+                long restoredId = occurrence == 1 ? 101 : 0; // Restored CUE inputs use ID zero.
+                coordinator.RestoreLocal(restoredId);
+                sample = sample with { Epoch = 1, PlaybackId = restoredId, GaplessToken = 0 };
+                ipc.Snapshot = sample;
+                state.Playback.IsPlaying = true;
+                ipc.Snapshot = sample with { PlaybackId = occurrence, CurrentMs = 500, Timestamp = frequency * 3 / 2 };
+                dispatcher.Timer.Advance();
             }
             else remote.Confirm(music, sample);
             RemotePlaybackEvent report;
@@ -303,6 +314,18 @@ internal static class RemoteVersionSyncChecks
             }
             Check(fixture.Reports.Count == occurrence && fixture.Reports.Last() == expected &&
                 report.TrackGuid == expected && report.PlayedMs == 1000, "durable delivery and the first scrobble must use the same selected version");
+            if (music.SourceId == 0)
+            {
+                state.Playback.IsPlaying = false;
+                coordinator.RestoreLocal(200 + occurrence);
+                sample = sample with { PlaybackId = coordinator.LocalPlaybackOccurrence };
+                ipc.Snapshot = sample;
+                state.Playback.IsPlaying = true;
+                ipc.Snapshot = sample with { CurrentMs = 1000, Timestamp = 2 * frequency };
+                dispatcher.Timer.Advance();
+                await engine.SyncNowAsync(sourceId, token);
+                Check(fixture.Reports.Count == occurrence, "reconnecting after delivery duplicated a playback report");
+            }
         }
     }
 

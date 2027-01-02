@@ -87,6 +87,17 @@ internal static partial class M3u8Regression
             var (offline, cachedTrack) = await AddRemoteAsync("/Album/Track.flac");
             var (uncached, uncachedTrack) = await AddRemoteAsync("/Album/track.flac");
             await FillAsync(cachedTrack);
+            Check(await service.CheckPreparedRemoteAsync(offline, () => Task.CompletedTask),
+                "automation accepts a complete cache for a missing remote track");
+            Check(!await service.CheckPreparedRemoteAsync(uncached, () => Task.CompletedTask),
+                "automation rejects an uncached missing remote track");
+            Check(!await service.CheckPreparedRemoteAsync(offline, () =>
+                db.ExecuteAsync("UPDATE RemoteTrack SET ETag='updated' WHERE MusicId=?", offline.Id)),
+                "automation rejects a different remote version after probing");
+            await db.ExecuteAsync("UPDATE RemoteTrack SET ETag=? WHERE MusicId=?", cachedTrack.ETag, offline.Id);
+            Check(!await service.CheckPreparedRemoteAsync(offline, () => { cache.Clear(); return Task.CompletedTask; }),
+                "automation rejects an evicted cache before commit");
+            await FillAsync(cachedTrack);
             var wrongRevision = new RemoteTrack
             {
                 SourceId = uncachedTrack.SourceId, Href = uncachedTrack.Href, Length = uncachedTrack.Length, ETag = "old"

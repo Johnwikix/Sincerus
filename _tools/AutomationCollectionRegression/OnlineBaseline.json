@@ -1,0 +1,270 @@
+{
+  "playlists": {
+    "action": "list",
+    "playlists": [
+      {
+        "id": 3,
+        "name": "中文éX%",
+        "sortOrder": 0,
+        "songCount": 0,
+        "creationOrigin": "Local"
+      },
+      {
+        "id": 1,
+        "name": "中文É_%",
+        "sortOrder": 1,
+        "songCount": 5,
+        "creationOrigin": "M3u8",
+        "remoteBindings": [
+          {
+            "sourceId": 8,
+            "sourceKind": "Navidrome",
+            "remoteGuid": "remote",
+            "isPendingCreate": false,
+            "verificationPending": true,
+            "deleteRequested": false
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "name": "中文é_%",
+        "sortOrder": 1,
+        "songCount": 0,
+        "creationOrigin": "Local",
+        "remoteBindings": [
+          {
+            "sourceId": 8,
+            "sourceKind": "Navidrome",
+            "remoteGuid": "",
+            "isPendingCreate": true,
+            "verificationPending": false,
+            "deleteRequested": true
+          }
+        ]
+      }
+    ],
+    "totalPlaylists": 3,
+    "offset": 0,
+    "limit": 100,
+    "hasMore": false
+  },
+  "details": {
+    "action": "get",
+    "playlist": {
+      "id": 1,
+      "name": "中文É_%",
+      "sortOrder": 1,
+      "songCount": 5,
+      "creationOrigin": "M3u8",
+      "remoteBindings": [
+        {
+          "sourceId": 8,
+          "sourceKind": "Navidrome",
+          "remoteGuid": "remote",
+          "isPendingCreate": false,
+          "verificationPending": true,
+          "deleteRequested": false
+        }
+      ]
+    },
+    "tracks": [
+      {
+        "entryId": 101,
+        "position": 0,
+        "order": 9,
+        "musicId": 10,
+        "songId": 1,
+        "title": "中文É_%",
+        "artist": "",
+        "album": "",
+        "durationMs": 0,
+        "isUnavailable": false,
+        "resolvedMusicId": 11
+      },
+      {
+        "entryId": 102,
+        "position": 1,
+        "order": 9,
+        "musicId": 10,
+        "songId": 1,
+        "requestedMusicId": 10,
+        "title": "original",
+        "artist": "",
+        "album": "",
+        "durationMs": 0,
+        "isUnavailable": false,
+        "resolvedMusicId": 10
+      },
+      {
+        "entryId": 103,
+        "position": 2,
+        "order": 8,
+        "musicId": 31,
+        "songId": 3,
+        "requestedMusicId": 31,
+        "title": "",
+        "artist": "",
+        "album": "",
+        "durationMs": 0,
+        "cueTrackNo": 2,
+        "isUnavailable": false,
+        "resolvedMusicId": 31
+      },
+      {
+        "entryId": 104,
+        "position": 3,
+        "order": 7,
+        "musicId": 30,
+        "songId": 3,
+        "requestedMusicId": 30,
+        "title": "missing",
+        "artist": "",
+        "album": "",
+        "durationMs": 0,
+        "isUnavailable": true
+      },
+      {
+        "entryId": 105,
+        "position": 4,
+        "order": 6,
+        "musicId": 10,
+        "songId": 1,
+        "requestedMusicId": 99,
+        "title": "",
+        "artist": "",
+        "album": "",
+        "durationMs": 0,
+        "isUnavailable": true
+      }
+    ],
+    "totalTracks": 5,
+    "offset": 0,
+    "limit": 100,
+    "hasMore": false
+  },
+  "favorites": {
+    "action": "list",
+    "items": [
+      {
+        "position": 0,
+        "order": 30,
+        "musicId": 11,
+        "songId": 1,
+        "title": "中文É_%",
+        "artist": "歌手",
+        "album": "专辑",
+        "durationMs": 0
+      },
+      {
+        "position": 1,
+        "order": 30,
+        "musicId": 22,
+        "songId": 2,
+        "title": "remote",
+        "artist": "artist",
+        "album": "album",
+        "durationMs": 0,
+        "sourceId": 8
+      },
+      {
+        "position": 2,
+        "order": 20,
+        "musicId": 31,
+        "songId": 3,
+        "title": "local",
+        "artist": "artist",
+        "album": "album",
+        "durationMs": 0,
+        "cueTrackNo": 2,
+        "format": "flac",
+        "sampleRate": 44100,
+        "bitDepth": 16
+      },
+      {
+        "position": 3,
+        "order": 10,
+        "musicId": 40,
+        "songId": 4,
+        "title": "remote only",
+        "artist": "artist",
+        "album": "album",
+        "durationMs": 0,
+        "sourceId": 8
+      }
+    ],
+    "total": 4,
+    "offset": 0,
+    "limit": 100,
+    "hasMore": false
+  },
+  "versions": {
+    "action": "list",
+    "groups": [
+      {
+        "songId": 1,
+        "title": "fallback",
+        "artist": "歌手",
+        "album": "专辑",
+        "versionCount": 2,
+        "preferredMusicId": 11,
+        "isFavorite": true
+      },
+      {
+        "songId": 2,
+        "title": "original",
+        "artist": "artist",
+        "album": "album",
+        "versionCount": 2,
+        "preferredMusicId": 22,
+        "isFavorite": true
+      },
+      {
+        "songId": 3,
+        "title": "local",
+        "artist": "artist",
+        "album": "album",
+        "versionCount": 2,
+        "isFavorite": true
+      }
+    ],
+    "total": 3,
+    "offset": 0,
+    "limit": 50,
+    "hasMore": false
+  },
+  "members": {
+    "action": "get",
+    "group": {
+      "songId": 1,
+      "title": "fallback",
+      "artist": "歌手",
+      "album": "专辑",
+      "versionCount": 2,
+      "preferredMusicId": 11,
+      "isFavorite": true,
+      "members": [
+        {
+          "musicId": 10,
+          "songId": 1,
+          "title": "original",
+          "artist": "",
+          "album": "",
+          "durationMs": 0,
+          "isPreferred": false,
+          "isMissing": false
+        },
+        {
+          "musicId": 11,
+          "songId": 1,
+          "title": "中文É_%",
+          "artist": "",
+          "album": "",
+          "durationMs": 0,
+          "isPreferred": true,
+          "isMissing": false
+        }
+      ]
+    }
+  }
+}

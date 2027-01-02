@@ -11,7 +11,7 @@ using WinUIMusicPlayer.WebService;
 namespace WinUIMusicPlayer.Services.Lyrics;
 
 /// <summary>Automatic and explicit searches share cancellation, provider state and validated results.</summary>
-public sealed class LyricsOnlineSearch(MusicDatabaseService database, LrcService service, LyricsParser parser, ILogger<LyricsOnlineSearch> logger) : IDisposable
+public sealed class LyricsOnlineSearch(MusicDatabaseService database, LyricsProviderCatalog providers, LyricsParser parser, ILogger<LyricsOnlineSearch> logger) : IDisposable
 {
     private readonly object _automaticLock = new();
     private CancellationTokenSource _automatic = new();
@@ -38,20 +38,16 @@ public sealed class LyricsOnlineSearch(MusicDatabaseService database, LrcService
         _gate.Dispose(); // Host disposal follows ApplicationTasks.DrainAsync.
     }
 
-    private const string KugouWord = "kugou-word";
-    private const string QqWord = "qq-word";
-    private const string NeteaseLine = "netease-line";
-    private const string LrcLibLine = "lrclib-line";
-    private static readonly string[] Channels = [QqWord, KugouWord, NeteaseLine, LrcLibLine];
     private static readonly TimeSpan ProviderTimeout = TimeSpan.FromSeconds(6);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly LyricsSearchCircuitBreaker[] _circuits = Array.ConvertAll(Channels, static _ => new LyricsSearchCircuitBreaker(3, 600000));
     private readonly Dictionary<string, LyricsSearchStateRecord> _external = new(StringComparer.OrdinalIgnoreCase);
 
     public async Task<LyricsDocument?> SearchAsync(Music music, bool force, CancellationToken token)
     {
-        music = new Music { Id = music.Id, CueTrackNo = music.CueTrackNo, CuePath = music.CuePath, Path = music.Path, Title = music.Title ?? "", Author = music.Author ?? "",
+        // 保留临时在线曲目的提供方身份。网络提供方只接收用于检索的元数据。
+        string? externalKey = music.Id > 0 ? null : music.LocalTrackKey;
+        music = new Music { Id = music.Id, Title = music.Title ?? "", Author = music.Author ?? "",
             Album = music.Album ?? "", Duration = music.Duration };
         string language = AppData.SystemLanguage;
         bool preferChineseTranslation = language.Equals("zh", StringComparison.OrdinalIgnoreCase)
@@ -70,36 +66,37 @@ public sealed class LyricsOnlineSearch(MusicDatabaseService database, LrcService
         {
             await _gate.WaitAsync(token).ConfigureAwait(false);
             acquired = true;
-            string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"v2:{music.Title.Length}:{music.Title}{music.Author.Length}:{music.Author}{music.Album.Length}:{music.Album}:{music.Duration.Ticks}")));
+            string metadataHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"v2:{music.Title.Length}:{music.Title}{music.Author.Length}:{music.Author}{music.Album.Length}:{music.Album}:{music.Duration.Ticks}")));
             LyricsDocument? fallback = null;
-            for (int i = 0; i < Channels.Length; i++)
+            var ordered = await providers.GetOrderedAsync().ConfigureAwait(false);
+            foreach (var (provider, enabled) in ordered)
             {
                 token.ThrowIfCancellationRequested();
-                string channel = Channels[i];
-                // LRCLIB 只提供原文。已有可用原文时，查它无法改善译文。
-                if (channel == LrcLibLine && fallback is not null) return fallback;
-                string key = music.LocalTrackKey + "|" + channel;
-                var search = music.Id > 0 ? await database.Lyrics.GetSearchAsync(music.Id, channel).ConfigureAwait(false)
-                    : _external.GetValueOrDefault(key);
-                token.ThrowIfCancellationRequested();
-                // 旧搜索状态使用了不同的接口和匹配规则。按歌曲重新验证，无需重写曲库。
-                if (!force && search?.QueryHash == hash && search.Status == "NoResult") continue;
+                // 本地限流跳过没有实际请求，不能计作连续网络故障。
+                if (!enabled || providers.IsThrottled(provider)) continue;
+                string channel = provider.Id;
+                // LRCLIB 只提供原文，调整顺序后它后面还可能有带中文译文的提供方。
+                if (channel == "lrclib-line" && fallback is not null) continue;
+                string hash = provider.ManifestHash is null ? metadataHash : metadataHash + ":" + provider.ManifestHash;
+                string key = externalKey is null ? "" : externalKey + "|" + channel;
                 int generation = 0;
-                if (!force && !_circuits[i].TryBegin(Environment.TickCount64, out generation)) continue;
+                if (!force)
+                {
+                    var search = music.Id > 0 ? await database.Lyrics.GetSearchAsync(music.Id, channel).ConfigureAwait(false)
+                        : _external.GetValueOrDefault(key);
+                    token.ThrowIfCancellationRequested();
+                    if (search?.QueryHash == hash && search.Status == "NoResult") continue;
+                    if (!provider.Circuit.TryBegin(Environment.TickCount64, out generation)) continue;
+                }
                 LyricsSearchStatus? outcome = null;
                 try
                 {
                     using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                     deadline.CancelAfter(ProviderTimeout);
                     var providerToken = deadline.Token;
-                    var response = channel switch
-                    {
-                        QqWord => await service.GetWordLyricsAsync(music, providerToken).ConfigureAwait(false),
-                        KugouWord => await service.GetKugouWordLyricsAsync(music, providerToken).ConfigureAwait(false),
-                        NeteaseLine => await service.GetLyricsAsync(music, Lyricify.Lyrics.Searchers.Searchers.Netease, providerToken).ConfigureAwait(false),
-                        LrcLibLine => await service.GetLrcLibLyricsAsync(music, providerToken).ConfigureAwait(false),
-                        _ => throw new InvalidOperationException($"Unknown lyrics channel: {channel}"),
-                    };
+                    // 手动搜索不会随设置变更取消，但不得再访问已撤销授权的插件。
+                    if (force && !await providers.IsEnabledAsync(provider, ordered).ConfigureAwait(false)) continue;
+                    var response = await provider.Lookup(music, providerToken).ConfigureAwait(false);
                     providerToken.ThrowIfCancellationRequested();
                     outcome = response.Status;
                     if (response.Status == LyricsSearchStatus.Found)
@@ -117,19 +114,18 @@ public sealed class LyricsOnlineSearch(MusicDatabaseService database, LrcService
                             continue;
                         }
                         // 逐字请求也可能返回普通 LRC，不能让它抢占后续提供方的逐字候选。
-                        if ((channel == KugouWord && document.Original.Format != LyricsFormat.Krc) ||
-                            (channel == QqWord && document.Original.Format != LyricsFormat.Qrc))
+                        if (provider.RequiredFormat is { } required && document.Original.Format != required)
                             outcome = LyricsSearchStatus.NoResult;
                         else
                         {
                             providerToken.ThrowIfCancellationRequested();
                             await RecordAsync(music.Id, key, channel, hash, "Found").ConfigureAwait(false);
                             token.ThrowIfCancellationRequested();
-                            if (!preferChineseTranslation || channel == LrcLibLine ||
+                            if (!preferChineseTranslation ||
                                 LyricsLanguagePolicy.DetectLines(parser.GetAlignedTranslationLines(document, providerToken)) == LyricsLanguage.Mandarin)
                                 return document;
 
-                            // 按逐字到逐行的顺序寻找译文，首个可用结果用于回退。
+                            // 按配置顺序寻找译文，首个可用结果用于回退。
                             fallback ??= document;
                         }
                     }
@@ -145,7 +141,7 @@ public sealed class LyricsOnlineSearch(MusicDatabaseService database, LrcService
                     outcome = LyricsSearchStatus.NetworkError;
                     logger.LogWarning(ex, "Lyrics provider failed: {Channel}", channel);
                 }
-                finally { if (!force) _circuits[i].Complete(generation, outcome, Environment.TickCount64); }
+                finally { if (!force) provider.Circuit.Complete(generation, outcome, Environment.TickCount64); }
             }
             token.ThrowIfCancellationRequested();
             return fallback;

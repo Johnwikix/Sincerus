@@ -20,6 +20,7 @@ WinUIMusicPlayer.App.Services = new Dictionary<Type, object>
     [typeof(IpcService)] = ipc,
     [typeof(LicenseService)] = responseLicense
 };
+await AudioPluginChecks.RunAsync();
 CheckPersonalEq();
 await CheckHeadphonesAndInsertion();
 
@@ -101,6 +102,12 @@ async Task CheckHeadphonesAndInsertion()
     var wave = AppSettings.Dsp;
     await editor.LoadHeadphonesAsync();
     Check(!editor.CanSelectTarget && editor.Targets.Length == 0, "Targets enabled with no model");
+    editor.SearchHeadphones("Studio Demo 01");
+    Check(editor.Suggestions.Contains("Studio Demo 01 [studio]"), "Plugin headphone missing from suggestions");
+    editor.SelectHeadphone("Studio Demo 01 [studio]");
+    editor.Target = "Soft Reference [studio]";
+    Check(editor.CanApplyHeadphones && editor.Comparison!.Correction[0].GainDb == -1 && AppSettings.Dsp == wave,
+        "Selecting plugin measurements must preview without affecting playback");
     editor.SearchHeadphones("FiiO");
     Check(editor.Suggestions.Contains("FiiO FT1") && !editor.CanApplyHeadphones, "Incomplete model selection");
     editor.SelectHeadphone("FiiO FT1");
@@ -224,7 +231,9 @@ await following.OpenAsync();
 Check(following.Draft.CurvePoints == a.Points, "Open on actual binding.");
 DspSettings Effective() => AppSettings.ResolveResponseSettings(ipc.CurrentDspState?.State.OutputDeviceId,
     ipc.CurrentDspState?.State.OutputGeneration ?? 0);
-var bindingsVm = new DspSettingsViewModel(ipc, database);
+var bindingLicense = new LicenseService();
+var bindingsVm = new DspSettingsViewModel(ipc, database, bindingLicense, new());
+await bindingsVm.OnViewLoadedAsync();
 bindingsVm.BeginCorrectionEditing(() => following.Draft, following.LoadCorrectionDraft, following.RefreshOutputCorrection);
 following.SelectedPreset = following.Presets.First(p => p.Name == b.Name);
 Check(Effective().CurvePoints == b.Points && AppSettings.DeviceCorrections.Find("a")!.Settings.CurvePoints == a.Points,
@@ -520,11 +529,12 @@ double preservedGain = AppSettings.Dsp.HeadroomDb;
 licensedEditor.PreampDb = preservedGain + 1;
 Check(AppSettings.Dsp.HeadroomDb == preservedGain, "Curve editor bypassed the configurable preamp gate.");
 await licensedEditor.CloseAsync();
-bindingsVm.ConvolutionRestricted = true;
+bindingLicense.SetRestricted(LicenseFeature.Convolution);
 bool modeBeforeRestriction = bindingsVm.DeviceCorrectionEnabled;
 bindingsVm.DeviceCorrectionEnabled = !modeBeforeRestriction;
 Check(bindingsVm.DeviceCorrectionEnabled == modeBeforeRestriction && !bindingsVm.CanChangeCorrectionMode
     && !bindingsVm.BindCorrectionCommand.CanExecute(null), "Device binding bypassed the convolution gate.");
+await bindingsVm.StopAsync();
 Console.WriteLine("PASS: live convolution editor and device bindings follow the feature gate without changing saved settings.");
 
 // Use the production correction output publisher even while no dialog is open.
@@ -602,7 +612,8 @@ Check(!AppSettings.IsCustomCorrectionDraft && coldIpc.LastPreview?.CurvePoints =
 coldIpc.ChangeOutput("cold-b");
 coldIpc.ChangeOutput("cold-a");
 Check(cold.Draft.CurvePoints == a.Points, "Preset selection must leave subsequent automatic binding intact.");
-var coldBindings = new DspSettingsViewModel(coldIpc, coldDatabase);
+var coldBindings = new DspSettingsViewModel(coldIpc, coldDatabase, coldLicense, new());
+await coldBindings.OnViewLoadedAsync();
 coldBindings.BeginCorrectionEditing(() => cold.Draft, cold.LoadCorrectionDraft, cold.RefreshOutputCorrection);
 cold.MovePoint(0, 20, 4);
 coldBindings.SelectedCorrectionDevice = new BassOutputDevice { EndpointId = "cold-b", Name = "Speakers" };
@@ -619,6 +630,7 @@ AppSettings.DeviceCorrections = AppSettings.DeviceCorrections with { Enabled = t
 Check(!AppSettings.IsCustomCorrectionDraft && cold.Draft.CurvePoints == a.Points,
     "Toggling binding mode clears the session draft and restores the actual binding.");
 coldBindings.EndCorrectionEditing();
+await coldBindings.StopAsync();
 await cold.CloseAsync();
 
 // An offline preset applies once to the first output, then follows normal device bindings.
@@ -700,3 +712,120 @@ stoppingResponse.Load();
 await stoppingResponse.StopAsync();
 Check(stoppingResponse.Current is null, "Frequency response stop must drain work and release its preview.");
 Console.WriteLine("PASS: real curve shutdown waits for slow save; stopped editing rejected; frequency task and cache drained.");
+
+await CheckPresetFilesAsync();
+
+static async Task CheckPresetFilesAsync()
+{
+    var directory = Directory.CreateTempSubdirectory("CurvePreset-");
+    var path = Path.Combine(directory.FullName, "curve.json");
+    try
+    {
+        AppSettings.DeviceCorrections = AppSettings.DeviceCorrections with { Enabled = false };
+        var store = new CurvePresetService();
+        var original = new CurvePreset("参考 🎧", "20,-1.25;1000,0;12500.5,3;20000,-2", false, 7);
+        await store.SaveAsync([original]);
+        var editor = new ConvolutionCurveViewModel(new(), store, new(), new());
+        store.FailLoad = true;
+        await editor.OpenAsync();
+        Check(editor.HasError && !editor.ImportPresetCommand.CanExecute(null) && !editor.CanSavePreset,
+            "Import must not replace an unreadable collection.");
+        await editor.CloseAsync();
+        store.FailLoad = false;
+        await editor.OpenAsync();
+        editor.SelectedPreset = null;
+        Check(!editor.ExportPresetCommand.CanExecute(null) && editor.ImportPresetCommand.CanExecute(null),
+            "Only export requires a selected preset.");
+        editor.SelectedPreset = original;
+        editor.MovePoint(0, 20, 6);
+        editor.AutoPreamp = false;
+        editor.PreampDb = -5;
+        var draft = editor.Draft;
+        await editor.ImportPresetCommand.ExecuteAsync(null);
+        Check(!editor.HasError && store.Saved.Count == 1 && draft == editor.Draft, "Cancel changed editor state.");
+
+        store.FilePath = Path.Combine(directory.FullName, "missing", "curve.json");
+        await editor.ExportPresetCommand.ExecuteAsync(null);
+        Check(editor.ErrorMessage == "EqExportFailed" && editor.Draft == draft && editor.CanExportPreset,
+            "Failed export changed the draft or blocked retry.");
+        store.FilePath = path;
+        await editor.ExportPresetCommand.ExecuteAsync(null);
+        var json = await File.ReadAllTextAsync(path);
+        Check(json.Contains("GainDb") && !json.Contains("TrimDb") && !json.Contains("AutoHeadroom"),
+            "File must only contain the named response.");
+        var imported = await CurvePresetFile.ReadAsync(path);
+        Check(imported == new CurvePreset(original.Name, original.Points), "Exported unsaved edits or lost precision.");
+
+        store.FailSave = true;
+        await editor.ImportPresetCommand.ExecuteAsync(null);
+        Check(editor.HasError && editor.Presets.Count == 1 && draft == editor.Draft, "Failed import changed the draft.");
+        store.FailSave = false;
+        await editor.ImportPresetCommand.ExecuteAsync(null);
+        Check(!editor.HasError && store.Saved.SequenceEqual([original, imported with { Name = "参考 🎧 (2)" }])
+            && editor.SelectedPreset == store.Saved[1] && editor.Draft.CurvePoints == original.Points
+            && !editor.AutoPreamp && editor.PreampDb == -5, "Import replaced an existing preset or preamp.");
+        await editor.FlushAsync();
+        var applied = editor.Draft;
+        foreach (var bad in new[] { "{", "{}", """{"Name":"EQ","Bands":[]}""", new string(' ', 17000) + json,
+            """{"Name":"test","Points":[{"Frequency":20},{"Frequency":1000,"GainDb":1}]}""",
+            json.Replace("12500.5", "25"), json.Replace("-1.25", "-13"), json.Replace("20000", "20001") })
+        {
+            await File.WriteAllTextAsync(path, bad);
+            await editor.ImportPresetCommand.ExecuteAsync(null);
+            Check(editor.ErrorMessage == "CurveImportFailed" && store.Saved.Count == 2 && editor.Draft == applied,
+                "Malformed, oversized or invalid curve accepted.");
+        }
+        await File.WriteAllTextAsync(path, json);
+        store.PickerGate = new();
+        var pending = editor.ImportPresetCommand.ExecuteAsync(null);
+        Check(!editor.ExportPresetCommand.CanExecute(null) && !editor.CanSavePreset, "Concurrent preset change allowed.");
+        editor.MovePoint(0, 20, 4);
+        store.PickerGate.SetResult(path);
+        await pending;
+        Check(editor.Draft.CurvePoints != original.Points && editor.Gain == 4 && store.Saved.Count == 3,
+            "Import replaced a newer draft.");
+        store.PickerGate = new();
+        var picking = editor.ImportPresetCommand.ExecuteAsync(null);
+        await editor.StopAsync();
+        Check(picking.IsCompleted && !editor.IsPresetBusy && !editor.CanExportPreset && store.Saved.Count == 3,
+            "Shutdown left a picker pending.");
+        var ipc = new IpcService();
+        AppSettings.DeviceCorrections = new DeviceCorrections { Enabled = true };
+        ipc.ChangeOutput("a");
+        var switching = new ConvolutionCurveViewModel(ipc, store, new(), new());
+        await switching.OpenAsync();
+        store.PickerGate = null;
+        store.SaveGate = new();
+        store.SaveStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saving = switching.ImportPresetCommand.ExecuteAsync(null);
+        await store.SaveStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        ipc.ChangeOutput("b");
+        var newOutputDraft = switching.Draft;
+        var newOutputSelection = switching.SelectedPreset;
+        store.SaveGate.SetResult();
+        await saving;
+        Check(store.Saved.Count == 4 && switching.Draft == newOutputDraft && switching.SelectedPreset == newOutputSelection,
+            "A pending import on A applied to B.");
+        await switching.CloseAsync();
+
+        string longName = new string('A', 75) + "🎧123";
+        var longPreset = original with { Name = longName };
+        await CurvePresetFile.WriteAsync(path, longPreset);
+        var full = new CurvePresetService { FilePath = path };
+        await full.SaveAsync([longPreset, .. Enumerable.Range(1, 98).Select(i => original with { Name = $"Preset {i}" })]);
+        var lastSlot = new ConvolutionCurveViewModel(ipc, full, new(), new());
+        await lastSlot.OpenAsync();
+        await lastSlot.ImportPresetCommand.ExecuteAsync(null);
+        Check(full.Saved.Count == 100 && full.Saved[^1].Name == new string('A', 75) + " (2)",
+            "Renaming a duplicate split a surrogate pair or exceeded the name limit.");
+        await lastSlot.ImportPresetCommand.ExecuteAsync(null);
+        Check(lastSlot.ErrorMessage == "CurvePresetNameError" && full.Saved.Count == 100,
+            "Import exceeded preset capacity.");
+        await lastSlot.CloseAsync();
+        Console.WriteLine("PASS: curve JSON round trip, duplicate names, validation, edits, device switch, failure and cancellation.");
+    }
+    finally
+    {
+        directory.Delete(recursive: true);
+    }
+}

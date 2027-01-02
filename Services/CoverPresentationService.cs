@@ -333,7 +333,8 @@ public sealed class CoverPresentationService(AppState state, ApplicationTasks ta
     {
         token.ThrowIfCancellationRequested();
         if (version.ImageHash.Length == 0) return null;
-        string path = FindRawCachePath(version.ImageHash);
+        string path = version.CoverOverridePath.EndsWith(".manual", StringComparison.OrdinalIgnoreCase)
+            ? version.CoverOverridePath : FindRawCachePath(version.ImageHash);
         if (path.Length == 0) return null;
         if (File.Exists(path))
             return CoverImageLimits.IsEncodedSizeSupported(new FileInfo(path).Length) && version.IsLocalCacheCurrent(path, token)

@@ -54,10 +54,7 @@
                     </GridView.GroupStyle>
                     <GridView.ItemTemplate>
                         <DataTemplate x:DataType="model:Music">
-                            <Grid>
-                                <Border
-                                    x:Name="CoverGridHoverBackground"
-                                    Style="{StaticResource CoverGridItemHoverBackgroundStyle}" />
+                            <Grid Background="Transparent">
                                 <controls:MusicGroupGridCardControl x:Name="GroupCard" IsArtist="True" Music="{x:Bind}" PlayCommand="{x:Bind PlayArtistCommand}" />
                             </Grid>
                         </DataTemplate>

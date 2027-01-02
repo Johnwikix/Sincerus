@@ -104,11 +104,18 @@ internal sealed unsafe class AsioOutput : IAudioOutput, IDisposable
     private static readonly delegate* unmanaged[Stdcall]<double, void> SampleRateChangedPtr = &OnSampleRateChanged;
     private static readonly delegate* unmanaged[Stdcall]<IntPtr, uint, nuint, nint, nint> WndProcPtr = &WndProc;
 
-    public bool Start(int driverIndex, IRenderSource source, Action<string?>? prepareSource = null)
+    public bool Start(int driverIndex, IRenderSource source, Action<string?>? prepareSource = null,
+        string? endpoint = null)
     {
         _source = source;
-        DeviceIndex = driverIndex;
         var drivers = Win32.EnumerateAsioDrivers();
+        // Legacy preferences only have an index. New selections pin the driver through reordering.
+        if (endpoint?.StartsWith("asio:", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            if (!Guid.TryParseExact(endpoint.AsSpan(5), "D", out var clsid)) return false;
+            driverIndex = drivers.FindIndex(driver => driver.Clsid == clsid);
+        }
+        DeviceIndex = driverIndex;
         if (driverIndex < 0 || driverIndex >= drivers.Count) return false;
         DeviceId = "asio:" + drivers[driverIndex].Clsid.ToString("D");
         prepareSource?.Invoke(DeviceId);

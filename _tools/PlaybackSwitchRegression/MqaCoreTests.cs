@@ -17,12 +17,12 @@ internal static unsafe partial class Program
         });
         Run("MQA Core: local fixed and removable drives only", () =>
         {
-            Require(!PcmDecoder.IsLocalCorePath("carrier.wav") && !PcmDecoder.IsLocalCorePath(@"\\server\share\carrier.wav")
-                && !PcmDecoder.IsLocalCorePath("//server/share/carrier.wav"), "relative or UNC path allowed");
+            Require(!LocalFileInput.IsLocalPath("carrier.wav") && !LocalFileInput.IsLocalPath(@"\\server\share\carrier.wav")
+                && !LocalFileInput.IsLocalPath("//server/share/carrier.wav"), "relative or UNC path allowed");
             foreach (DriveInfo drive in DriveInfo.GetDrives())
             {
                 bool local = drive.DriveType is DriveType.Fixed or DriveType.Removable;
-                Require(PcmDecoder.IsLocalCorePath(Path.Combine(drive.Name, "carrier.wav")) == local,
+                Require(LocalFileInput.IsLocalPath(Path.Combine(drive.Name, "carrier.wav")) == local,
                     $"wrong Core drive classification {drive.Name}");
             }
         });

@@ -53,7 +53,7 @@ internal static unsafe partial class Program
                 // Invoke the real async core until its first incomplete await: the old directory
                 // has been captured and the scan is waiting for the decoder gate.
                 scan = (Task<LoudnessMeasurement?>)typeof(LoudnessScanner).GetMethod("ScanCoreAsync", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null,
-                    [source, 48000, 2, 88200, 0, CancellationToken.None, null, null, (uint)0])!;
+                    [source, 48000, 2, 88200, 0, CancellationToken.None, null, null, (uint)0, null, null])!;
                 LoudnessScanner.ConfigureCacheRoot(second);
             }
             finally { gate.Release(); }

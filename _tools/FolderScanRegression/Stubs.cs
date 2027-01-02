@@ -82,6 +82,8 @@ namespace WinUIMusicPlayer.Model
         public bool? TitleFromFileName { get; set; }
         public bool IsMissing { get; set; }
         public bool IsDetached { get; set; }
+        public bool IsRetired { get; set; }
+        public string? Isrc { get; set; }
         public int? CueSheetId { get; set; }
         public string CuePath { get; set; } = "";
         public int CueTrackNo { get; set; }

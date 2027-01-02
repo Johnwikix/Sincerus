@@ -66,6 +66,14 @@ public sealed class WindowBackgroundImage : Grid, IDisposable
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
+        // 旧 Unloaded 可能在同一控件重新挂载后送达，此时仍要保留活动图层。
+        if (IsLoaded) DispatcherQueue.TryEnqueue(DetachIfUnloaded);
+        else DetachIfUnloaded();
+    }
+
+    private void DetachIfUnloaded()
+    {
+        if (IsLoaded || !_active) return;
         _active = false;
         ReleaseResources();
     }

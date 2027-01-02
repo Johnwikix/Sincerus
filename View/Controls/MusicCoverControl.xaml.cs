@@ -6,6 +6,7 @@ using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using System;
 using Windows.UI.ViewManagement;
 using WinUIMusicPlayer.Helper;
@@ -34,6 +35,9 @@ public sealed partial class MusicCoverControl : UserControl
     private bool _realized = true;
     private readonly DispatcherQueue _dispatcher;
     private readonly VisibleCoverLoader _coverLoader;
+    private CoverRequest? _displayedVersion;
+    private bool _displayedFallback;
+    private ImageSource? _borrowedSource;
     private StoreCarouselImageMotion? _motion;
     private FadingCoverPresenter? _fade;
     private static readonly UISettings MotionSettings = new();
@@ -58,7 +62,8 @@ public sealed partial class MusicCoverControl : UserControl
     public MusicCoverControl()
     {
         _dispatcher = DispatcherQueue;
-        _coverLoader = new VisibleCoverLoader(this, ShowArtwork, ClearArtwork, readColor: true);
+        _coverLoader = new VisibleCoverLoader(this, ShowArtwork, ClearArtwork,
+            readColor: () => EnableCarouselTransition || ArtworkColorChanged is not null);
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -72,12 +77,33 @@ public sealed partial class MusicCoverControl : UserControl
         _coverLoader.SetSizing(DecodePixelSize);
     }
 
+    internal void ShowPreviewThumbnail(MusicCoverControl source)
+    {
+        // 刷新推荐时旧位图会保留到新图就绪，不能只看控件当前绑定的 Music。
+        if (ReferenceEquals(source, this) || source._displayedVersion is not { } version || !ReferenceEquals(version.Music, Music) ||
+            !version.IsCurrent() || source.CoverImage.Source is not WriteableBitmap bitmap) return;
+
+        // 队列发布后不再修改 WriteableBitmap。首帧只借用同一 UI 线程上的位图，不复制像素。
+        // 先切换源，让旧借用源释放时仍匹配旧 _borrowedSource，避免把上次借用的位图误还进对象池。
+        _displayedVersion = version;
+        _displayedFallback = source._displayedFallback;
+        _coverLoader.PreferCurrentSource ??= PreferCurrentSource;
+        SetSource(bitmap);
+        _borrowedSource = bitmap;
+        UpdateArtworkColor(source.ArtworkColor);
+    }
+
+    private bool PreferCurrentSource(int pixelSize, bool fallback) =>
+        (fallback || !_displayedFallback) && _displayedVersion is { } version &&
+        ReferenceEquals(version.Music, Music) && version.IsCurrent() &&
+        CoverImage.Source is WriteableBitmap bitmap && Math.Max(bitmap.PixelWidth, bitmap.PixelHeight) >= pixelSize;
+
     private void OnLoaded(object sender, RoutedEventArgs args) => Activate();
     internal void SetRealized(bool realized)
     {
         if (_realized == realized) return;
         _realized = realized;
-        if (!realized) ReleaseLoadedResources();
+        if (!realized) ReleaseRealizedResources();
         else if (IsLoaded) Activate();
     }
     private void Activate()
@@ -99,13 +125,18 @@ public sealed partial class MusicCoverControl : UserControl
     {
         if (!IsLoaded) ReleaseLoadedResources();
     }
-    private void ReleaseLoadedResources()
+    private void ReleaseRealizedResources()
     {
-        _coverLoader.Detach();
+        _displayedVersion = null;
         ReleaseMotion();
         _fade?.Dispose();
         _fade = null;
         SetSource(null);
+        _coverLoader.Detach();
+    }
+    private void ReleaseLoadedResources()
+    {
+        ReleaseRealizedResources();
         if (_coverVisual is not null) _coverVisual.Clip = null;
         _roundedClip?.Dispose();
         _roundedGeometry?.Dispose();
@@ -158,16 +189,23 @@ public sealed partial class MusicCoverControl : UserControl
 
     private void ShowArtwork(CoverLoadQueue.CoverArtwork artwork)
     {
+        _displayedVersion = artwork.Source is null ? null : artwork.Version;
+        _displayedFallback = artwork.IsFallback;
         SetSource(artwork.Source, animate: artwork.Version is not null);
-        if (ArtworkColor == artwork.EdgeColor) return;
-        ArtworkColor = artwork.EdgeColor;
+        UpdateArtworkColor(artwork.EdgeColor);
+    }
+
+    private void UpdateArtworkColor(Windows.UI.Color color)
+    {
+        if (ArtworkColor == color) return;
+        ArtworkColor = color;
         ArtworkColorChanged?.Invoke(ArtworkColor);
     }
     private void SetSource(ImageSource? source, bool animate = false)
     {
         if (!EnableCarouselTransition && (_fade is not null || animate && EnableFadeTransition))
         {
-            _fade ??= new FadingCoverPresenter(CoverImage, CoverPlaceholder);
+            _fade ??= new FadingCoverPresenter(CoverImage, CoverPlaceholder, release: ReleaseSource);
             _fade.Show(source, animate ? TimeSpan.FromMilliseconds(300) : TimeSpan.Zero);
             return;
         }
@@ -181,7 +219,7 @@ public sealed partial class MusicCoverControl : UserControl
         if (!animate || _motion is null || !MotionSettings.AnimationsEnabled || ActualWidth <= 0 ||
             (previous is null && source is null))
         {
-            DisposeSource(previous);
+            ReleaseSource(previous);
             return;
         }
         PreviousImage.Source = previous;
@@ -201,7 +239,7 @@ public sealed partial class MusicCoverControl : UserControl
         PreviousImage.Source = null;
         PreviousPlaceholder.Visibility = Visibility.Collapsed;
         PreviousLayer.Opacity = 0;
-        DisposeSource(source);
+        ReleaseSource(source);
     }
     private void OnMotionCompleted() => ClearPrevious();
 
@@ -226,8 +264,27 @@ public sealed partial class MusicCoverControl : UserControl
             _coverVisual.Clip = _roundedClip;
         }
         _roundedGeometry!.Size = new Vector2((float)ActualWidth, (float)ActualHeight);
-        float radius = (float)Math.Min(8, Math.Min(ActualWidth, ActualHeight) / 2);
+        // The private composition clip draws the artwork, including circular artist portraits.
+        // Keep the existing 8 DIP rounding on small thumbnails and unstyled covers.
+        double requestedRadius = Math.Max(8, CornerRadius.TopLeft);
+        float radius = (float)Math.Min(requestedRadius, Math.Min(ActualWidth, ActualHeight) / 2);
         _roundedGeometry.CornerRadius = new Vector2(radius);
+    }
+
+    private void ReleaseSource(ImageSource? source)
+    {
+        if (source is null) return;
+        if (ReferenceEquals(source, _borrowedSource))
+        {
+            _borrowedSource = null;
+            return;
+        }
+        if (source is WriteableBitmap bitmap && _coverLoader.BitmapPool is { } pool)
+        {
+            pool.ReturnBitmap(bitmap);
+            return;
+        }
+        DisposeSource(source);
     }
 
     private static void DisposeSource(ImageSource? source)

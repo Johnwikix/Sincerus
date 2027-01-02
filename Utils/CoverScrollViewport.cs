@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Windows.Foundation;
 
 namespace WinUIMusicPlayer.Utils;
@@ -20,6 +21,7 @@ internal sealed class CoverListenerList<T> where T : class
     private T[]? _snapshot;
 
     internal bool IsEmpty => _items.Count == 0;
+    internal int Count => _items.Count;
 
     internal void Add(T item)
     {
@@ -69,6 +71,9 @@ internal sealed class CoverScrollViewport
     private readonly TypedEventHandler<ScrollPresenter, object>? _onScrollPresenterChanged;
     private readonly CoverListenerList<Action> _scrollListeners = new();
     private readonly CoverListenerList<Action> _hostListeners = new();
+    private readonly HashSet<Action> _pendingHostListeners = [];
+    private readonly HashSet<Action> _queuedHostListeners = [];
+    private readonly List<Action> _publishBuffer = [];
     private readonly List<UIElement> _ancestorElements = new(16);
     private readonly List<CoverVisibilityObserver> _ancestorObservers = new(16);
     private UIElement? _ancestorRoot;
@@ -93,6 +98,26 @@ internal sealed class CoverScrollViewport
 
     internal FrameworkElement ClipElement { get; }
     internal ScrollViewer? Viewer => _scrollViewer;
+
+    // Only cache misses need a motion sample. All visible tiles on this viewport
+    // await the same UI-thread sample, with no per-frame handler or permanent timer.
+    private Task<bool>? _artistMotionSample;
+
+    internal Task<bool> IsArtistViewportStillAsync() => _scrollViewer is null
+        ? Task.FromResult(true)
+        : _artistMotionSample ??= SampleArtistViewportAsync(_scrollViewer);
+
+    private async Task<bool> SampleArtistViewportAsync(ScrollViewer viewer)
+    {
+        double x = viewer.HorizontalOffset;
+        double y = viewer.VerticalOffset;
+        try
+        {
+            await Task.Delay(150);
+            return Math.Abs(viewer.VerticalOffset - y) < 1 && Math.Abs(viewer.HorizontalOffset - x) < 1;
+        }
+        finally { _artistMotionSample = null; }
+    }
     internal bool IsSettling => _waitingForLayout && _settleMode;
 
     internal bool AreAncestorsVisible
@@ -185,12 +210,14 @@ internal sealed class CoverScrollViewport
         _hostListeners.Add(changed);
         if (wasEmpty) StartHostMonitoring();
         EnsureAncestors(rootContent);
-        ObserveNextLayout(includeHostListeners: true);
+        ObserveHostNextLayout(changed);
     }
 
     internal void ForgetHost(Action changed)
     {
         _hostListeners.Remove(changed);
+        _pendingHostListeners.Remove(changed);
+        _queuedHostListeners.Remove(changed);
         if (!HasAnyListeners) StopAllMonitoring();
     }
 
@@ -226,16 +253,46 @@ internal sealed class CoverScrollViewport
 
     internal void Invalidate(bool includeHostListeners = false)
     {
-        if (includeHostListeners) _hostQueued = true;
+        if (includeHostListeners)
+        {
+            _hostQueued = true;
+            _queuedHostListeners.Clear();
+        }
         if (_queued) return;
         _queued = ClipElement.DispatcherQueue.TryEnqueue(_publish);
-        if (!_queued) _hostQueued = false;
+        if (!_queued)
+        {
+            _hostQueued = false;
+            _queuedHostListeners.Clear();
+        }
     }
 
     internal void ObserveNextLayout(bool includeHostListeners = false)
     {
         if (!HasAnyListeners) return;
-        if (includeHostListeners) _pendingOneShotHostNotify = true;
+        if (includeHostListeners)
+        {
+            _pendingOneShotHostNotify = true;
+            _pendingHostListeners.Clear();
+        }
+        if (_waitingForLayout) return;
+        _waitingForLayout = true;
+        _settleMode = false;
+        ClipElement.LayoutUpdated += _onLayoutUpdated;
+    }
+
+    internal void ObserveHostNextLayout(Action listener)
+    {
+        if (!HasAnyListeners) return;
+        if (!_pendingOneShotHostNotify)
+        {
+            _pendingHostListeners.Add(listener);
+            if (_hostListeners.Count > 0 && _pendingHostListeners.Count >= _hostListeners.Count)
+            {
+                _pendingOneShotHostNotify = true;
+                _pendingHostListeners.Clear();
+            }
+        }
         if (_waitingForLayout) return;
         _waitingForLayout = true;
         _settleMode = false;
@@ -283,7 +340,9 @@ internal sealed class CoverScrollViewport
     {
         clipBounds = default;
         detachedFromRoot = false;
-        if (!AreAncestorsVisible || !ClipElement.IsLoaded ||
+        // After navigating back, WinUI can leave IsLoaded false on a ScrollContentPresenter
+        // even while its children are loaded. Verify the visible path to root.Content below.
+        if (!AreAncestorsVisible || (!ClipElement.IsLoaded && _scrollViewer is null) ||
             ClipElement.ActualWidth <= 0 || ClipElement.ActualHeight <= 0 ||
             !ReferenceEquals(ClipElement.XamlRoot, root))
             return false;
@@ -335,6 +394,7 @@ internal sealed class CoverScrollViewport
         ClearAncestors();
         StopObservingLayout();
         StopSettleTimer();
+        _queuedHostListeners.Clear();
         _lastSettleGeneration = 0;
     }
 
@@ -365,6 +425,7 @@ internal sealed class CoverScrollViewport
     {
         _settleMode = false;
         _pendingOneShotHostNotify = false;
+        _pendingHostListeners.Clear();
         if (!_waitingForLayout) return;
         _waitingForLayout = false;
         ClipElement.LayoutUpdated -= _onLayoutUpdated;
@@ -401,8 +462,9 @@ internal sealed class CoverScrollViewport
     private bool TryReadGeometry(out ViewportGeometry geometry)
     {
         geometry = default;
-        if (!ClipElement.IsLoaded || ClipElement.ActualWidth <= 0 || ClipElement.ActualHeight <= 0 ||
-            ClipElement.XamlRoot is not { IsHostVisible: true })
+        if (ClipElement.ActualWidth <= 0 || ClipElement.ActualHeight <= 0 ||
+            ClipElement.XamlRoot is not { IsHostVisible: true } root ||
+            (!ClipElement.IsLoaded && (_scrollViewer is null || !ComputeClipBounds(root, out _, out _))))
             return false;
 
         Point origin;
@@ -460,6 +522,13 @@ internal sealed class CoverScrollViewport
         if (!_settleMode)
         {
             bool includeHost = _pendingOneShotHostNotify;
+            if (!includeHost && !_hostQueued && _pendingHostListeners.Count > 0)
+            {
+                foreach (var listener in _pendingHostListeners)
+                    _queuedHostListeners.Add(listener);
+                if (_hostListeners.Count > 0 && _queuedHostListeners.Count >= _hostListeners.Count)
+                    includeHost = true;
+            }
             StopObservingLayout();
             Invalidate(includeHostListeners: includeHost);
             return;
@@ -512,6 +581,22 @@ internal sealed class CoverScrollViewport
     private void Publish()
     {
         bool includeHost = _hostQueued;
+        Action? singleTarget = null;
+        int targetedCount = 0;
+        if (!includeHost && _queuedHostListeners.Count > 0)
+        {
+            if (_queuedHostListeners.Count == 1)
+            {
+                foreach (var listener in _queuedHostListeners) singleTarget = listener;
+            }
+            else
+            {
+                _publishBuffer.Clear();
+                foreach (var listener in _queuedHostListeners) _publishBuffer.Add(listener);
+                targetedCount = _publishBuffer.Count;
+            }
+            _queuedHostListeners.Clear();
+        }
         _queued = false;
         _hostQueued = false;
         long previousId = _currentPublishId;
@@ -525,9 +610,19 @@ internal sealed class CoverScrollViewport
                 foreach (var listener in _hostListeners.Snapshot())
                     listener();
             }
+            else if (singleTarget is not null)
+            {
+                singleTarget();
+            }
+            else if (targetedCount > 0)
+            {
+                for (int i = 0; i < targetedCount; i++)
+                    _publishBuffer[i]();
+            }
         }
         finally
         {
+            if (targetedCount > 0) _publishBuffer.Clear();
             _currentPublishId = previousId;
         }
     }

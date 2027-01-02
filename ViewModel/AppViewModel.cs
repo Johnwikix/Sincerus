@@ -79,6 +79,7 @@ namespace WinUIMusicPlayer.ViewModel
         public long SelectedPlaybackEntryId => State.Playback.PendingSelection?.EntryId
             ?? State.Playback.TransitionPresentation?.EntryId ?? State.Queue.CurrentEntryId;
         public bool CanSeekDisplayedPlayback => State.Playback.TransitionPresentation is null &&
+            DisplayedPlaybackMusic?.IsLiveStream != true &&
             (CurrentPlayingMusic?.IsRemote != true || State.Playback.CanSeekRemote);
         private Music? _displayedTransitionLyrics;
         private Music? _lastSelectedMusic;
@@ -203,8 +204,14 @@ namespace WinUIMusicPlayer.ViewModel
         private readonly LibraryProjectionService _projections;
         private readonly PlaylistCollectionChanges _playlistCollectionChanges;
 
-        public AppViewModel(MusicDatabaseService musicDatabaseService, SystemMediaControlsService systemMediaControlsService, ILogger<AppViewModel> logger, UsbDeviceService usbDeviceService, LicenseService licenseService, AppLifecycle lifecycle, WinUIMusicPlayer.State.AppState state, LibraryQueries libraryQueries, PlaybackProgressService playbackProgress, LibraryProjectionService projections)
+        public MusicActionUiService MusicActions { get; }
+        private readonly DownloadLinkService _downloadLinks;
+
+        public AppViewModel(MusicDatabaseService musicDatabaseService, SystemMediaControlsService systemMediaControlsService, ILogger<AppViewModel> logger, UsbDeviceService usbDeviceService, LicenseService licenseService, AppLifecycle lifecycle, WinUIMusicPlayer.State.AppState state, LibraryQueries libraryQueries, PlaybackProgressService playbackProgress, LibraryProjectionService projections, MusicActionUiService musicActions, DownloadLinkService downloadLinks)
         {
+            _downloadLinks = downloadLinks;
+            WinUIMusicPlayer.Services.RemoteSources.MusicSourceProviderRegistry.Default.CatalogChanged += _downloadLinks.CatalogChanged;
+            MusicActions = musicActions;
             State = state;
             _libraryQueries = libraryQueries;
             _playbackProgress = playbackProgress;
@@ -232,6 +239,24 @@ namespace WinUIMusicPlayer.ViewModel
             usbDeviceService.DeviceMusicChanged += OnUsbMusicChanged;
             AllPlayList.CollectionChanged += AllPlayList_CollectionChanged;
             State.LibraryViews.PropertyChanged += OnPreferencesStateChanged;
+            _lifecycle.Changed += OnMusicActionAvailabilityChanged;
+        }
+
+        private void OnMusicActionAvailabilityChanged(object? sender, EventArgs args)
+        {
+            var dispatcher = App.MainWindow?.DispatcherQueue;
+            if (dispatcher is null || _isDisposed) return;
+            if (dispatcher.HasThreadAccess) RefreshMusicActionAvailability();
+            else dispatcher.TryEnqueue(RefreshMusicActionAvailability);
+        }
+
+        private void RefreshMusicActionAvailability()
+        {
+            if (_isDisposed) return;
+            // Restored tracks can bind before Ready. Their command parameters need not change again.
+            OnPropertyChanged(nameof(IsInitialized));
+            MusicCommands.UpdateFavouriteCommand.NotifyCanExecuteChanged();
+            MusicCommands.AddToFavouriteCommand.NotifyCanExecuteChanged();
         }
 
         private void OnBrowseStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -243,6 +268,12 @@ namespace WinUIMusicPlayer.ViewModel
 
         private void OnPlaybackStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
+            if (e.PropertyName is nameof(DisplayedPlaybackMusic) or nameof(CurrentPlayingMusic))
+            {
+                var visible = DisplayedPlaybackMusic ?? CurrentPlayingMusic;
+                if (visible is null) MusicActions?.Projection.Detach(this);
+                else if (MusicActions is not null) _ = MusicActions.Projection.AttachAsync(this, new[] { visible });
+            }
             if (e.PropertyName == nameof(State.Playback.TransitionPresentation))
             {
                 if (State.Playback.TransitionPresentation is null && ReferenceEquals(_displayedTransitionLyrics, CurrentPlayingMusic))
@@ -432,10 +463,21 @@ namespace WinUIMusicPlayer.ViewModel
         /// <summary>通知已打开详情同步共享收藏。</summary>
         public void NotifySharedFavoriteChanged() => SharedFavoriteChanged?.Invoke();
 
+        internal event Action? VersionAvailabilityChanged;
+
+        internal void NotifyVersionAvailabilityChanged()
+        {
+            _libraryQueries.InvalidateVersionAvailability();
+            VersionAvailabilityChanged?.Invoke();
+            if (IsInitialized) RefreshAllViews();
+        }
+
         public void NotifySongsSourceChanged() => PublishSongsSourceChanged(reconcilePlayback: false);
 
         private void PublishSongsSourceChanged(bool reconcilePlayback, bool refreshAllViews = false)
         {
+            _downloadLinks.LibraryChanged();
+            MusicActions?.Projection.LibraryChanged();
             _appendedSongIds = null;
             _appendedTrackIds = null;
             _libraryQueries.Invalidate();
@@ -461,6 +503,7 @@ namespace WinUIMusicPlayer.ViewModel
 
         internal void BeginPlayListReorder() => _playlistCollectionChanges.BeginReorder();
         internal void EndPlayListReorder() => _playlistCollectionChanges.EndReorder();
+        internal void RestorePlayListOrder() => _playlistCollectionChanges.RestoreOrder(AllPlayList);
 
         internal void RefreshPlayListSummaries()
             => PlaylistSummaryProjection.Refresh(AllPlayList, AppData.AllPlayListMusics, _libraryQueries);
@@ -591,6 +634,7 @@ namespace WinUIMusicPlayer.ViewModel
             if (!current.MatchesLibraryRow(row))
             {
                 row.IsRemoteOffline = current.IsRemoteOffline;
+                row.IsSourceDisabled = current.IsSourceDisabled;
                 row.IsRemoteCached = current.IsRemoteCached;
                 return row;
             }
@@ -731,9 +775,13 @@ namespace WinUIMusicPlayer.ViewModel
 
         public void RemoveFromSongsSource(Music music)
         {
-            SongsSource.Remove(music);
-            _libraryQueries.Invalidate();
-            NotifySongsSourceChanged();
+            var removed = music.Id > 0 ? FindById(music.Id) ?? music : music;
+            if (removed.Id > 0 && _libraryQueries.GetMultipleVersions(removed.SongId) is { } siblings)
+                foreach (var sibling in siblings)
+                    if (sibling.SongPreferredMusicId == removed.Id) sibling.SongPreferredMusicId = null;
+            removed.IsDetached = true;
+            SongsSource.Remove(removed);
+            PublishSongsSourceChanged(reconcilePlayback: true);
         }
 
         public void RemoveFromPlayListSongs(Music music)
@@ -808,6 +856,9 @@ namespace WinUIMusicPlayer.ViewModel
             {
                 if (_isDisposed) return;
                 _isDisposed = true;
+                WinUIMusicPlayer.Services.RemoteSources.MusicSourceProviderRegistry.Default.CatalogChanged -= _downloadLinks.CatalogChanged;
+                _lifecycle.Changed -= OnMusicActionAvailabilityChanged;
+                MusicActions?.Projection.Detach(this);
                 StopProgressTimer();
                 _licenseService.StateChanged -= OnLicenseStateChanged;
                 UsbDeviceService.DevicesChanged -= OnUsbDevicesChanged;

@@ -102,7 +102,11 @@ public sealed class OutputDeviceService(
             return;
 
         if (value.OutputMode == "ASIO")
+        {
             AppSettings.BassASIODeviceId = value.AsioId;
+            // Reuse the existing endpoint field. The backend distinguishes driver CLSIDs by the asio: prefix.
+            AppSettings.WasapiEndpointId = value.EndpointId;
+        }
         else
         {
             AppSettings.BassOutputDeviceId = value.Id;
@@ -118,6 +122,27 @@ public sealed class OutputDeviceService(
         }
         _ = database.SaveSettingAsync();
         AppSettings.OnOutputSettingsChanged();
+    }
+
+    internal void SelectVerified(string mode, int index, string name, string endpoint)
+    {
+        if (IsStopping || !state.Lifecycle.IsReady || state.Output.IsApplyingDeviceLists)
+            throw new System.IO.InvalidDataException("state_conflict");
+        var items = state.Output.BassOutputDevices;
+        var target = mode == "ASIO" ? CreateDevice(mode, name, endpointId: endpoint, asioId: index)
+            : CreateDevice(mode, name, index, endpoint);
+        foreach (var item in items)
+        {
+            if (!SameOption(item, target)) continue;
+            target = item;
+            break;
+        }
+        if (!items.Contains(target)) items.Add(target);
+        if (mode == "ASIO") target.AsioId = index;
+        else target.Id = index;
+        if (ReferenceEquals(state.Output.SelectedDevice, target))
+            Changed(state.Output, new PropertyChangedEventArgs(nameof(OutputState.SelectedDevice)));
+        else state.Output.SelectedDevice = target;
     }
 
     private async Task RefreshDevicesCoreAsync()
@@ -171,7 +196,8 @@ public sealed class OutputDeviceService(
         var current = state.Output.SelectedDevice;
         string? endpointId = mode switch
         {
-            "ASIO" => current is { OutputMode: "ASIO" } && current.Name == name ? current.EndpointId : null,
+            "ASIO" => AppSettings.WasapiEndpointId?.StartsWith("asio:", StringComparison.OrdinalIgnoreCase) == true
+                ? AppSettings.WasapiEndpointId : current is { OutputMode: "ASIO" } && current.Name == name ? current.EndpointId : null,
             "DirectSound" => null,
             _ => AppSettings.WasapiEndpointId
         };

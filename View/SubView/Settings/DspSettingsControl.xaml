@@ -41,19 +41,10 @@
                     Header="{x:Bind tool:ToolUtils.GetString('DspQuickPresetTitle')}"
                     IsEnabled="{x:Bind ViewModel.QuickPresetEditable, Mode=OneWay}">
                     <ComboBox
+                        x:Name="QuickPresets"
                         Width="220"
                         AutomationProperties.Name="{x:Bind tool:ToolUtils.GetString('DspQuickPresetTitle')}"
-                        SelectedIndex="{x:Bind ViewModel.QuickPresetIndex, Mode=TwoWay}">
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetOriginal')}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetWide')}" IsEnabled="{x:Bind ViewModel.StereoImagePresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetConcertHall')}" IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetClearVocals')}" IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetWarmBass')}" IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetRadio')}" IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetClub')}" IsEnabled="{x:Bind ViewModel.ClubPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetBright')}" IsEnabled="{x:Bind ViewModel.GraphicEqPresetEditable, Mode=OneWay}" />
-                        <ComboBoxItem Content="{x:Bind tool:ToolUtils.GetString('DspQuickPresetCustom')}" IsEnabled="False" />
-                    </ComboBox>
+                        SelectedIndex="{x:Bind ViewModel.QuickPresetIndex, Mode=TwoWay}" />
                 </controls:SettingsCard>
                 <controls:SettingsCard
                     Description="{x:Bind tool:ToolUtils.GetString('SpectralEnhancementDescription')}"

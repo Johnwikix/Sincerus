@@ -15,6 +15,17 @@ public partial class ToolUtils
     private static readonly Lock RemoteCoverMatchState = new();
     private static CancellationTokenSource? _activeRemoteCoverMatch;
 
+    internal static Task<byte[]> ReadCachedOnlineCoverAsync(CoverRequest request, CancellationToken token) =>
+        App.Services.GetRequiredService<WebDavLibraryService>().ReadCachedOnlineCoverAsync(request, token);
+
+    internal static Task<string?> ValidateOnlineCoverKeyAsync(CoverRequest request, CancellationToken token) =>
+        App.Services.GetRequiredService<WebDavLibraryService>().ValidateOnlineCoverKeyAsync(request, token);
+
+    internal static Task<CoverData?> ReadOnlineCoverAsync(CoverRequest request, int decodeSize,
+        string cacheRoot, long cacheRevision, CancellationToken token) =>
+        App.Services.GetRequiredService<WebDavLibraryService>().ReadOnlineCoverForQueueAsync(request, decodeSize,
+            cacheRoot, cacheRevision, token);
+
     internal static void CancelRemoteCoverMatch()
     {
         lock (RemoteCoverMatchState)

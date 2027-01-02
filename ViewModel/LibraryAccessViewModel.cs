@@ -15,7 +15,11 @@ using WinUIMusicPlayer.Utils;
 namespace WinUIMusicPlayer.ViewModel;
 
 public sealed partial class LibraryAccessViewModel(MusicDatabaseService database, AppState state, LlmTranslationService llm,
-    EditorSessions editors, LyricsLoader loader, SettingsAutomationService settingsAutomation, ILogger<LibraryAccessViewModel> logger) : ObservableObject
+    EditorSessions editors, LyricsLoader loader, SettingsAutomationService settingsAutomation,
+    PlaylistAutomationService playlistAutomation, PlaybackAutomationService playbackAutomation, ControlAutomationService controlAutomation,
+    FavoritesAutomationService favoritesAutomation,
+    VersionsAutomationService versionsAutomation, ShadersAutomationService shadersAutomation,
+    MaintenanceAutomationService maintenanceAutomation, ArtistImageService artistImages, ILogger<LibraryAccessViewModel> logger) : ObservableObject
 {
     private LibraryAutomationHost? _host;
     private DispatcherQueue? _dispatcher;
@@ -75,6 +79,7 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
     private void LyricsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(LyricsPreferencesState.LyricsSourceOrder) or
+            nameof(LyricsPreferencesState.IsAutoLyricsEnabled) or
             nameof(LyricsPreferencesState.LocalLyricsFormatOrder) or
             nameof(LyricsPreferencesState.AutoSeparateLyricTranslation) or
             nameof(LyricsPreferencesState.IsLyricsPronunciationEnabled) or
@@ -87,7 +92,8 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
 
     private void GeneralChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(GeneralPreferencesState.MusicCoverCache))
+        if (e.PropertyName is nameof(GeneralPreferencesState.MusicCoverCache) or
+            nameof(GeneralPreferencesState.ArtistSplitSymbols) or nameof(GeneralPreferencesState.IsAutoArtistImageEnabled))
             TargetChanged(sender, e);
     }
 
@@ -100,7 +106,9 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
             PronunciationEnabled: lyrics.IsLyricsPronunciationEnabled,
             PronunciationLanguages: WinUIMusicPlayer.Services.Lyrics.LyricsLanguagePolicy.FormatEnabledLanguages(
                 lyrics.IsMandarinPronunciationEnabled, lyrics.IsCantonesePronunciationEnabled,
-                lyrics.IsJapanesePronunciationEnabled, lyrics.IsKoreanPronunciationEnabled));
+                lyrics.IsJapanesePronunciationEnabled, lyrics.IsKoreanPronunciationEnabled),
+            ArtistSplitSymbols: state.Preferences.ArtistSplitSymbols, AutoArtistImage: state.Preferences.IsAutoArtistImageEnabled,
+            AutoLyrics: lyrics.IsAutoLyricsEnabled);
     }
 
     private void TargetChanged(object? sender, EventArgs e)
@@ -133,7 +141,16 @@ public sealed partial class LibraryAccessViewModel(MusicDatabaseService database
             if (requested == null && !_stopping && _host != null)
                 await _host.WaitForSettingsMutationsAsync(_lifetime);
             _host ??= new(database.GetDbConnection(), LibraryLocation.ForUser(AutomationIdentity.Local), database, editors, PublishAsync, _lifetime,
-                (query, _, token) => settingsAutomation.ExecuteAsync(query.Settings!, token));
+                (query, _, token) => settingsAutomation.ExecuteAsync(query.Settings!, token),
+                playlistAutomation,
+                (query, _, token) => query.Playback!.Launch && query.Playback.ExpectedStart != Program.Session?.Start
+                    ? Task.FromResult(new Reply("state_conflict"))
+                    : playbackAutomation.ExecuteAsync(query.Playback, token),
+                favoritesAutomation,
+                versionsAutomation,
+                (query, grant, token) => shadersAutomation.ExecuteAsync(query.Shaders!, grant, token),
+                (query, _, token) => maintenanceAutomation.ExecuteAsync(query.Maintenance!, token), artistImages, maintenanceAutomation,
+                runControl: controlAutomation.ExecuteAsync, quitAccepted: controlAutomation.QuitAccepted);
             _access = await Task.Run(() => _host.ConfigureAsync(requested, policy));
             _configuredPolicy = policy;
             _expiration?.Stop();

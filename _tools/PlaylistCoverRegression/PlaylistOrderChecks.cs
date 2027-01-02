@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
@@ -31,6 +32,42 @@ internal static class PlaylistOrderChecks
         await FrameAsync();
         await RunDatasetAsync(384);
         await RunDatasetAsync(mappings.Count);
+
+        // Use the real page, VM, collection change handler and source rather than measuring a sorted copy.
+        var vm = page.ViewModel;
+        var app = vm.AppViewModel;
+        int summaries = app.SummaryRequests, menus = app.MenuRefreshes;
+        var original = playlists.Select(p => (p.Id, p.SortOrder, p.CoverMusic, p.SongCount)).ToArray();
+        foreach (int index in new[] { 0, 1, 2, 3 })
+        {
+            vm.SetPlaylistSortIndex(index);
+            foreach (bool list in new[] { true, false })
+            {
+                vm.SetListView(list);
+                await FrameAsync();
+                var active = list ? (Microsoft.UI.Xaml.Controls.ListViewBase)page.TestList : page.TestGrid;
+                var hidden = list ? (Microsoft.UI.Xaml.Controls.ListViewBase)page.TestGrid : page.TestList;
+                if (hidden.Visibility != Visibility.Collapsed || active.Visibility != Visibility.Visible ||
+                    !ReferenceEquals(active.ItemsSource, vm.DisplayedPlayLists) || active.Items.Count != playlists.Count)
+                    throw new InvalidOperationException("View visibility is incorrect or the visible source is stale.");
+            }
+        }
+        if (app.SummaryRequests != summaries || app.MenuRefreshes != menus ||
+            !original.SequenceEqual(playlists.Select(p => (p.Id, p.SortOrder, p.CoverMusic, p.SongCount))))
+            throw new InvalidOperationException("Changing layout or sort modified the shared order or refreshed summaries.");
+
+        vm.SetEditMode(true);
+        long token = vm.BeginPlayListReorder();
+        if (token == 0) throw new InvalidOperationException("Cannot start custom grid reorder.");
+        var dragged = playlists[0];
+        playlists.RemoveAt(0);
+        playlists.Insert(6, dragged);
+        await vm.CompletePlayListReorderAsync(token, moved: true);
+        if (app.SummaryRequests != summaries || app.MenuRefreshes != menus + 1 ||
+            !ReferenceEquals(playlists[6], dragged) || dragged.SortOrder != 7)
+            throw new InvalidOperationException("A successful grid drop should publish one menu update and no summary scans.");
+        vm.SetEditMode(false);
+        File.AppendAllText(output, "PASS: 48 playlists, 160000 relations, both layouts and four sort modes, zero summary refresh requests, one menu refresh on commit.\n");
 
         async Task RunDatasetAsync(int size)
         {
@@ -102,7 +139,7 @@ internal static class PlaylistOrderChecks
         }
     }
 
-    private static async Task FrameAsync()
+    internal static async Task FrameAsync()
     {
         var source = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Render(object? sender, object args) => source.TrySetResult();

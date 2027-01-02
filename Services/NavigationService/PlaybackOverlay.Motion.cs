@@ -41,7 +41,7 @@ internal sealed partial class PlaybackOverlay
         bool reversing = _motion is not null;
         if (_motion is null)
         {
-            var page = (PlayingDetailControl)_host.Content;
+            var page = (PlayingDetailControl)_content.Content;
             var source = GetSourceBounds();
             var target = page.GetNavigationArtworkBounds(out bool presented);
             if (source.Width <= 0 || source.Height <= 0 || target.Width <= 0 || target.Height <= 0)
@@ -100,7 +100,7 @@ internal sealed partial class PlaybackOverlay
 
     private void OnMotionLayoutUpdated(object? sender, object args)
     {
-        if (_motion is not { } motion || _host.Content is not PlayingDetailControl { IsLoaded: true } page) return;
+        if (_motion is not { } motion || _content.Content is not PlayingDetailControl { IsLoaded: true } page) return;
         var source = GetSourceBounds();
         var target = page.GetNavigationArtworkBounds(out _);
         if (source.Width > 0 && source.Height > 0 && target.Width > 0 && target.Height > 0)

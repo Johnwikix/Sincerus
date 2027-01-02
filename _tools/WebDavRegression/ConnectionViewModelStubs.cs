@@ -4,7 +4,13 @@ using WinUIMusicPlayer.Services.WebDav;
 // Only the application's database/vault boundary is substituted. TLS, transport and the ViewModel are production code.
 namespace WinUIMusicPlayer.Services
 {
-    public sealed class WebDavLibraryService
+    public sealed class MusicDatabaseService
+    {
+        public static string NormalizePluginTreeRoot(string raw) =>
+            throw new NotSupportedException("No plugin roots are registered in this WebDAV fixture.");
+    }
+
+    public sealed partial class WebDavLibraryService
     {
         public CancellationToken StoppingToken => CancellationToken.None;
         public WebDavSource? Saved { get; private set; }

@@ -10,7 +10,6 @@
     <Grid
         Width="170"
         Height="{x:Bind GetCardHeight(IsArtist), Mode=OneWay}"
-        Background="Transparent"
         RowDefinitions="Auto,Auto,*">
         <Grid Width="158" Height="158" Margin="0,6,0,2" HorizontalAlignment="Center">
             <Border
@@ -25,7 +24,9 @@
                     </Grid>
                     <Image HorizontalAlignment="Center" VerticalAlignment="Center" Stretch="UniformToFill">
                         <interactivity:Interaction.Behaviors>
-                            <behaviors:AlbumCoverBehavior Music="{x:Bind GetCoverSource(Music, Music.ArtistTileSource), Mode=OneWay}" />
+                            <behaviors:AlbumCoverBehavior
+                                ArtistName="{x:Bind GetArtistName(Music.Author, IsArtist), Mode=OneWay}"
+                                Music="{x:Bind GetCoverSource(Music, Music.ArtistTileSource), Mode=OneWay}" />
                         </interactivity:Interaction.Behaviors>
                     </Image>
                 </Grid>
@@ -51,7 +52,7 @@
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                     CornerRadius="{x:Bind GetCoverCornerRadius(IsArtist), Mode=OneWay}"
                     IsHitTestVisible="False"
-                    Opacity="0.58" />
+                    Opacity="0.16" />
                 <Button
                     x:Name="PlayBtn"
                     Width="36"
@@ -86,6 +87,7 @@
             </Grid>
         </Grid>
         <TextBlock
+            x:Name="TitleText"
             Grid.Row="1"
             Width="158"
             Margin="0,4,0,2"
@@ -99,11 +101,13 @@
             ColumnSpacing="6"
             Visibility="{x:Bind tools:BindUtils.BoolToVisibilityReConverter(IsArtist), Mode=OneWay}">
             <TextBlock
+                x:Name="ArtistText"
                 FontSize="12"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="{x:Bind Music.Author, Mode=OneWay}"
                 TextTrimming="CharacterEllipsis" />
             <TextBlock
+                x:Name="SongCountText"
                 Grid.Column="1"
                 FontSize="12"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"

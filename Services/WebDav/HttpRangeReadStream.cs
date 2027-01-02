@@ -12,8 +12,7 @@ namespace WinUIMusicPlayer.Services.WebDav;
 public sealed class HttpRangeReadStream : Stream
 {
     private const int BlockSize = 128 * 1024;
-    private readonly WebDavTransport _transport;
-    private readonly WebDavConnection _source;
+    private readonly Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> _open;
     private readonly WebDavEntry _entry;
     private readonly CancellationTokenSource _deadline;
     private readonly Dictionary<long, (byte[] Buffer, int Count)> _blocks = new();
@@ -32,10 +31,16 @@ public sealed class HttpRangeReadStream : Stream
 
     public HttpRangeReadStream(WebDavTransport transport, WebDavConnection source, WebDavEntry entry,
         CancellationToken token, long budget = 2 * 1024 * 1024, int maxRequests = 16, int timeoutSeconds = 15)
+        : this((start, end, foreground, ct) => transport.OpenAsync(source, entry.Href, start, end, foreground, ct),
+            entry, token, budget, maxRequests, timeoutSeconds)
+    {
+    }
+
+    public HttpRangeReadStream(Func<long?, long?, bool, CancellationToken, Task<WebDavResponse>> open, WebDavEntry entry,
+        CancellationToken token, long budget = 2 * 1024 * 1024, int maxRequests = 16, int timeoutSeconds = 15)
     {
         if (entry.Length < 0) throw new WebDavException("UnknownLength");
-        _transport = transport;
-        _source = source;
+        _open = open;
         _entry = entry;
         _version = new(entry);
         _budget = budget;
@@ -81,7 +86,7 @@ public sealed class HttpRangeReadStream : Stream
         int count = (int)Math.Min(BlockSize, Length - start);
         if (_requests >= _maxRequests || _readBytes + count > _budget) throw new WebDavException("ReadBudgetExceeded");
         _requests++;
-        await using var response = await _transport.OpenAsync(_source, _entry.Href, start, start + count - 1, false, _deadline.Token).ConfigureAwait(false);
+        await using var response = await _open(start, start + count - 1, false, _deadline.Token).ConfigureAwait(false);
         var range = response.Message.Content.Headers.ContentRange;
         if (response.Message.StatusCode != HttpStatusCode.PartialContent || range?.From != start || range.To != start + count - 1 || range.Length is null)
             throw new WebDavException("RangeNotSupported");

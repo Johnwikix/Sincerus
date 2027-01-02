@@ -20,7 +20,7 @@ public partial class DspSettingsViewModel : ObservableObject
     private readonly MusicDatabaseService _database;
     private readonly LicenseService _license;
     private readonly DispatcherQueue _queue;
-    private readonly DispatcherQueueTimer _commitTimer;
+    private DispatcherQueueTimer? _commitTimer;
     private bool _syncing = true, _loaded, _available, _dirty;
     private bool _trackCorrectionDevices;
     private DspState? _lastState;
@@ -41,10 +41,36 @@ public partial class DspSettingsViewModel : ObservableObject
         _license = license;
         PurchaseCommand = appViewModel.PurchaseLicenseCommand;
         _queue = DispatcherQueue.GetForCurrentThread();
-        _commitTimer = _queue.CreateTimer();
-        _commitTimer.Interval = TimeSpan.FromMilliseconds(250);
-        _commitTimer.IsRepeating = false;
-        _commitTimer.Tick += async (_, _) => await CommitAsync();
+    }
+
+    private void ScheduleCommit()
+    {
+        _dirty = true;
+        if (_commitTimer is null)
+        {
+            _commitTimer = _queue.CreateTimer();
+            _commitTimer.Interval = TimeSpan.FromMilliseconds(250);
+            _commitTimer.IsRepeating = false;
+            _commitTimer.Tick += OnCommitTimerTick;
+        }
+        else
+        {
+            _commitTimer.Stop();
+        }
+        _commitTimer.Start();
+    }
+
+    private void OnCommitTimerTick(DispatcherQueueTimer sender, object args)
+    {
+        if (ReferenceEquals(sender, _commitTimer)) _ = CommitAsync();
+    }
+
+    private void ReleaseCommitTimer()
+    {
+        if (_commitTimer is not { } timer) return;
+        _commitTimer = null;
+        timer.Stop();
+        timer.Tick -= OnCommitTimerTick;
     }
 
     /// <summary>DSP 总开关：写入本地偏好并立即提交，子开关随之按存储值重新呈现。</summary>
@@ -59,7 +85,7 @@ public partial class DspSettingsViewModel : ObservableObject
             LoadValues();
             ApplyState(_lastState);
             _dirty = true;
-            _commitTimer.Stop();
+            _commitTimer?.Stop();
             _ = CommitAsync();
         }
     }
@@ -115,9 +141,8 @@ public partial class DspSettingsViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref field, value)) return;
-            OnPropertyChanged(nameof(StereoImagePresetEditable));
-            OnPropertyChanged(nameof(ClubPresetEditable));
             SettingChanged(LicenseFeature.Mono);
+            if (!_syncing) RefreshQuickPresets();
         }
     }
 
@@ -142,7 +167,7 @@ public partial class DspSettingsViewModel : ObservableObject
             if (_syncing || !_loaded) return;
             if (ConvolutionRestricted) { LoadValues(); return; }
             AppSettings.Dsp = AppSettings.Dsp with { ConvolutionSource = value == 0 ? ConvolutionSource.Curve : ConvolutionSource.Wave };
-            _dirty = true; _commitTimer.Stop(); _commitTimer.Start();
+            ScheduleCommit();
         }
     }
     public void RefreshValues() => LoadValues();
@@ -269,7 +294,8 @@ public partial class DspSettingsViewModel : ObservableObject
         _license.StateChanged += OnLicenseStateChanged;
         LoadValues();
         ApplyLatestState();
-        return trackCorrectionDevices ? StartTrackingCorrectionDevicesAsync() : Task.CompletedTask;
+        _quickLoadTask = LoadQuickPresetsAsync();
+        return trackCorrectionDevices ? Task.WhenAll(_quickLoadTask, StartTrackingCorrectionDevicesAsync()) : _quickLoadTask;
     }
 
     internal Task StartTrackingCorrectionDevicesAsync()
@@ -366,10 +392,10 @@ public partial class DspSettingsViewModel : ObservableObject
         _ipc.DspStateChanged -= OnDspStateChanged;
         _ipc.CorrectionSyncChanged -= OnCorrectionSyncChanged;
         _license.StateChanged -= OnLicenseStateChanged;
-        _commitTimer.Stop();
+        ReleaseCommitTimer();
         try
         {
-        await Task.WhenAll(_importTask, _loadTask,
+            await Task.WhenAll(_importTask, _loadTask, _quickLoadTask,
                 RefreshCorrectionDevicesCommand.ExecutionTask ?? Task.CompletedTask,
                 BindCorrectionCommand.ExecutionTask ?? Task.CompletedTask,
                 LoadCorrectionCommand.ExecutionTask ?? Task.CompletedTask,
@@ -421,7 +447,7 @@ public partial class DspSettingsViewModel : ObservableObject
         Mono = effectsActive && settings.Mono;
         OnPropertyChanged(nameof(CrossfeedIndex));
         StereoWidth = settings.StereoWidth * 100;
-        OnPropertyChanged(nameof(QuickPresetIndex));
+        RefreshQuickPresets();
         _syncing = false;
     }
 
@@ -469,9 +495,7 @@ public partial class DspSettingsViewModel : ObservableObject
         }
         StereoSupported = available && state!.Value.Channels is 0 or 2;
         OnPropertyChanged(nameof(QuickPresetEditable));
-        OnPropertyChanged(nameof(StereoImagePresetEditable));
-        OnPropertyChanged(nameof(GraphicEqPresetEditable));
-        OnPropertyChanged(nameof(ClubPresetEditable));
+        RefreshQuickPresets();
         RefreshPcmAvailability();
         bool unsupported = available && state!.Value.Channels != 0 && state.Value.Channels != 2;
         InfoMessage = ToolUtils.GetString(state == null ? "DspStateUnavailable"
@@ -545,14 +569,13 @@ public partial class DspSettingsViewModel : ObservableObject
             HeadroomDb = double.IsFinite(HeadroomDb) ? HeadroomDb : AppSettings.Dsp.HeadroomDb,
             Balance = Balance / 100, SwapChannels = SwapChannels, Mono = Mono,
             Crossfeed = CrossfeedAmount / 100,
-            StereoWidth = StereoWidth / 100
+            // Width is saved as a ratio. Round-tripping an unchanged percent can change the last bit
+            // and lose the exact preset match when the user edits another control.
+            StereoWidth = feature == LicenseFeature.StereoWidth ? StereoWidth / 100 : saved.StereoWidth
         }).Sanitize();
         AppSettings.Dsp = LicensePolicy.PreserveRestrictedPreferences(candidate, saved, _license.RestrictedFeatures);
-        if (DspQuickPreset.GetIndex(saved, AppSettings.SceneEqualizer) != QuickPresetIndex)
-            OnPropertyChanged(nameof(QuickPresetIndex));
-        _dirty = true;
-        _commitTimer.Stop();
-        _commitTimer.Start();
+        RefreshQuickPresets();
+        ScheduleCommit();
     }
 
     private Task _commitTask = Task.CompletedTask;

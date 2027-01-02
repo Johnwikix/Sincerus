@@ -384,6 +384,9 @@
   <data name="MaximumNumberOfPreLoadedCovers.Text" xml:space="preserve">
     <value>最大封面预载数量</value>
   </data>
+  <data name="AutoArtistImageMatching.Text" xml:space="preserve">
+    <value>自动获取艺术家图片</value>
+  </data>
   <data name="AutoCoverMatching.Text" xml:space="preserve">
     <value>自动封面匹配</value>
   </data>
@@ -1510,13 +1513,13 @@
   <data name="ScrollEasingType.Text" xml:space="preserve">
     <value>滚动缓动曲线</value>
   </data>
-  <data name="EasingTypeDescription" xml:space="preserve">
+  <data name="EasingTypeDescription.Text" xml:space="preserve">
     <value>歌词行间滚动动画曲线的形状</value>
   </data>
   <data name="ScrollEasingMode.Text" xml:space="preserve">
     <value>滚动缓动方向</value>
   </data>
-  <data name="EaseModeDescription" xml:space="preserve">
+  <data name="EaseModeDescription.Text" xml:space="preserve">
     <value>缓动在开头、末尾或两侧应用</value>
   </data>
   <data name="EasingTypeLinear.Content" xml:space="preserve">
@@ -1917,6 +1920,10 @@
   <data name="CurveSavePreset.Content" xml:space="preserve"><value>保存预设…</value></data>
   <data name="CurvePresetName.Header" xml:space="preserve"><value>预设名称</value></data>
   <data name="CurveSaveNewPreset.Content" xml:space="preserve"><value>保存新预设</value></data>
+  <data name="CurveImportPreset.Content" xml:space="preserve"><value>导入 JSON</value></data>
+  <data name="CurveExportPreset.Content" xml:space="preserve"><value>导出 JSON</value></data>
+  <data name="CurveExportPresetHint" xml:space="preserve"><value>导出所选预设为 JSON</value></data>
+  <data name="CurveImportFailed" xml:space="preserve"><value>无法导入耳机校正预设，请检查 JSON 文件、预设名称和控制点。</value></data>
   <data name="CurvePresetError" xml:space="preserve"><value>无法读取或保存曲线预设，请检查文件与写入权限。</value></data>
   <data name="CurvePresetNameError" xml:space="preserve"><value>请使用非空且不重复的名称，最多保存 100 个预设。</value></data>
   <data name="CurveSource" xml:space="preserve"><value>校正来源</value></data>
@@ -1992,6 +1999,7 @@
   </data>
   <data name="LicenseSurround51Locked" xml:space="preserve"><value>许可未激活：5.1 输出已锁定，请在“设置 → 关于”购买完整版以解锁</value></data>
   <data name="LicenseAtmosLocked" xml:space="preserve"><value>许可未激活：Atmos HDMI 直通已锁定，请在“设置 → 关于”购买完整版以解锁</value></data>
+  <data name="LicenseMqaCoreLocked" xml:space="preserve"><value>许可未激活：MQA Core 软件展开已锁定，请在“设置 → 关于”购买完整版以解锁</value></data>
   <data name="LicenseRestrictedOutput" xml:space="preserve"><value>部分高级输出功能需要完整许可。购买后可解锁，已保存的设置会保留。</value></data>
   <data name="DesktopLyricsAutoHide.Header" xml:space="preserve">
     <value>在播放详情页时隐藏桌面歌词</value>
@@ -2457,6 +2465,14 @@ SHA-256：{5}
   <data name="LyricsFilesSaved" xml:space="preserve">
     <value>歌词文件已保存：</value>
   </data>
+  <data name="OnlineLyricsPriority.Header" xml:space="preserve"><value>在线歌词来源顺序</value></data>
+  <data name="OnlineLyricsPriority.Description" xml:space="preserve"><value>自动匹配和手动搜索按此顺序查询，优先选用带中文译文的歌词。启用插件后，可能向所示域名发送歌名、歌手、专辑和时长。</value></data>
+  <data name="OnlineLyricsQQ" xml:space="preserve"><value>QQ 音乐（逐字）</value></data>
+  <data name="OnlineLyricsKugou" xml:space="preserve"><value>酷狗音乐（逐字）</value></data>
+  <data name="OnlineLyricsNetEase" xml:space="preserve"><value>网易云音乐（逐行）</value></data>
+  <data name="PluginDirectory.Header" xml:space="preserve"><value>插件目录</value></data>
+  <data name="PluginDirectory.Description" xml:space="preserve"><value>管理音乐来源、背景着色器、歌词和音效插件。更改歌词或音效插件文件后，请重启应用。</value></data>
+  <data name="OpenPluginDirectory.Content" xml:space="preserve"><value>打开插件目录</value></data>
   <data name="LyricsSourcePriority.Header" xml:space="preserve"><value>歌词来源优先级</value></data>
   <data name="LyricsSourceFile" xml:space="preserve"><value>歌词文件</value></data>
   <data name="LyricsSourceDatabase" xml:space="preserve"><value>数据库</value></data>
@@ -2465,6 +2481,21 @@ SHA-256：{5}
   <data name="LyricsPrioritySecond" xml:space="preserve"><value>第 2 优先级</value></data>
   <data name="LyricsPriorityThird" xml:space="preserve"><value>第 3 优先级</value></data>
   <data name="LyricsPriorityFourth" xml:space="preserve"><value>第 4 优先级</value></data>
+  <data name="PlayListViewChoice" xml:space="preserve"><value>播放列表视图</value></data>
+  <data name="PlayListGridMode" xml:space="preserve"><value>网格</value></data>
+  <data name="PlayListListMode" xml:space="preserve"><value>列表</value></data>
+  <data name="PlayListSortChoice" xml:space="preserve"><value>播放列表排序</value></data>
+  <data name="PlayListAddedSort" xml:space="preserve"><value>默认（添加顺序）</value></data>
+  <data name="PlayListNameAscSort" xml:space="preserve"><value>名称升序</value></data>
+  <data name="PlayListNameDescSort" xml:space="preserve"><value>名称降序</value></data>
+  <data name="PlayListCustomSort" xml:space="preserve"><value>自定义排序</value></data>
+  <data name="PlayListUseCustomSort" xml:space="preserve"><value>切换到自定义排序</value></data>
+  <data name="PlayListMoveUp" xml:space="preserve"><value>上移</value></data>
+  <data name="PlayListMoveDown" xml:space="preserve"><value>下移</value></data>
+  <data name="PlayListDragHint" xml:space="preserve"><value>拖动以调整播放列表顺序</value></data>
+  <data name="PlayListNoPlayableTracks" xml:space="preserve"><value>当前筛选范围内没有可播放的歌曲。</value></data>
+  <data name="PlayListOrderChanged" xml:space="preserve"><value>播放列表已更改，已刷新，请重试。</value></data>
+  <data name="PlayListOrderSaveFailed" xml:space="preserve"><value>保存播放列表排序失败，请重试。</value></data>
   <data name="PlayListEdit" xml:space="preserve">
     <value>编辑</value>
   </data>
@@ -2672,7 +2703,6 @@ SHA-256：{5}
   <data name="HomePlay.Text" xml:space="preserve"><value>开始播放</value></data>
   <data name="HomePlayTheme.AutomationProperties.Name" xml:space="preserve"><value>播放精选主题</value></data>
   <data name="HomePlaySong.AutomationProperties.Name" xml:space="preserve"><value>播放这首歌曲</value></data>
-  <data name="HomeFavorite.AutomationProperties.Name" xml:space="preserve"><value>切换收藏</value></data>
   <data name="HomeAddToQueue.AutomationProperties.Name" xml:space="preserve"><value>加入当前播放队列</value></data>
   <data name="HomePrevious.AutomationProperties.Name" xml:space="preserve"><value>上一个主题</value></data>
   <data name="HomeNext.AutomationProperties.Name" xml:space="preserve"><value>下一个主题</value></data>
@@ -2702,7 +2732,6 @@ SHA-256：{5}
   <data name="HomeError" xml:space="preserve"><value>暂时无法更新推荐，请重试。</value></data>
   <data name="HomePlaybackError" xml:space="preserve"><value>暂时无法播放这首音乐，请重试。</value></data>
   <data name="HomeFollowing.AutomationProperties.Name" xml:space="preserve"><value>切换到另一个主题</value></data>
-  <data name="HomeFavorite.ToolTipService.ToolTip" xml:space="preserve"><value>切换收藏</value></data>
   <data name="HomePlaySong.ToolTipService.ToolTip" xml:space="preserve"><value>播放这首歌曲</value></data>
   <data name="HomePrevious.ToolTipService.ToolTip" xml:space="preserve"><value>上一个主题</value></data>
   <data name="HomeNext.ToolTipService.ToolTip" xml:space="preserve"><value>下一个主题</value></data>
@@ -2810,6 +2839,8 @@ SHA-256：{5}
     <value>调整文件夹和歌曲区域宽度</value>
   </data>
   <data name="SongVersions" xml:space="preserve"><value>版本</value></data>
+  <data name="SongVersionsShowUnavailable" xml:space="preserve"><value>显示不可用版本</value></data>
+  <data name="SongVersionsNoneAvailable" xml:space="preserve"><value>所有版本暂时不可用。歌曲、收藏和歌单记录仍保留。</value></data>
   <data name="SongVersionsAuto" xml:space="preserve"><value>自动播放优先使用可用的本地文件，其次是完整缓存和在线版本。同类版本优先选择较高音质。</value></data>
   <data name="SongVersionsRemoveMissing" xml:space="preserve"><value>移除缺失版本</value></data>
   <data name="SongVersionsManual" xml:space="preserve"><value>已固定首选版本；不可用时普通播放可回退。</value></data>
@@ -3097,8 +3128,20 @@ SHA-256：{5}
   <data name="ListeningReportPreviewDialog.Title" xml:space="preserve">
     <value>总结图预览</value>
   </data>
-  <data name="ListeningReportPreviewDialog.PrimaryButtonText" xml:space="preserve">
+  <data name="ListeningReportSavePng" xml:space="preserve">
     <value>保存 PNG</value>
+  </data>
+  <data name="ListeningReportExportMode.AutomationProperties.Name" xml:space="preserve">
+    <value>导出方式</value>
+  </data>
+  <data name="ListeningReportClipboard" xml:space="preserve">
+    <value>复制到剪贴板</value>
+  </data>
+  <data name="ListeningReportCopyImage" xml:space="preserve">
+    <value>复制图片</value>
+  </data>
+  <data name="ListeningReportCopyFailed" xml:space="preserve">
+    <value>无法复制图片，请重试。</value>
   </data>
   <data name="ListeningReportMonthTitle" xml:space="preserve">
     <value>{0}听歌报告</value>
@@ -3163,7 +3206,7 @@ SHA-256：{5}
   <data name="ListeningReportSaveFailed" xml:space="preserve">
     <value>无法保存图片。请重试或选择其他位置。</value>
   </data>
-  <data name="ListeningReportShader.Header" xml:space="preserve">
+  <data name="ListeningReportShader.AutomationProperties.Name" xml:space="preserve">
     <value>背景着色器</value>
   </data>
   <data name="PlaybackMoreActions" xml:space="preserve">
@@ -3747,11 +3790,12 @@ SHA-256：{5}
   <data name="ProgressAiTranslating" xml:space="preserve"><value>正在使用 AI 翻译歌词</value></data>
   <data name="LlmBatchCompletedFormat" xml:space="preserve"><value>已完成 {0} 首歌曲的 AI 歌词翻译。</value></data>
   <data name="LlmBatchPartialFormat" xml:space="preserve"><value>AI 歌词翻译完成：成功 {0} 首，失败 {1} 首。首个错误：{2}</value></data>
-  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>曲库命令行访问</value></data>
-  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>默认只读；二档读写数据库；三档可写音频标签与 .lrc（保留 .bak）。展开获取 Skill、MCP 与示例。</value></data>
-  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>允许写入文件</value></data>
+  <data name="LibraryAccessHeader.Text" xml:space="preserve"><value>命令行与 MCP 访问</value></data>
+  <data name="LibraryAccessLevel" xml:space="preserve"><value>访问权限</value></data>
+  <data name="LibraryAccessHint.Text" xml:space="preserve"><value>默认只读。二档可管理曲库、控制播放和修改设置，还可导出或覆盖外部 M3U/M3U8 文件、删除远程歌单、清理缓存等。三档另可写入音频标签与 .lrc 歌词，覆盖时保留 .bak 备份。展开可调整权限并获取 Skill、MCP 和示例。</value></data>
+  <data name="LibraryAccessWrite.Content" xml:space="preserve"><value>另可写入标签与歌词</value></data>
   <data name="LibraryAccessRead.Content" xml:space="preserve"><value>数据库只读</value></data>
-  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>数据库读写操作</value></data>
+  <data name="LibraryAccessExport.Content" xml:space="preserve"><value>曲库与播放器管理</value></data>
   <data name="LibraryAccessError" xml:space="preserve"><value>无法更新曲库访问权限，请检查曲库位置和文件权限。</value></data>
   <data name="LibraryGroupImpact" xml:space="preserve"><value>分组 {0}，原组 {1}，目标组 {2}（0 为新组）。涉及版本 {3}。移动歌单项 {4}/{5}，保留独立歌词 {6}，排除自动合并 {7}，合并收藏 {8}。</value></data>
   <data name="LibraryFieldTitle" xml:space="preserve"><value>标题</value></data>
@@ -3787,8 +3831,13 @@ SHA-256：{5}
   <data name="LibraryPromptTitleCorrectGroup" xml:space="preserve"><value>纠正、分组与写文件</value></data>
   <data name="LibraryPromptTitleBatchUndo" xml:space="preserve"><value>批次续做与撤销</value></data>
   <data name="LibraryPromptTitleCompact" xml:space="preserve"><value>数据库检查与压缩</value></data>
-  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>播放器设置（在线）</value></data>
+  <data name="LibraryPromptTitleSettings" xml:space="preserve"><value>播放器设置</value></data>
   <data name="LibraryPromptTitleShader" xml:space="preserve"><value>编写背景着色器</value></data>
+  <data name="LibraryPromptTitlePlaylists" xml:space="preserve"><value>整理本地歌单</value></data>
+  <data name="LibraryPromptTitlePlayback" xml:space="preserve"><value>播放控制与队列（需运行）</value></data>
+  <data name="LibraryPromptTitleStats" xml:space="preserve"><value>听歌统计与音质画像（只读）</value></data>
+  <data name="LibraryPromptTitleFavoritesVersions" xml:space="preserve"><value>收藏与首选版本</value></data>
+  <data name="LibraryPromptTitleMaintenance" xml:space="preserve"><value>曲库巡检与维护（需运行）</value></data>
   <data name="LibraryCliAliasReady" xml:space="preserve"><value>sincerus-cli.exe 执行别名已就绪</value></data>
   <data name="LibraryCliAliasMissing" xml:space="preserve"><value>未检测到 sincerus-cli.exe 执行别名，请在系统设置中开启。</value></data>
   <data name="LibrarySkillMissingSource" xml:space="preserve"><value>当前安装布局未包含随包 Skill 文件</value></data>
@@ -3801,8 +3850,13 @@ SHA-256：{5}
   <data name="LibraryPromptCorrectGroup" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 查找“&lt;歌曲或专辑&gt;”，按需执行标签纠正（intent: "correct"）或调整歌曲分组（intent: "regroup"），并在 batch preview 后说明原组、目标组、歌单、收藏与歌词影响。如需写回本地音频标签或 .lrc 歌词文件（writeFile: true），请先确认已切至三档并提示会保留同目录 .bak 备份。等我确认后再执行。</value></data>
   <data name="LibraryPromptBatchUndo" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 用 batch list 查看近期批次状态（也可指定批次 ID 查看 batch status / batch show）。如有未完成批次，说明当前进度和恢复方案；如需撤销，先用 batch undo-plan 预览可恢复项、冲突与人工修改（可按 onlyMusicId / onlyFields 缩小范围），等我确认后再执行 batch resume 或 batch undo。</value></data>
   <data name="LibraryPromptCompact" xml:space="preserve"><value>请使用 sincerus-cli 或 MCP 先运行 library compact（默认只读 dryRun）检查可归档的过期批次、孤儿记录和数据库空间占用，说明影响后等我确认，再按需执行 archiveExpired、pruneOrphans 或 vacuum。</value></data>
-  <data name="LibraryPromptSettings" xml:space="preserve"><value>请确认 Sincerus 正在运行，使用 sincerus-cli 或 MCP 的 settings list / settings get 查看播放器设置（如 appearance、lyrics、desktopLyrics、audio、dsp）。如需修改“&lt;设置项或需求&gt;”或重置某个分类，先用 dryRun 预览 before/after 变更，并提醒 restartRequired 或受许可限制的项目，等我确认后再写入。</value></data>
-  <data name="LibraryPromptShader" xml:space="preserve"><value>请为 Sincerus 溯音播放器编写一个社区 HLSL 播放页背景着色器插件，输出到“{0}\&lt;插件目录名&gt;\”。我想要的效果是：“&lt;想要的视觉风格、动效或氛围&gt;”。目录内包含 manifest.json 与 shader.hlsl（可选同目录 .hlsli 及最多 4 张 ≤2048×2048 / 4 MB 的静态纹理）：manifest.json 需使用 schemaVersion: 1、小写唯一 id（3–64 位小写字母、数字、点、下划线或连字符，不要以 builtin: 开头）、version、minHostVersion: "1.4.3"、多语言 name（至少含 default 与 zh-CN）、entry: "shader.hlsl"，按需声明 render（hdrMode: "auto-sdr" 或 "native"、renderScale: 0.25~1.0、postBlurRatio: 0~0.15、previewTime）、capabilities（needsArtwork / needsAudio）、parameters（最多 16 项 slider / toggle / choice）和 textures（最多 4 张）。shader.hlsl 使用 UTF-8 与 ps_4_0 语法（单文件 ≤256 KB），只需实现 float4 RenderBackground(float2 fragCoord, float2 resolution)；不要重复声明宿主内置 uniform（uTime、uResolution、uIsDark、uColor1..uColor4、uAudio、uSeed、uHdrWhite、uHdrPeak、uIsHdr、uCoverMix、p_&lt;key&gt;）和辅助函数（SampleCover、SampleTexture0..3、SincerusDither、SincerusToLinear、SincerusHdrBackground）。请先简要说明视觉方案、参数设计与文件清单，确认后再写入目录；写入后提示我在「设置 → 封面与背景」选择预览（保存后约 300ms 自动热重载，编译错误会精确提示行号）。</value></data>
+  <data name="LibraryPromptSettings" xml:space="preserve"><value>请用 settings list 查看能力，使用 settings get --view saved 核对保存值。播放器退出后仅能修改 general.defaultEntry 和 general.defaultPlayList，下一次启动生效。修改前先用 dryRun 说明差异、重启和许可要求，等我确认后再写入。</value></data>
+  <data name="LibraryPromptShader" xml:space="preserve"><value>请为 Sincerus 溯音播放器编写一个社区 HLSL 播放页背景着色器插件，输出到“{0}\&lt;插件目录名&gt;\”。我想要的效果是：“&lt;想要的视觉风格、动效或氛围&gt;”。目录内包含 manifest.json 与 shader.hlsl（可选同目录 .hlsli 及最多 4 张 ≤2048×2048 / 4 MB 的静态纹理）：manifest.json 需使用 schemaVersion: 1、小写唯一 id（3–64 位小写字母、数字、点、下划线或连字符，不要以 builtin: 开头）、version、minHostVersion: "1.4.3"、多语言 name（至少含 default 与 zh-CN）、entry: "shader.hlsl"，按需声明 render（hdrMode: "auto-sdr" 或 "native"、renderScale: 0.25~1.0、postBlurRatio: 0~0.15、previewTime）、capabilities（needsArtwork / needsAudio）、parameters（最多 16 项 slider / toggle / choice）和 textures（最多 4 张）。shader.hlsl 使用 UTF-8 与 ps_4_0 语法（单文件 ≤256 KB），只需实现 float4 RenderBackground(float2 fragCoord, float2 resolution)；不要重复声明宿主内置 uniform（uTime、uResolution、uIsDark、uColor1..uColor4、uAudio、uSeed、uHdrWhite、uHdrPeak、uIsHdr、uCoverMix、p_&lt;key&gt;）和辅助函数（SampleCover、SampleTexture0..3、SincerusDither、SincerusToLinear、SincerusHdrBackground）。请先简要说明视觉方案、参数设计与文件清单，确认后再写入目录；写入后，若 Sincerus 正在运行且已开二档，可直接用 shaders reload 与 shaders diagnostics 检查编译结果或隔离状态，并按我确认后用 shaders select / shaders set-params 切换预览与微调参数；否则提示我在「设置 → 封面与背景」选择预览（保存后约 300ms 自动热重载，编译错误会精确提示行号）。 可先用 shaders diagnostics --static 检查清单和资源，此检查不验证 GPU 编译。</value></data>
+  <data name="LibraryPromptPlaylists" xml:space="preserve"><value>使用 CLI 或 MCP 查找“想整理的曲目”，用 playlists create --dry-run 预演。确认后用预演的 revision 和唯一 requestId 执行。二档支持退出后编辑，退出后也可扫描新媒体和 CUE。联网前征得我的同意。也可以用 recommend personal 查看推荐，再用 playlists generate --name Jazz --genre Jazz 预演爵士歌单。仅在我明确确认后保存规则或启用自动更新。</value></data>
+  <data name="LibraryPromptPlayback" xml:space="preserve"><value>请确认 Sincerus 正在运行，先用 sincerus-cli 或 MCP 的 playback status 和 playback queue-list 查看当前播放与队列，再按我的需求调整：“&lt;想听的歌曲/专辑/歌单/氛围，或切歌、跳转、音量、播放模式与队列编排&gt;”。可使用 playback start / play / pause / toggle / next / previous / seek / volume / mode 与 queue-add / queue-remove / queue-reorder / queue-clear（需二档且播放器运行）。涉及替换或清空当前队列、或批量改排队列时，请先列出计划曲目与操作并等我确认后再执行。 仅在我明确要求启动时对 play 或 start 使用 --launch。</value></data>
+  <data name="LibraryPromptStats" xml:space="preserve"><value>先用 capabilities --available 检查当前可用查询，播放器退出后也可使用sincerus-cli 或 MCP 的 stats summary（如 30d / 365d / all 或指定 --from/--to）、stats report、stats history、stats unplayed（从未播放或超过指定天数未播放）和 stats audio-profile，为我生成一份听歌习惯与曲库音质画像报告（含常听曲目/艺人/专辑、久未播放推荐，以及 Hi-Res / CD 无损 / 有损 / DSD、格式、流派与年代分布）。仅做只读查询，不要修改任何数据。</value></data>
+  <data name="LibraryPromptFavoritesVersions" xml:space="preserve"><value>先用 favorites list 和 versions get 查看收藏和版本。预演整理收藏或调整首选版本，等我确认后用 ifRevision 和唯一 requestId 提交。二档支持退出后编辑，没有批次撤销。</value></data>
+  <data name="LibraryPromptMaintenance" xml:space="preserve"><value>请先用 capabilities 查看可用操作，再用 library doctor、maintenance sources 和 maintenance cache-stats 只读巡检。用 maintenance sync-status --view saved 查看已保存状态，使用 jobs get 查看转码、设备传输、扫描或分析重试的进度。MTP 需要运行播放器。需要清理 CLI 音频时先用 maintenance cache-trim --scope cli-audio --dry-run 估算。执行任何写操作前请说明影响并等我确认。</value></data>
   <data name="LibraryCopyInstallPrompt.Content" xml:space="preserve"><value>复制安装提示词</value></data>
   <data name="LibraryPromptInstallSkill" xml:space="preserve"><value>请从 "{0}" 安装 sincerus-library Skill 到你当前使用的 skills 目录，并阅读其中的 SKILL.md。完成后运行 sincerus-cli.exe library status 验证连通性（如需 MCP，使用 sincerus-cli.exe mcp --access {1}）。</value></data>
   <data name="LibraryCopiedInstallPrompt" xml:space="preserve"><value>已复制 Skill 安装提示词</value></data>
@@ -3894,4 +3948,259 @@ SHA-256：{5}
   <data name="ShaderPluginStatusUnsupported" xml:space="preserve">
     <value>不兼容</value>
   </data>
+  <data name="ShaderPluginGuide" xml:space="preserve">
+    <value>背景着色器指南</value>
+  </data>
+  <data name="AudioRecoveryFailed" xml:space="preserve">
+    <value>无法重新连接音频播放器，请重启应用以恢复播放。</value>
+  </data>
+  <data name="ManualSongCover.Text" xml:space="preserve"><value>设置封面（仅本机）</value></data>
+  <data name="RestoreSongCover.Text" xml:space="preserve"><value>恢复原封面</value></data>
+  <data name="ManualArtistMenu.AutomationProperties.Name" xml:space="preserve"><value>艺术家图片选项</value></data>
+  <data name="ManualArtistMenu.ToolTipService.ToolTip" xml:space="preserve"><value>艺术家图片选项</value></data>
+  <data name="ManualArtistCover.Text" xml:space="preserve"><value>设置艺术家图片（仅本机）</value></data>
+  <data name="GridManualArtistCover" xml:space="preserve"><value>设置艺术家图片（仅本机）</value></data>
+  <data name="RestoreArtistCover.Text" xml:space="preserve"><value>恢复自动图片</value></data>
+  <data name="GridRestoreArtistCover" xml:space="preserve"><value>恢复自动图片</value></data>
+  <data name="SourcePluginDefaultName" xml:space="preserve"><value>来源插件</value></data>
+  <data name="SourcePluginOpenFolder" xml:space="preserve"><value>打开来源插件目录</value></data>
+  <data name="SourcePluginRefresh" xml:space="preserve"><value>刷新来源插件</value></data>
+  <data name="SourcePluginPermissionsTitle" xml:space="preserve"><value>插件权限说明</value></data>
+  <data name="SourcePluginPermissionsUserServer" xml:space="preserve"><value>连接您填写的服务器地址</value></data>
+  <data name="SourcePluginPermissionsHosts" xml:space="preserve"><value>允许访问的外部域名：{0}</value></data>
+  <data name="SourcePluginPermissionsPrivateNetwork" xml:space="preserve"><value>允许访问局域网或本地网络地址</value></data>
+  <data name="SourcePluginPermissionsMediaRedirects" xml:space="preserve"><value>允许跨源媒体流重定向</value></data>
+  <data name="SourcePluginPermissionReviewTitle" xml:space="preserve"><value>插件权限已变更</value></data>
+  <data name="SourcePluginPermissionReviewMessage" xml:space="preserve"><value>此插件更新了声明的网络权限。请核对下方权限说明，重新测试连接并保存以恢复启用。</value></data>
+  <data name="SourcePluginSecretSavedPlaceholder" xml:space="preserve"><value>已保存（留空保持不变）</value></data>
+  <data name="SourcePluginHelpFallback" xml:space="preserve"><value>填写此来源插件所需的连接参数，测试连接通过后即可保存。</value></data>
+  <data name="SourcePluginStatusMissing" xml:space="preserve"><value>插件未安装（已缓存曲目仍可离线播放）</value></data>
+  <data name="SourcePluginStatusInvalid" xml:space="preserve"><value>插件配置无效</value></data>
+  <data name="SourcePluginStatusQuarantined" xml:space="preserve"><value>插件因多次异常已被隔离</value></data>
+  <data name="SourcePluginStatusPermissionReview" xml:space="preserve"><value>需重新确认插件权限（请编辑来源确认）</value></data>
+  <data name="SourcePluginStatusDeferred" xml:space="preserve"><value>该插件类型暂未启用</value></data>
+  <data name="SourcePluginDiagnosticsSummary" xml:space="preserve"><value>有 {0} 个音乐来源插件异常：{1}</value></data>
+  <data name="SourcePluginErrorMissing" xml:space="preserve"><value>未找到对应的来源插件。</value></data>
+  <data name="SourcePluginErrorInvalid" xml:space="preserve"><value>来源插件清单或脚本无效。</value></data>
+  <data name="SourcePluginErrorQuarantined" xml:space="preserve"><value>来源插件因多次异常已被自动隔离。</value></data>
+  <data name="SourcePluginErrorPermissionChanged" xml:space="preserve"><value>插件权限已变更，请编辑该来源重新确认。</value></data>
+  <data name="SourcePluginErrorFeatureDeferred" xml:space="preserve"><value>当前版本暂不支持在线搜索或电台类插件。</value></data>
+  <data name="SourcePluginErrorTimeout" xml:space="preserve"><value>来源插件执行超时。</value></data>
+  <data name="SourcePluginErrorMemoryLimit" xml:space="preserve"><value>来源插件超出内存限额。</value></data>
+  <data name="OnlineTrackUnavailable" xml:space="preserve"><value>当前账号或地区暂时无法完整播放这首歌。</value></data>
+  <data name="OnlinePlaybackRequestFailed" xml:space="preserve"><value>无法获取播放信息，请检查网络、登录状态和本机助手。</value></data>
+  <data name="SourcePluginErrorHostBlocked" xml:space="preserve"><value>已拦截插件访问未授权域名或受限网络地址。</value></data>
+  <data name="DiscoverLayoutUnavailable" xml:space="preserve"><value>此来源暂时无法显示此布局。</value></data>
+  <data name="DiscoverLayoutOverflow" xml:space="preserve"><value>此页内容较多，请使用默认布局。</value></data>
+  <data name="DiscoverLayoutLoadFailed" xml:space="preserve"><value>加载失败，请重试。</value></data>
+  <data name="DiscoverSourceLayout" xml:space="preserve"><value>使用来源布局</value></data>
+  <data name="DiscoverDefaultLayout" xml:space="preserve"><value>恢复默认布局</value></data>
+  <data name="DiscoverDisableLayouts" xml:space="preserve"><value>关闭所有来源布局</value></data>
+  <data name="DiscoverSearchHeading" xml:space="preserve">
+    <value>搜索在线音乐</value>
+  </data>
+  <data name="DiscoverSource" xml:space="preserve">
+    <value>在线来源</value>
+  </data>
+  <data name="DiscoverQuality" xml:space="preserve">
+    <value>音质</value>
+  </data>
+  <data name="DiscoverCategory" xml:space="preserve">
+    <value>搜索类别</value>
+  </data>
+  <data name="DiscoverOpen" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="DiscoverManageSources" xml:space="preserve">
+    <value>管理音乐来源</value>
+  </data>
+  <data name="DiscoverEmptyDetail" xml:space="preserve">
+    <value>这里还没有内容</value>
+  </data>
+  <data name="DiscoverRetry" xml:space="preserve">
+    <value>重试</value>
+  </data>
+  <data name="DiscoverLoading" xml:space="preserve">
+    <value>正在加载</value>
+  </data>
+  <data name="DiscoverAllSources" xml:space="preserve">
+    <value>全部在线源</value>
+  </data>
+  <data name="DiscoverEmptySubtitle" xml:space="preserve">
+    <value>添加或启用在线来源，即可搜索音乐和收听电台。</value>
+  </data>
+  <data name="DiscoverEmptyTitle" xml:space="preserve">
+    <value>尚未启用在线来源</value>
+  </data>
+  <data name="DiscoverFavoriteOrPin" xml:space="preserve">
+    <value>收藏 / 固定电台</value>
+  </data>
+  <data name="DiscoverNav" xml:space="preserve">
+    <value>发现</value>
+  </data>
+  <data name="DiscoverPinnedRadioTitle" xml:space="preserve">
+    <value>我收藏的电台</value>
+  </data>
+  <data name="DiscoverPlayAll" xml:space="preserve">
+    <value>全部播放</value>
+  </data>
+  <data name="DiscoverPlayNext" xml:space="preserve">
+    <value>下一首播放</value>
+  </data>
+  <data name="DiscoverQualityAuto" xml:space="preserve">
+    <value>自动音质</value>
+  </data>
+  <data name="DiscoverRefresh" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+  <data name="DiscoverScopeAlbums" xml:space="preserve">
+    <value>专辑</value>
+  </data>
+  <data name="DiscoverScopeArtists" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="DiscoverScopePlaylists" xml:space="preserve">
+    <value>歌单</value>
+  </data>
+  <data name="DiscoverScopeRadio" xml:space="preserve">
+    <value>电台</value>
+  </data>
+  <data name="DiscoverScopeTracks" xml:space="preserve">
+    <value>单曲</value>
+  </data>
+  <data name="DiscoverChooseSearchSource" xml:space="preserve">
+    <value>请选择一个来源以开始搜索。</value>
+  </data>
+  <data name="DiscoverNoMatches" xml:space="preserve">
+    <value>未找到匹配的结果。</value>
+  </data>
+  <data name="DiscoverSearchPlaceholder" xml:space="preserve">
+    <value>输入关键词</value>
+  </data>
+  <data name="DiscoverViewMore" xml:space="preserve">
+    <value>查看更多</value>
+  </data>
+  <data name="HomeOnlineAddLocalFolder" xml:space="preserve">
+    <value>添加本地文件夹</value>
+  </data>
+  <data name="HomeOnlineDiscoveryReason" xml:space="preserve">
+    <value>来自 Last.fm 库外延伸发现（点击播放时即时解析）</value>
+  </data>
+  <data name="HomeOnlineDiscoveryTitle" xml:space="preserve">
+    <value>曲库外新发现</value>
+  </data>
+  <data name="HomeOnlineFeaturedTitle" xml:space="preserve">
+    <value>在线来源精选</value>
+  </data>
+  <data name="HomeOnlineOnlyLibraryHint" xml:space="preserve">
+    <value>当前尚未添加本地音乐文件夹；你也可以随时添加本地曲库，与在线源一起使用。</value>
+  </data>
+  <data name="HomeOnlinePinnedRadioReason" xml:space="preserve">
+    <value>收藏的在线电台</value>
+  </data>
+  <data name="HomeOnlinePlaylistUnsupported" xml:space="preserve">
+    <value>直播电台或待解析推荐不支持直接加入歌单</value>
+  </data>
+  <data name="HomeOnlineRadioTitle" xml:space="preserve">
+    <value>在线电台</value>
+  </data>
+  <data name="LiveStreamBadge" xml:space="preserve">
+    <value>直播</value>
+  </data>
+  <data name="OnlineSourceIncludeInSearch" xml:space="preserve">
+    <value>参与全局聚合搜索</value>
+  </data>
+  <data name="OnlineSourceModeOnDemand" xml:space="preserve">
+    <value>在线发现源（不强制入库）</value>
+  </data>
+  <data name="OnlineSourceModeResolver" xml:space="preserve">
+    <value>音频直链解析器（按需解析）</value>
+  </data>
+  <data name="OnlineSourceResolverPriority" xml:space="preserve">
+    <value>音频直链解析优先级（数值越小越优先）</value>
+  </data>
+  <data name="OnlineSourceShowInHome" xml:space="preserve">
+    <value>在首页展示精选与电台</value>
+  </data>
+  <data name="SearchOnlineActionFormat" xml:space="preserve">
+    <value>在在线来源中搜索 &quot;{0}&quot;</value>
+  </data>
+  <data name="MusicActionSaving" xml:space="preserve"><value>正在保存…</value></data>
+  <data name="MusicActionSummary" xml:space="preserve"><value>已保存 {0}，已存在 {1}，未保存 {2}</value></data>
+  <data name="MusicActionUnknown" xml:space="preserve"><value>提交结果待核实，请先重新读取</value></data>
+  <data name="MusicActionUnavailable" xml:space="preserve"><value>曲目不可用或来源已更改</value></data>
+  <data name="MusicActionFailed" xml:space="preserve"><value>保存失败，请重试</value></data>
+  <data name="MusicActionBusy" xml:space="preserve"><value>待保存操作过多，请稍后重试</value></data>
+  <data name="MusicActionRefresh" xml:space="preserve"><value>已保存，请核对并刷新显示。</value></data>
+  <data name="MusicActionFavoriteLoaded" xml:space="preserve"><value>收藏全部已加载歌曲</value></data>
+  <data name="MusicActionSaveLoaded" xml:space="preserve"><value>全部已加载歌曲加入歌单</value></data>
+  <data name="PlaylistPickerSummary" xml:space="preserve"><value>可添加 {0}/{1} 首 · 不可添加 {2} 首</value></data>
+  <data name="PlaylistPickerCreate" xml:space="preserve"><value>新建歌单</value></data>
+  <data name="PlaylistPickerOption" xml:space="preserve"><value>#{0}  {1} · {2} · {3} 首</value></data>
+  <data name="PlaylistPickerExisting" xml:space="preserve"><value>已在歌单中的曲目会自动跳过。</value></data>
+  <data name="PlaylistPickerReadOnly" xml:space="preserve"><value>曲库只读，无法创建或编辑歌单。</value></data>
+  <data name="PlaylistPickerDeleted" xml:space="preserve"><value>该歌单已删除，请重新选择。</value></data>
+  <data name="PlaylistPickerDuplicate" xml:space="preserve"><value>已有同名歌单，请换个名称。</value></data>
+  <data name="MusicActionPinRadio" xml:space="preserve"><value>固定电台</value></data>
+  <data name="MusicActionUnpinRadio" xml:space="preserve"><value>取消固定电台</value></data>
+  <data name="MusicActionLimit" xml:space="preserve"><value>每次最多选择 {0} 首，请分批操作。</value></data>
+  <data name="PlaylistPickerCoverage" xml:space="preserve"><value>已加入 {0}/{1} 首</value></data>
+  <data name="MusicActionStateUnknown" xml:space="preserve"><value>尚未确认收藏状态，点击重读</value></data>
+  <data name="MusicActionStateRetry" xml:space="preserve"><value>收藏状态暂时不可用，再点一次重新读取</value></data>
+  <data name="DiscoverBrowseOnly" xml:space="preserve"><value>当前来源只支持浏览，搜索请切换来源。</value></data>
+  <data name="MusicActionCheck" xml:space="preserve"><value>核对待处理操作 ({0})</value></data>
+  <data name="MusicActionChecking" xml:space="preserve"><value>正在核对已保存的结果…</value></data>
+  <data name="MusicActionReselect" xml:space="preserve"><value>无法确认新歌单，重试时请重新选择。</value></data>
+  <data name="MusicActionUnconfirmed" xml:space="preserve"><value>待核实 {0}</value></data>
+  <data name="MusicActionAwaitRefresh" xml:space="preserve"><value>待刷新 {0}</value></data>
+  <data name="MusicActionDenied" xml:space="preserve"><value>无权操作 {0}</value></data>
+  <data name="MusicActionExpired" xml:space="preserve"><value>已失效 {0}</value></data>
+  <data name="MusicActionSkipped" xml:space="preserve"><value>不可用 {0}</value></data>
+  <data name="MusicActionNotSent" xml:space="preserve"><value>未提交 {0}</value></data>
+  <data name="MusicActionFailures" xml:space="preserve"><value>保存失败 {0}</value></data>
+  <data name="SourcePluginSameAccount" xml:space="preserve"><value>我确认新凭据属于原账号。切换账号请另建来源，以免收藏和歌单关联错误。</value></data>
+  <data name="SourcePluginNewAccountRequired" xml:space="preserve"><value>此来源已有入库曲目或固定电台。切换账号或服务器请另建来源。</value></data>
+  <data name="MusicActionVersionSaved" xml:space="preserve"><value>已入库 {0}，尚未保存目标关系</value></data>
+  <data name="PlaylistPickerOnline" xml:space="preserve"><value>添加到{0}在线歌单…</value></data>
+  <data name="PlaylistPickerOnlineFailed" xml:space="preserve"><value>无法打开在线歌单。请检查来源登录状态和本机助手。</value></data>
+  <data name="NativePlaylistTitle" xml:space="preserve"><value>{0} · 我的歌单</value></data>
+  <data name="NativePlaylistConfirm" xml:space="preserve"><value>添加到歌单</value></data>
+  <data name="NativePlaylistSaving" xml:space="preserve"><value>正在添加到歌单…</value></data>
+  <data name="NativePlaylistEmpty" xml:space="preserve"><value>还没有自建歌单。请先在音乐平台上创建一个。</value></data>
+  <data name="NativePlaylistLoadFailed" xml:space="preserve"><value>歌单加载失败，请检查连接后重试。</value></data>
+  <data name="NativePlaylistAdded" xml:space="preserve"><value>已添加到所选歌单。</value></data>
+  <data name="NativePlaylistDuplicate" xml:space="preserve"><value>这首歌已在所选歌单中。</value></data>
+  <data name="NativePlaylistExpired" xml:space="preserve"><value>本次操作已过期，请重新打开歌单选择器。</value></data>
+  <data name="NativePlaylistBlocked" xml:space="preserve"><value>音乐平台暂时限制了此操作，请稍后再试。</value></data>
+  <data name="NativePlaylistDenied" xml:space="preserve"><value>无法访问歌单，请检查登录状态和歌单权限。</value></data>
+  <data name="NativePlaylistFailed" xml:space="preserve"><value>未能添加到歌单，请稍后再试。</value></data>
+  <data name="NativePlaylistUnknown" xml:space="preserve"><value>无法确认是否添加成功。请先查看在线歌单，避免重复添加。</value></data>
+  <data name="DiscoverSimilarArtists" xml:space="preserve"><value>相似歌手</value></data>
+  <data name="DiscoverIntroduction" xml:space="preserve"><value>简介</value></data>
+  <data name="MusicLocalLibraryCopy" xml:space="preserve"><value>本地曲库</value></data>
+  <data name="MusicDownloaded" xml:space="preserve"><value>已下载</value></data>
+  <data name="DownloadMusic" xml:space="preserve"><value>下载歌曲</value></data>
+  <data name="DownloadChecking" xml:space="preserve"><value>正在检查可下载的音质…</value></data>
+  <data name="DownloadQuality" xml:space="preserve"><value>音质</value></data>
+  <data name="DownloadOriginal" xml:space="preserve"><value>原始文件</value></data>
+  <data name="DownloadFallback" xml:space="preserve"><value>若所选音质不可用，将在同一音源内逐档尝试更低音质。</value></data>
+  <data name="DownloadChooseFolder" xml:space="preserve"><value>选择保存文件夹</value></data>
+  <data name="DownloadFolderError" xml:space="preserve"><value>无法选择文件夹，请重试。</value></data>
+  <data name="DownloadUnsupported" xml:space="preserve"><value>此音源未提供这首歌的下载权限。</value></data>
+  <data name="DownloadProgress" xml:space="preserve"><value>正在下载 · {0}</value></data>
+  <data name="DownloadSaved" xml:space="preserve"><value>已下载 · {0}&#xA;{1}</value></data>
+  <data name="DownloadUnavailable" xml:space="preserve"><value>所选音质及更低音质均不可用，请稍后再试。</value></data>
+  <data name="DownloadFailed" xml:space="preserve"><value>下载失败，请检查网络连接和文件夹写入权限后重试。</value></data>
+  <data name="SourceAccountGuest" xml:space="preserve"><value>访客模式 · {0}</value></data>
+  <data name="SourceAccountActive" xml:space="preserve"><value>已登录 {0} · {1}</value></data>
+  <data name="SourceAccountRenew" xml:space="preserve"><value>{0} 的账号 {1} 需要重新扫码。</value></data>
+  <data name="SourceAccountSignIn" xml:space="preserve"><value>扫码登录</value></data>
+  <data name="SourceAccountCancel" xml:space="preserve"><value>取消扫码</value></data>
+  <data name="SourceAccountSignOut" xml:space="preserve"><value>退出账号</value></data>
+  <data name="SourceAccountScan" xml:space="preserve"><value>用来源官方应用扫描二维码。</value></data>
+  <data name="SourceAccountConfirm" xml:space="preserve"><value>请在手机上确认登录。</value></data>
+  <data name="SourceAccountTest" xml:space="preserve"><value>请测试连接并保存，更改才会生效。</value></data>
+  <data name="SourceAccountExpired" xml:space="preserve"><value>二维码已过期，请重新扫码。</value></data>
+  <data name="SourceAccountPermission" xml:space="preserve"><value>在 {0} 登录并读取已授权的账号数据</value></data>
+  <data name="SourceAccountPlaylist" xml:space="preserve"><value>仅在你确认后向自己的在线歌单添加歌曲</value></data>
 </root>
