@@ -4,7 +4,7 @@
 
 | 子目录 | 内容 | 说明 |
 | --- | --- | --- |
-| `Sources` | 音乐来源 | [音乐来源指南](MusicSourcePluginGuide.md) · [OpenList](SourcePluginSamples/openlist) · [LX](SourcePluginSamples/lx-online) |
+| `Sources` | 音乐来源 | [音乐来源指南](MusicSourcePluginGuide.md) · [OpenList](SourcePluginSamples/openlist) · [SincerusSiren](https://github.com/Johnwikix/SincerusSiren) · [SincerusLX](https://github.com/Johnwikix/SincerusLX) |
 | `Shaders` | 背景着色器 | [着色器指南](ShaderBackgroundPluginGuide.md) · [五个示例](ShaderPluginSamples) |
 | `Lyrics` | 自动匹配和手动搜索的在线歌词来源 | [清单示例](LyricsPluginSamples/lrclib-get/manifest.json) |
 | `Audio` | 耳机型号、目标曲线、均衡器和快速音效预设 | [音效开发指南与验证方法](AudioPluginGuide.md) · [全部音效示例](AudioPluginSamples/) |
@@ -15,7 +15,7 @@
 
 播放器和命令行只从上述分类目录读取插件。旧目录不再参与扫描、监听或同 ID 回退，原有文件不会自动迁移或删除。
 
-音乐来源只接受当前 schema 3。使用 [OpenList 曲库包](SourcePluginSamples/openlist/) 或 [LX 点播包](SourcePluginSamples/lx-online/) 的当前版本，其他来源按[音乐来源指南](MusicSourcePluginGuide.md)核对其模式和接口。将插件文件夹安装到「文档」下 `OriginalSoundPlayer` 的对应位置。保留插件文件夹内的清单、脚本和资源，不要把旧根目录整体套在新目录里。
+音乐来源只接受当前 schema 3（含扫码账号协议的来源使用 schema 4）。使用 [OpenList 曲库包](SourcePluginSamples/openlist/) 或独立点播插件仓库（如 [SincerusSiren](https://github.com/Johnwikix/SincerusSiren)、[SincerusLX](https://github.com/Johnwikix/SincerusLX)）的当前版本，其他来源按[音乐来源指南](MusicSourcePluginGuide.md)核对其模式和接口。将插件文件夹安装到「文档」下 `OriginalSoundPlayer` 的对应位置。保留插件文件夹内的清单、脚本和资源，不要把旧根目录整体套在新目录里。
 
 | 插件类型 | 原位置 | 新位置示例 |
 | --- | --- | --- |

@@ -91,7 +91,7 @@ While restricted, your existing settings are never modified or erased — comple
 
 - **Online Discovery & Music Source Plugins**
   - Optional per-source custom home, search, and detail layouts (standard player layout by default). Enable from the Discover page's four-tile layout button; right-click to disable all source layouts.
-  - [Setup, layout protocol & compatibility guide](docs/MusicSourcePluginGuide.md) · [LX · Kuwo custom discovery sample](docs/SourcePluginSamples/lx-online/) · [OpenList library sample](docs/SourcePluginSamples/openlist/)
+  - [Setup, layout protocol & compatibility guide](docs/MusicSourcePluginGuide.md) · [Monster Siren Records source plugin](https://github.com/Johnwikix/SincerusSiren) · [LX · Kuwo source plugin](https://github.com/Johnwikix/SincerusLX) · [OpenList library sample](docs/SourcePluginSamples/openlist/)
 
 - 💿 **CUE Albums**
   - Import local albums with CUE sheets as separate tracks in their original order, with per-track playback, seeking, tags, and lyrics. Read cover art from the same folder

@@ -63,11 +63,6 @@ internal static class Program
                 await ServiceLifetimeChecks.RunAsync(tempRoot);
                 return 0;
             }
-            if (args.Contains("--lx-catalog"))
-            {
-                await SampleChecks.CheckOnlineAsync(repoRoot ?? FindRepoRoot());
-                return 0;
-            }
             if (args.Contains("--samples"))
             {
                 SampleChecks.Run(repoRoot ?? FindRepoRoot(), tempRoot);

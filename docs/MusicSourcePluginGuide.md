@@ -6,9 +6,10 @@ Sincerus 支持以「文件夹即插件」的方式扩展网络音乐来源，�
 
 1. 打开播放器的「音乐来源」页，点击右上角「添加来源」→「打开来源插件目录」（默认路径为 `%USERPROFILE%\Documents\OriginalSoundPlayer\Plugins\Sources\`）。
 2. 将插件文件夹直接放入该目录（支持直接解压出的一层嵌套目录），无需重启应用，300ms 防抖后自动扫描加载。
-3. 官方参考示例见：
+3. 官方参考示例与独立社区来源仓库见：
    - 网盘/目录树（`tree`）：[`docs/SourcePluginSamples/openlist/`](./SourcePluginSamples/openlist/)
-   - [LX · 酷我音乐（杰翔）](./SourcePluginSamples/lx-online/)（`ondemand`，包 v3）：六个首页分区、排行榜、四类检索与联想、分页和三类集合详情。布局由 [ui.json](./SourcePluginSamples/lx-online/ui.json) 声明。普通 LX 脚本单独导入时没有这些目录和布局能力。
+   - [塞壬唱片（SincerusSiren）](https://github.com/Johnwikix/SincerusSiren)（`ondemand`，包 v3 + UI v1）：官方公开曲库浏览、搜索、联想、无损 WAV / MP3 播放、同步歌词、原文件下载与本地曲库时长匹配。
+   - [LX · 酷我音乐（SincerusLX）](https://github.com/Johnwikix/SincerusLX)（`ondemand`，包 v3 + UI v1）：六个首页分区、排行榜、四类检索与联想、分页、三类集合详情与 `ui.json` 自定义布局。普通 LX 脚本单独导入时没有这些目录和布局能力。
 
 升级时请在 `文档\OriginalSoundPlayer\Plugins\Sources` 安装当前清单格式的完整插件。播放器只监听这个目录。旧清单需按来源类型重新核对必需导出、权限和最低宿主版本。
 
@@ -209,7 +210,7 @@ OnDemandItem = {id, kind, title?, subtitle?, artist?, artists?:string[], album?,
 - `getDownloadOptions(ctx, input)` 按从高到低返回可下载的档位，例如 `["flac24bit", "flac", "320k", "128k"]`。最多 16 档，每档 1–24 个字符，无首尾空白或控制字符，忽略大小写后若有重复，整组报 `InvalidDirectoryResponse`，不会保留首项。只有原文件时返回 `["original"]`，不可下载时返回 `[]`。下载弹窗会默认选中与当前全局在线播放音质匹配的档位。
 - `resolveDownload(ctx, input)` 按 `input.preferredQuality` 返回完整音频文件的 GET 下载信息。例如 `{ id: input.trackId, quality: input.preferredQuality, extension: "flac", url, length, tags? }`。前两项必须与请求完全相符，扩展名应来自实际文件。可选 `tags` 对象可提供 `title`、`artist`、`album`、`albumArtist`、`genre`、`trackNumber`、`discNumber`、`year`、`coverId`、`lyrics` 覆盖下载写入的音乐标签。可使用媒体请求允许的请求头和重定向。禁止返回直播、HLS、试听或其他歌曲。
 - 仅当当前档不可用但仍允许尝试下一档时，显式返回 `null`。鉴权、授权、网络或数据错误必须抛出异常或调用 `ctx.fail(...)`，不能返回 `null`。
-- [OpenList 示例](SourcePluginSamples/openlist/source.js) 通过 [OpenList 文件接口](https://github.com/OpenListTeam/OpenList/blob/main/server/handles/fsread.go) 校验文件访问权，只使用服务器为该文件返回的 `raw_url`。[LX · 酷我音乐示例](SourcePluginSamples/lx-online/source.js) 复用其播放接口提供 `320k`/`128k` 下载并在单档不可用时自动降档。仅下载自己有权保存的文件。
+- [OpenList 示例](SourcePluginSamples/openlist/source.js) 通过 [OpenList 文件接口](https://github.com/OpenListTeam/OpenList/blob/main/server/handles/fsread.go) 校验文件访问权，只使用服务器为该文件返回的 `raw_url`。独立仓库中的 [SincerusLX](https://github.com/Johnwikix/SincerusLX) 与 [SincerusSiren](https://github.com/Johnwikix/SincerusSiren) 分别演示了点播来源按档位降级下载与 `original` 原文件下载。仅下载自己有权保存的文件。
 
 返回 `undefined`（包括漏写 return）视为 `InvalidDirectoryResponse`，抛错也终止下载。仅 `null` 允许从选中档开始沿选项数组向后尝试。`id` 和 `quality` 均逐字符匹配，含大小写。允许的 15 种扩展名为 `mp3 flac m4a aac wav aiff aif ogg oga opus ape wv dsf dff wma`。每个描述仅能在原会话消费一次。已过期或打开时遇到 410/502/503/504 最多重新解析同档一次。
 
@@ -382,7 +383,7 @@ $root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OriginalSoundPl
 
 最低要求是 **1.5.0 且包含当前清单协议的构建**。已有来源和新添加的来源均默认使用原生页。不同插件可以调整首页、搜索分类和详情操作的顺序。为保留你习惯的入口，只有你主动为某个来源选择定制布局后，该来源才会使用它。
 
-1. 复制完整的 [lx-online](./SourcePluginSamples/lx-online/) 目录。已有旧版时，先将原目录备份到扫描目录外再替换。两版共用插件 ID 和曲目标识，不要并存。
+1. 安装支持 UI v1 的点播插件包（如独立仓库中的 [SincerusSiren](https://github.com/Johnwikix/SincerusSiren) 或 [SincerusLX](https://github.com/Johnwikix/SincerusLX)）。已有旧版时，先将原目录备份到扫描目录外再替换。同 ID 插件不要并存。
 2. 按第 1 节安装后，在“添加来源”中选中该插件，核对权限、测试并保存。打开“发现”，从“全部在线源”切到刚保存的单一来源。选择标题栏的四格图标“使用来源布局”。详情页同样有这个入口。来源需要处于启用、可用和已授权状态。
 3. 再次点击四格图标“恢复默认布局”，只切换当前实例。右键打开菜单，选择“关闭所有来源布局”，可全局退回默认页。当前可用数据、搜索词和播放队列保留。全局关闭后，重新开启一个实例不会恢复其他实例。已安装宿主会在本地设置记住选择，无法打开本地设置时仅本次进程有效。
 

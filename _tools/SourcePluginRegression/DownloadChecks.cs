@@ -176,12 +176,6 @@ internal static class DownloadChecks
         await using var app = builder.Build();
         app.MapGet("/audio.mp3", () => Results.Bytes(mp3, "audio/mpeg"));
         app.MapGet("/cover.png", () => Results.Bytes(coverPng, "image/png"));
-        app.MapGet("/kuwo/music/musicInfo", () => Results.Content(
-            """{"data":{"rid":42,"name":"晴天","artist":"周杰伦","artistid":3,"album":"叶惠美","albumid":7,"track":3,"releaseDate":"2003-07-31","pic":"https://img1.kuwo.cn/star/albumcover/500/sky.jpg"}}""",
-            "application/json"));
-        app.MapGet("/kuwo/album/albumInfo", () => Results.Content(
-            """{"data":{"albumid":7,"album":"叶惠美","artist":"周杰伦","artistid":3,"releaseDate":"2003-07-31","pic":"500/sky.jpg","musicList":[],"total":1}}""",
-            "application/json"));
         await app.StartAsync();
         string origin = app.Urls.First();
 
@@ -298,58 +292,7 @@ internal static class DownloadChecks
             if (!File.ReadAllBytes(rawSaved.FilePath).SequenceEqual(mp3))
                 throw new Exception("Tree original download must stay byte-for-byte unmodified.");
 
-            // Exercise the real lx-online sample plugin end-to-end with local loopback redirects.
-            string lxCopy = Directory.CreateDirectory(Path.Combine(root, "lx-online-copy")).FullName;
-            string lxSrc = Path.Combine(repoRoot, "docs", "SourcePluginSamples", "lx-online");
-            foreach (string file in Directory.GetFiles(lxSrc))
-                File.Copy(file, Path.Combine(lxCopy, Path.GetFileName(file)));
-            string kuwoPath = Path.Combine(lxCopy, "kuwo.js");
-            File.WriteAllText(kuwoPath, File.ReadAllText(kuwoPath)
-                .Replace("https://wapi.kuwo.cn/api/www/", origin + "/kuwo/"));
-            string lxEntry = Path.Combine(lxCopy, "source.js");
-            File.Move(lxEntry, Path.Combine(lxCopy, "fixture-source.js"));
-            File.WriteAllText(lxEntry, $$"""
-                export * from "./fixture-source.js";
-                import { getTrack as loadTrack } from "./fixture-source.js";
-                export async function getTrack(ctx, input) {
-                  const item = await loadTrack(ctx, input);
-                  return item && item.coverId ? { ...item, coverId: "{{origin}}/cover.png" } : item;
-                }
-                export async function resolveDownload(ctx, input) {
-                  if (input.preferredQuality !== "320k") return null;
-                  return { id: input.trackId, quality: "320k", extension: "mp3", url: "{{origin}}/audio.mp3", length: {{mp3.Length}} };
-                }
-                """);
-            var lxPayload = scanner.Scan(root).Payloads["sincerus.lx.kuwo"];
-            lxPayload = lxPayload with
-            {
-                Descriptor = lxPayload.Descriptor with
-                {
-                    Permissions = lxPayload.Descriptor.Permissions with
-                    {
-                        AllowPrivateNetwork = true,
-                        Hosts = [..lxPayload.Descriptor.Permissions.Hosts, "127.0.0.1"]
-                    }
-                }
-            };
-            var lxProvider = new JintMusicSourceProvider(lxPayload, pool, proxy);
-            var lxSession = await lxProvider.AuthenticateAsync(Context(lxProvider, origin + "/"), default);
-            var lxSaved = await MusicDownloadTransfer.SaveAsync(
-                await lxProvider.GetDownloadOptionsAsync(lxSession, "kw:42", default),
-                "320k", outDir, "LX - 晴天",
-                (q, ct) => lxProvider.ResolveDownloadAsync(lxSession, "kw:42", q, ct),
-                (m, ct) => lxProvider.OpenDownloadAsync(lxSession, m, ct),
-                _ => Task.CompletedTask, new Progress<MusicDownloadProgress>(), default,
-                (tempPath, media, ct) => MusicDownloadTagWriter.ApplyAsync(
-                    tempPath, media.Extension, lxProvider, lxSession, "kw:42",
-                    new DownloadTrackTags(Title: "Fallback"), media, ct));
-            var lxTagged = new ATL.Track(lxSaved.FilePath);
-            if (lxTagged.Title != "晴天" || lxTagged.Artist != "周杰伦" || lxTagged.Album != "叶惠美" ||
-                lxTagged.AlbumArtist != "周杰伦" || lxTagged.TrackNumber != 3 || lxTagged.Year != 2003 ||
-                lxTagged.EmbeddedPictures.Count != 1 || !lxTagged.EmbeddedPictures[0].PictureData.SequenceEqual(coverPng))
-                throw new Exception("LX sample plugin download did not embed expected tags and cover.");
-
-            Console.WriteLine("PASS OnDemand/LX download tag enrichment (getTrack, album, cover, lyrics, explicit tags) and Tree raw preservation");
+            Console.WriteLine("PASS OnDemand download tag enrichment (getTrack, album, cover, lyrics, explicit tags) and Tree raw preservation");
         }
         finally { await app.StopAsync(); }
     }

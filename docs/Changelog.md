@@ -1,3 +1,9 @@
+## 2027-01-02 移除仓库内置 LX 示例并更新外部来源插件指引
+
+- 删除 `docs/SourcePluginSamples/lx-online/`（已迁出为独立仓库 `SincerusLX`），`docs/SourcePluginSamples/` 仅保留 `openlist` 示例。
+- `README.md`、`README.en.md`、`docs/MusicSourcePluginGuide.md`、`docs/PluginGuide.md` 补充 `SincerusSiren`（塞壬唱片）与 `SincerusLX` 独立仓库链接。
+- `_tools/SourcePluginRegression/SampleChecks.cs`、`DownloadChecks.cs`、`Program.cs` 移除对 `docs/SourcePluginSamples/lx-online` 的路径依赖，保留指南清单/UI v1 校验、OpenList 示例检查与 v3/UI 降级回归覆盖。
+
 ## 2027-01-01 发现页识别并优先播放本地录音
 
 - `LocalRecordingResolver.cs`、`LocalRecordingMatch.cs` 在收藏关联的歌曲内按录音码或完整标签与时长筛选可用文件，排除歧义、已拆分和已退役版本。
