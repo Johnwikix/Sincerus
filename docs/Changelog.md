@@ -1,3 +1,10 @@
+## 2027-01-02 联合审查修复：在线封面缓存失效与重解析点安全、队列排空及发现页/解封装边界问题
+
+- `Services/WebDavLibraryService*.cs`、`Services/StartupCoordinator.cs`、`Utils/CoverLoadQueue.cs`、`Utils/ToolUtils.RemoteCovers.cs` 新增同步事件 `OnlineCoversInvalidated` 与在线纪元（`_onlineCacheEpoch`）并在入队、解码、UI 派发全链路校验，防止音源撤权或配置变更时投递过期在线封面；在线权限校验纳入队列并发限流（4 槽）、同请求去重与 `ShutdownAsync` 排空，并发同键曲目复用热像素/缩略图，损坏的在线原图缓存自动剔除并回退上游恢复。
+- `Services/WebDav/WebDavCachePaths.cs`、`Helper/CoverDiskMaintenance.cs`、`Helper/PlaybackCoverCache.cs`、`Helper/CoverEncodedData.cs`、`Model/AppSettings.cs` 严格限定在线缩略图归属为规范 `od2_<64hex>_{1..1280}.bmp`（避免清理/配额淘汰误删无关 `.bmp`），全路径拦截缓存目录与文件的重解析点/Junction，按 `AppSettings.CacheRevision` 阻断 `A → B → A` 缓存迁移后的旧代回写，并在缩略图原图回退路径执行 8 MiB `OnlineCatalogCoverLimit` 上限。
+- `View/DiscoverPage.xaml(.cs)`、`View/Controls/MusicCoverControl.xaml.cs`、`View/Controls/DownloadBadge.cs`、`Utils/CoverScrollViewport.cs`、`View/SubView/AddPlayListDialog.xaml.cs` 为收藏电台 `PinnedRows` 补齐 `SetRealized` 回收清理，修正 `ShowPreviewThumbnail` 借用位图释放顺序，为下载徽章补充卸载取消与候选录音续扫，优化宿主定向通知为 `HashSet` 与复用缓冲区，并强化选择器模式单次使用守卫。
+- `AudioConverters/FFmpegAudioConverter.cs`、`Libraries/FFmpeg/x64/BUILD_INFO.txt`、`_tools/SourcePluginRegression/Program.cs` 补齐本地探测/转码 `format_whitelist` 的 `matroska,webm` 支持、修正 FFmpeg 构建说明，并让 `SourcePluginRegression` 对已退役的 `--lx-catalog` 及未知参数明确报错退出（退出码 2）；同步扩充 `SmtcCoverRegression`、`StatsCoverUiRegression`、`DiscoverUiRegression` 对应回归用例。
+
 ## 2027-01-02 修复首页与发现页封面首次淡入动画，新增在线封面独立缩略图缓存并优化发现页滚动卡顿
 
 - `Helper/FadingCoverPresenter.cs`、`View/Controls/MusicCoverControl.xaml.cs` 在首次加载（`Image.Source == null` 且采用居中裁切）时回退检查父容器有效尺寸，恢复首页卡片/侧边图与发现页封面的首次淡入过渡；`DiscoverLayoutView.xaml`、`DiscoverPage.xaml`、`DiscoverDetailBar.xaml`、`DiscoverPage.Video.cs` 补全 `EnableFadeTransition="True"`，默认模板回收时同步 `SetRealized` 并保留圆角裁切对象至真正卸载。

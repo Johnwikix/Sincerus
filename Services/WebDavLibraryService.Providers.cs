@@ -187,6 +187,7 @@ public sealed partial class WebDavLibraryService
     {
         Interlocked.Increment(ref _pluginReloadVersion);
         _catalog.ForgetByProviders(providerIds);
+        OnlineCoversInvalidated?.Invoke();
         if (!_stop.IsCancellationRequested)
         {
             App.MainWindow?.DispatcherQueue.TryEnqueue(() =>
@@ -650,6 +651,7 @@ public sealed partial class WebDavLibraryService
         lock (_gate)
             if (_probes.Remove(previous.Id, out var probe) && !probe.Work.IsCompleted) probe.Cancel.Cancel();
         _catalog.Forget(previous);
+        OnlineCoversInvalidated?.Invoke();
         if (CanPublishCommittedSource)
         {
             var dispatcher = App.MainWindow?.DispatcherQueue;

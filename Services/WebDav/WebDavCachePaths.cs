@@ -20,7 +20,7 @@ public static class WebDavCachePaths
     public static string Cover(string cacheRoot, string imageHash) =>
         CoverPath(cacheRoot, GetServerCoverKey(imageHash), "_raw.bin");
     internal static string OnlineThumbnail(string cacheRoot, string imageHash, int size) =>
-        string.IsNullOrWhiteSpace(cacheRoot) || !IsCoverKey(imageHash)
+        string.IsNullOrWhiteSpace(cacheRoot) || !IsOnlineCoverKey(imageHash) || size is < 1 or > 1280
             ? ""
             : Path.Combine(OnlineThumbnails(cacheRoot), FormattableString.Invariant($"{imageHash}_{size}.bmp"));
     internal static string MatchedCover(string cacheRoot, string imageHash) =>
@@ -30,6 +30,64 @@ public static class WebDavCachePaths
 
     public static bool IsCoverKey(string? key) => key is { Length: > 0 and <= 128 } &&
         key.AsSpan().IndexOfAnyExcept("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_") < 0;
+
+    internal static bool IsOnlineCoverKey(string? key) =>
+        key is { Length: 68 } && IsOnlineCoverKey(key.AsSpan());
+
+    internal static bool IsOnlineCoverKey(ReadOnlySpan<char> key) =>
+        key.Length == 68 && key.StartsWith("od2_", StringComparison.Ordinal) &&
+        key[4..].IndexOfAnyExcept("0123456789abcdefABCDEF") < 0;
+
+    internal static bool TryParseOnlineThumbnailFileName(string name, out int size)
+    {
+        size = -1;
+        if (!name.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase)) return false;
+        var stem = name.AsSpan(0, name.Length - ".bmp".Length);
+        int separator = stem.LastIndexOf('_');
+        if (separator != 68 || !IsOnlineCoverKey(stem[..separator])) return false;
+        var sizeText = stem[(separator + 1)..];
+        if (sizeText.Length is < 1 or > 4 || sizeText[0] == '0' ||
+            !int.TryParse(sizeText, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) ||
+            parsed is < 1 or > 1280)
+            return false;
+        size = parsed;
+        return true;
+    }
+
+    internal static bool CanUseCacheDirectory(string root, string directory)
+    {
+        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(directory)) return false;
+        string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string fullDir = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!string.Equals(fullDir, fullRoot, StringComparison.OrdinalIgnoreCase) &&
+            !fullDir.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            return false;
+        for (var current = new DirectoryInfo(fullDir); current is not null; current = current.Parent)
+        {
+            string normalized = current.FullName.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(normalized, fullRoot, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (current.Exists && (current.Attributes & FileAttributes.ReparsePoint) != 0)
+                return false;
+        }
+        return false;
+    }
+
+    internal static bool IsOwnedCacheFile(string root, string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath) || Path.GetDirectoryName(filePath) is not { } directory ||
+            !CanUseCacheDirectory(root, directory)) return false;
+        var file = new FileInfo(filePath);
+        return file.Exists && (file.Attributes & FileAttributes.ReparsePoint) == 0;
+    }
+
+    internal static bool CanWriteCacheFile(string root, string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath) || Path.GetDirectoryName(filePath) is not { } directory ||
+            !CanUseCacheDirectory(root, directory)) return false;
+        var file = new FileInfo(filePath);
+        return !file.Exists || (file.Attributes & FileAttributes.ReparsePoint) == 0;
+    }
 
     internal static bool IsVersionCoverKey(string key)
     {

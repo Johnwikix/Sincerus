@@ -91,5 +91,22 @@ internal sealed partial class TestApp
         Check((await ReadGalleryCoverAsync(b)).Length == 0 && await ValidateGalleryKeyAsync(b) == "" && Calls.Count("miss") == misses &&
             (await ReadGalleryCoverAsync(a)).SequenceEqual(first) && await ValidateGalleryKeyAsync(a) == a.ImageHash,
             "D03 changed revision rejects stale image before JS, sibling stays readable");
+
+        // Corrupt cached raw bytes must be evicted and fall through to provider instead of permanently blocking recovery.
+        Music corrupt = GalleryMusic(SourceA, 7);
+        string corruptPath = WebDavCachePaths.Cover(AppSettings.MusicCoverCache, corrupt.ImageHash);
+        byte[] originalBytes = await File.ReadAllBytesAsync(corruptPath);
+        try
+        {
+            await File.WriteAllBytesAsync(corruptPath, "not-an-image"u8.ToArray());
+            int missesBeforeCorrupt = Calls.Count("miss");
+            byte[] recovered = await ReadGalleryCoverAsync(corrupt);
+            Check(recovered.Length == 0 && !File.Exists(corruptPath) && Calls.Count("miss") == missesBeforeCorrupt + 1,
+                "D03 corrupt cached online raw image is evicted and retries provider");
+        }
+        finally
+        {
+            await File.WriteAllBytesAsync(corruptPath, originalBytes);
+        }
     }
 }

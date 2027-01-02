@@ -13,14 +13,15 @@ namespace WinUIMusicPlayer.Services;
 
 public sealed partial class WebDavLibraryService
 {
-    private const int CatalogCoverLimit = 8 * 1024 * 1024;
+    private const int CatalogCoverLimit = CoverEncodedData.OnlineCatalogCoverLimit;
 
     private async Task<(byte[] Bytes, bool CanMatch)> ReadJellyfinCoverAsync(CoverRequest request, WebDavSource source, RemoteTrack track, CancellationToken token, int generation)
     {
         string key = JellyfinCoverKey(request, track);
         string root = AppSettings.MusicCoverCache;
         string raw = WebDavCachePaths.Cover(root, key);
-        if (await CoverEncodedData.ReadFileAsync(raw, token).ConfigureAwait(false) is { Length: <= CatalogCoverLimit } cached)
+        if (WebDavCachePaths.IsOwnedCacheFile(root, raw) &&
+            await CoverEncodedData.ReadFileAsync(raw, token, maxBytes: CatalogCoverLimit).ConfigureAwait(false) is { } cached)
             return (cached, false);
 
         string missing = WebDavCachePaths.MissingCover(root, key);

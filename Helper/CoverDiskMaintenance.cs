@@ -210,7 +210,7 @@ internal static class CoverDiskMaintenance
     private static IEnumerable<FileInfo> EnumerateOnlineThumbnails(string root)
     {
         if (string.IsNullOrWhiteSpace(root) || !IsOwnedDirectory(new DirectoryInfo(WebDavCachePaths.Root(root)))) yield break;
-        foreach (var file in EnumerateOwned(WebDavCachePaths.OnlineThumbnails(root), IsThumbnail))
+        foreach (var file in EnumerateOwned(WebDavCachePaths.OnlineThumbnails(root), IsOnlineThumbnail))
             yield return file;
     }
 
@@ -226,7 +226,7 @@ internal static class CoverDiskMaintenance
         if (string.Equals(directory, WebDavCachePaths.Covers(root), StringComparison.OrdinalIgnoreCase))
             return IsRemoteCover(name);
         if (string.Equals(directory, WebDavCachePaths.OnlineThumbnails(root), StringComparison.OrdinalIgnoreCase))
-            return IsThumbnail(name);
+            return IsOnlineThumbnail(name);
         if (string.Equals(directory, Path.Combine(cache, "Thumbnails"), StringComparison.OrdinalIgnoreCase))
             return IsThumbnail(name);
         if (string.Equals(directory, Path.Combine(cache, "Display"), StringComparison.OrdinalIgnoreCase))
@@ -235,6 +235,8 @@ internal static class CoverDiskMaintenance
             return IsArtistFile(name);
         return string.Equals(directory, Path.Combine(cache, "Matched"), StringComparison.OrdinalIgnoreCase) && IsMatch(name);
     }
+
+    private static bool IsOnlineThumbnail(string name) => WebDavCachePaths.TryParseOnlineThumbnailFileName(name, out _);
 
     private static bool IsThumbnail(string name) => GetThumbnailSize(name, out _) >= 0;
 

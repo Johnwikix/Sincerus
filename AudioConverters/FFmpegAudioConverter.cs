@@ -410,7 +410,7 @@ namespace WinUIMusicPlayer.AudioConverters
         {
             if (ffmpeg.av_dict_set(options, "protocol_whitelist", "file", 0) < 0 ||
                 ffmpeg.av_dict_set(options, "format_whitelist",
-                    "wav,flac,mp3,mov,mp4,m4a,3gp,3g2,mj2,ogg,asf,asf_o,aac,aiff,dsf,iff,ape,wv", 0) < 0)
+                    "wav,flac,mp3,mov,mp4,m4a,3gp,3g2,mj2,ogg,asf,asf_o,aac,aiff,dsf,iff,ape,wv,matroska,webm", 0) < 0)
                 throw new IOException("无法设置本地音频格式范围。");
         }
 

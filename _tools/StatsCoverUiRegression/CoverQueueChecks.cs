@@ -788,11 +788,24 @@ public sealed partial class App
     {
         var webDav = Services.GetRequiredService<WinUIMusicPlayer.Services.WebDavLibraryService>();
         var local = QueuedCover(7050, "local-kept");
-        var online = QueuedCover(0, "od2_online_cache_fixture");
-        string? allowedKey = online.ImageHash;
+        string keyA = "od2_" + new string('a', 64);
+        string keyB = "od2_" + new string('b', 64);
+        string keyC = "od2_" + new string('c', 64);
+        string keyD = "od2_" + new string('d', 64);
+        var online = QueuedCover(0, keyA);
+        var allowed = new ConcurrentDictionary<string, string>(StringComparer.Ordinal)
+        {
+            [keyA] = keyA,
+            [keyB] = keyB,
+            [keyC] = keyC,
+            [keyD] = keyD
+        };
         int onlineReads = 0;
         int validations = 0;
         int localReads = 0;
+        TaskCompletionSource? readStarted = null;
+        TaskCompletionSource? readRelease = null;
+        long lastReadRevision = -1;
         ToolUtils.TestRead = (request, _) =>
         {
             Interlocked.Increment(ref localReads);
@@ -801,13 +814,18 @@ public sealed partial class App
         webDav.TestValidateOnlineKey = (request, _) =>
         {
             Interlocked.Increment(ref validations);
-            return Task.FromResult<string?>(request.ImageHash == online.ImageHash ? allowedKey : null);
+            return Task.FromResult<string?>(allowed.TryGetValue(request.ImageHash, out var key) ? key : null);
         };
-        webDav.TestOnlineRead = async (request, decodeSize, token) =>
+        webDav.TestOnlineRead = async (request, decodeSize, cacheRoot, cacheRevision, token) =>
         {
             Interlocked.Increment(ref onlineReads);
+            Volatile.Write(ref lastReadRevision, cacheRevision);
+            readStarted?.TrySetResult();
+            if (readRelease is { } gate) await gate.Task.WaitAsync(token);
+            if (request.ImageHash == keyD) return new CoverData([], request);
             var decoded = await CoverEncodedData.DecodeAsync(png, decodeSize, token);
-            return new CoverData(png, request) { DecodedPixels = decoded, OnlineCoverKey = allowedKey };
+            string? resolved = allowed.TryGetValue(request.ImageHash, out var key) ? key : null;
+            return new CoverData(png, request) { DecodedPixels = decoded, OnlineCoverKey = resolved };
         };
         try
         {
@@ -835,12 +853,80 @@ public sealed partial class App
             Check(diskHit is not null && ReadGreen(diskHit) == 128 && onlineReads == 1,
                 "after memory clear, authorized online cover loads from isolated disk thumbnail without origin read");
 
-            allowedKey = "";
-            Check(await CoverLoadQueue.EnqueueAsync(online, default) is null && onlineReads == 1,
+            // In-flight online cover invalidated mid-decode must not be delivered to UI.
+            var revoking = QueuedCover(0, keyB);
+            readStarted = Signal();
+            readRelease = Signal();
+            var staleTask = CoverLoadQueue.EnqueueAsync(revoking, default);
+            await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            allowed[keyB] = "";
+            CoverLoadQueue.ClearOnlineMemoryCache();
+            readRelease.SetResult();
+            Check(await staleTask is null,
+                "mid-flight ClearOnlineMemoryCache prevents delivering stale online artwork");
+            readStarted = null;
+            readRelease = null;
+
+            // Concurrent album detail rows sharing the same online key must reuse warm pixels/thumbnail.
+            allowed[keyB] = keyB;
+            CoverLoadQueue.ClearOnlineMemoryCache();
+            int beforeAlbumReads = Volatile.Read(ref onlineReads);
+            readStarted = Signal();
+            readRelease = Signal();
+            var albumRows = Enumerable.Range(0, 4).Select(i =>
+                new Music { Id = 0, SourceId = 1, Path = $"album-track-{i}", ImageHash = keyB }).ToArray();
+            var firstAlbumTask = CoverLoadQueue.EnqueueAsync(albumRows[0], default);
+            await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var siblingAlbumTasks = albumRows.Skip(1).Select(row => CoverLoadQueue.EnqueueAsync(row, default)).ToArray();
+            await Task.Delay(40);
+            readRelease.SetResult();
+            var albumBitmaps = await Task.WhenAll(siblingAlbumTasks.Prepend(firstAlbumTask)).WaitAsync(TimeSpan.FromSeconds(10));
+            Check(albumBitmaps.All(bmp => bmp is WriteableBitmap wb && ReadGreen(wb) == 128) &&
+                Volatile.Read(ref onlineReads) == beforeAlbumReads + 1,
+                $"concurrent rows sharing an online key reused warm pixels/thumbnail (reads={Volatile.Read(ref onlineReads) - beforeAlbumReads})");
+            readStarted = null;
+            readRelease = null;
+
+            // Cache relocation A -> B -> A must invalidate in-flight publication via CacheRevision.
+            string rootA = AppSettings.MusicCoverCache;
+            string rootB = Path.Combine(rootA, "reloc-b");
+            var relocating = new Music { Id = 0, SourceId = 1, Path = "reloc-track", ImageHash = keyC };
+            string relocThumb = WinUIMusicPlayer.Services.WebDav.WebDavCachePaths.OnlineThumbnail(rootA, keyC, 150);
+            readStarted = Signal();
+            readRelease = Signal();
+            var relocTask = CoverLoadQueue.EnqueueAsync(relocating, default);
+            await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            long startedRev = Volatile.Read(ref lastReadRevision);
+            AppSettings.MusicCoverCache = rootB;
+            AppSettings.MusicCoverCache = rootA;
+            Check(AppSettings.CacheRevision > startedRev, "A -> B -> A relocation increments CacheRevision");
+            readRelease.SetResult();
+            var relocBitmap = await relocTask;
+            Check(relocBitmap is WriteableBitmap && !File.Exists(relocThumb),
+                "stale in-flight online read after A -> B -> A relocation does not publish into root A");
+            readStarted = null;
+            readRelease = null;
+            Check(await CoverLoadQueue.EnqueueAsync(relocating, default) is WriteableBitmap && File.Exists(relocThumb),
+                "fresh online read after A -> B -> A relocation publishes into root A");
+
+            // Oversized (> 8 MiB) raw online cache file must be rejected by TryReadThumbnailAsync.
+            string oversizedRaw = WinUIMusicPlayer.Services.WebDav.WebDavCachePaths.Cover(rootA, keyD);
+            Directory.CreateDirectory(Path.GetDirectoryName(oversizedRaw)!);
+            using (var stream = File.Create(oversizedRaw))
+                stream.SetLength(CoverEncodedData.OnlineCatalogCoverLimit + 1024);
+            int beforeOversized = Volatile.Read(ref onlineReads);
+            var oversizedResult = await CoverLoadQueue.EnqueueAsync(new Music { Id = 0, SourceId = 1, Path = "oversized", ImageHash = keyD }, default);
+            Check(oversizedResult is null && Volatile.Read(ref onlineReads) == beforeOversized + 1,
+                "online thumbnail reader skips cached raw files exceeding OnlineCatalogCoverLimit");
+
+            allowed[keyA] = "";
+            int readsBeforeRevoke = Volatile.Read(ref onlineReads);
+            Check(await CoverLoadQueue.EnqueueAsync(online, default) is null && Volatile.Read(ref onlineReads) == readsBeforeRevoke,
                 "revoked online cover rejects both memory and disk thumbnail caches without touching origin");
         }
         finally
         {
+            readRelease?.TrySetResult();
             webDav.TestValidateOnlineKey = null;
             webDav.TestOnlineRead = null;
             ToolUtils.TestRead = null;
@@ -888,6 +974,37 @@ public sealed partial class App
                 viewport.Invalidate(includeHostListeners: true);
                 await Until(() => Volatile.Read(ref firstCalls) > settledFirst && Volatile.Read(ref secondCalls) >= 2,
                     "explicit host invalidation still broadcasts to every listener");
+
+                int[] batchCalls = new int[64];
+                var batchListeners = new Action[batchCalls.Length];
+                for (int i = 0; i < batchCalls.Length; i++)
+                {
+                    int index = i;
+                    batchListeners[i] = () => Interlocked.Increment(ref batchCalls[index]);
+                }
+                int extraCalls = 0;
+                Action extra = () => Interlocked.Increment(ref extraCalls);
+                try
+                {
+                    for (int i = 0; i < batchListeners.Length; i++)
+                        viewport.ObserveHost(batchListeners[i], scroll.XamlRoot?.Content);
+                    content.Children.Add(new Border { Height = 20 });
+                    await Until(() => batchCalls.All(c => Volatile.Read(ref c) >= 1), "batch host listeners notified");
+                    await Task.Delay(50);
+                    int[] settledBatch = batchCalls.ToArray();
+
+                    viewport.ObserveHost(extra, scroll.XamlRoot?.Content);
+                    content.Children.Add(new Border { Height = 20 });
+                    await Until(() => Volatile.Read(ref extraCalls) == 1, "single post-batch listener notified");
+                    await Task.Delay(50);
+                    Check(batchCalls.Select((c, i) => c == settledBatch[i]).All(ok => ok) && Volatile.Read(ref extraCalls) == 1,
+                        "attaching after a large batch notifies only the new listener");
+                }
+                finally
+                {
+                    viewport.ForgetHost(extra);
+                    foreach (var listener in batchListeners) viewport.ForgetHost(listener);
+                }
             }
             finally
             {
@@ -975,33 +1092,65 @@ public sealed partial class App
 
     private async Task CheckQueueShutdownAsync(byte[] png)
     {
+        var webDav = Services.GetRequiredService<WinUIMusicPlayer.Services.WebDavLibraryService>();
         var release = Signal();
+        var validationStarted = Signal();
+        var validationCanceled = Signal();
         int reads = 0;
+        int validationCalls = 0;
         ToolUtils.TestRead = async (request, _) =>
         {
             Interlocked.Increment(ref reads);
             await release.Task;
             return new CoverData(png, request);
         };
+        webDav.TestValidateOnlineKey = async (_, token) =>
+        {
+            Interlocked.Increment(ref validationCalls);
+            validationStarted.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, token);
+                return null;
+            }
+            catch (OperationCanceledException)
+            {
+                validationCanceled.TrySetResult();
+                throw;
+            }
+        };
         var running = Enumerable.Range(8000, 4).Select(id =>
             CoverLoadQueue.EnqueueAsync(new Music { Id = id, Path = id.ToString() }, default)).ToArray();
+        var onlinePending = CoverLoadQueue.EnqueueAsync(
+            new Music { Id = 0, SourceId = 1, Path = "shutdown-online", ImageHash = "od2_" + new string('e', 64) }, default);
         try
         {
             await Until(() => Volatile.Read(ref reads) == 4, "all local cover workers in flight");
+            await validationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
             var queued = CoverLoadQueue.EnqueueAsync(new Music { Id = 8500, Path = "shutdown-pending" }, default);
             var elapsed = Stopwatch.StartNew();
             var shutdown = CoverLoadQueue.ShutdownAsync();
             await Task.Delay(25);
+            int validationsBeforePostStop = Volatile.Read(ref validationCalls);
             Check(!shutdown.IsCompleted && await Canceled(queued) &&
-                await CoverLoadQueue.EnqueueAsync(QueuedCover(8600), default) is null,
-                "shutdown keeps the UI responsive, cancels queued work and prevents restart");
+                await CoverLoadQueue.EnqueueAsync(QueuedCover(8600), default) is null &&
+                await CoverLoadQueue.EnqueueAsync(
+                    new Music { Id = 0, SourceId = 1, Path = "after-stop-online", ImageHash = "od2_" + new string('f', 64) }, default) is null &&
+                Volatile.Read(ref validationCalls) == validationsBeforePostStop,
+                "shutdown keeps the UI responsive, cancels queued work and prevents local or online restart");
+            await validationCanceled.Task.WaitAsync(TimeSpan.FromSeconds(5));
             await shutdown.WaitAsync(TimeSpan.FromSeconds(5));
             Check(elapsed.Elapsed < TimeSpan.FromSeconds(5) && reads == 4,
-                $"shutdown waited once for four stalled workers ({elapsed.Elapsed.TotalMilliseconds:N0} ms)");
+                $"shutdown waited once for four stalled workers and drained online validation ({elapsed.Elapsed.TotalMilliseconds:N0} ms)");
         }
-        finally { release.TrySetResult(); }
+        finally
+        {
+            release.TrySetResult();
+            webDav.TestValidateOnlineKey = null;
+        }
         await CoverLoadQueue.ShutdownAsync();
-        Check((await Task.WhenAll(running.Select(Canceled))).All(value => value), "shutdown cancels every active waiter");
+        Check((await Task.WhenAll(running.Select(Canceled))).All(value => value) && await Canceled(onlinePending),
+            "shutdown cancels every active local and online waiter");
     }
 
     private static byte ReadGreen(WriteableBitmap bitmap)

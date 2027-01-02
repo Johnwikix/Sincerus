@@ -143,8 +143,14 @@ namespace WinUIMusicPlayer.Services
             devices.Attach(ipcService, App.MainWindow.DispatcherQueue);
             shutdown.RegisterCleanup(appViewModel.StopAsync);
             var remoteLibrary = App.Services.GetRequiredService<WebDavLibraryService>();
+            remoteLibrary.OnlineCoversInvalidated += CoverLoadQueue.ClearOnlineMemoryCache;
             remoteLibrary.SourcesChanged += CoverLoadQueue.ClearOnlineMemoryCache;
-            shutdown.RegisterStop(() => { remoteLibrary.SourcesChanged -= CoverLoadQueue.ClearOnlineMemoryCache; return Task.CompletedTask; });
+            shutdown.RegisterStop(() =>
+            {
+                remoteLibrary.OnlineCoversInvalidated -= CoverLoadQueue.ClearOnlineMemoryCache;
+                remoteLibrary.SourcesChanged -= CoverLoadQueue.ClearOnlineMemoryCache;
+                return Task.CompletedTask;
+            });
             var remotePlayback = App.Services.GetRequiredService<RemotePlaybackService>();
             var onlinePlayback = App.Services.GetRequiredService<Online.OnlinePlaybackResolver>();
             shutdown.RegisterCleanup(onlinePlayback.Dispose);

@@ -291,7 +291,8 @@
                                         FontSize="20"
                                         FontWeight="SemiBold"
                                         Text="{x:Bind tools:ToolUtils.GetString('DiscoverPinnedRadioTitle')}" />
-                                    <ItemsRepeater x:Name="PinnedRows" ItemsSource="{x:Bind ViewModel.PinnedStations}">
+                                    <ItemsRepeater x:Name="PinnedRows" ElementPrepared="PinnedPrepared" ElementClearing="PinnedClearing"
+                                        ItemsSource="{x:Bind ViewModel.PinnedStations}">
                                         <ItemsRepeater.Layout>
                                             <UniformGridLayout ItemsStretch="Fill" MinItemWidth="248" MinColumnSpacing="12" MinRowSpacing="12" />
                                         </ItemsRepeater.Layout>
@@ -305,10 +306,10 @@
                                                     CornerRadius="8">
                                                     <Grid ColumnDefinitions="48,*,32" ColumnSpacing="8" Background="Transparent"
                                                         controls:DiscoverItemInput.IsSurface="True">
-                                                        <Button Padding="0" Background="Transparent" Style="{StaticResource PlayHoverButtonStyle}"
+                                                        <Button x:Name="PinnedPrimary" Padding="0" Background="Transparent" Style="{StaticResource PlayHoverButtonStyle}"
                                                             AutomationProperties.Name="{x:Bind tools:ToolUtils.GetString('IconPlay')}"
                                                             Command="{x:Bind PlayCommand}" CommandParameter="{x:Bind}">
-                                                            <controls:MusicCoverControl Width="48" Height="48" DecodePixelSize="100" EnableFadeTransition="True" Music="{x:Bind PreviewMusic}" />
+                                                            <controls:MusicCoverControl x:Name="PinnedCover" Width="48" Height="48" DecodePixelSize="100" EnableFadeTransition="True" Music="{x:Bind PreviewMusic}" />
                                                         </Button>
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                                             <TextBlock FontWeight="SemiBold" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />

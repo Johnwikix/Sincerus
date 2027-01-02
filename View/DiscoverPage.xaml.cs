@@ -24,6 +24,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     private bool _active;
     private readonly record struct Row(ItemsRepeater Repeater, object Group, DiscoverItemViewModel Item);
     private readonly Dictionary<UIElement, Row> _realized = new();
+    private readonly Dictionary<UIElement, DiscoverPinnedRadioViewModel> _realizedPins = new();
     private readonly Dictionary<ItemsRepeater, object> _pendingRows = new();
     private bool _rowsScheduled;
 
@@ -55,6 +56,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         DeactivateView();
         foreach (var element in _realized.Keys) _cardMotion.Detach(element);
         _realized.Clear();
+        _realizedPins.Clear();
         Bindings.StopTracking();
         // Stopping x:Bind does not detach native collection observers from a singleton VM.
         DetailRows.ItemsSource = null;
@@ -272,6 +274,25 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
         RecycleItem(args.Element);
     }
 
+    private void PinnedPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        if (args.Index < 0 || args.Index >= sender.ItemsSourceView.Count) return;
+        if (sender.ItemsSourceView.GetAt(args.Index) is not DiscoverPinnedRadioViewModel station) return;
+        if (_realizedPins.TryGetValue(args.Element, out var previous))
+        {
+            if (ReferenceEquals(previous, station)) return;
+            FindPinnedCover(args.Element)?.SetRealized(false);
+        }
+        _realizedPins[args.Element] = station;
+        FindPinnedCover(args.Element)?.SetRealized(true);
+    }
+
+    private void PinnedClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+    {
+        _realizedPins.Remove(args.Element);
+        FindPinnedCover(args.Element)?.SetRealized(false);
+    }
+
     private void RecycleItem(UIElement element)
     {
         if (!_realized.Remove(element)) return;
@@ -290,6 +311,15 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
             if (primary.Content is Grid grid && grid.Children.Count > 0 && grid.Children[0] is MusicCoverControl nested)
                 return nested;
         }
+        return null;
+    }
+
+    private static MusicCoverControl? FindPinnedCover(UIElement element)
+    {
+        if (element is not FrameworkElement root) return null;
+        if (root.FindName("PinnedCover") is MusicCoverControl cover) return cover;
+        if (root.FindName("PinnedPrimary") is Button primary && primary.Content is MusicCoverControl direct)
+            return direct;
         return null;
     }
 

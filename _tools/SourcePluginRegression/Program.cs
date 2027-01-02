@@ -30,11 +30,45 @@ internal static class Program
 
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i] == "--openlist-url" && i + 1 < args.Length) openListUrl = args[++i];
-            else if (args[i] == "--openlist-user" && i + 1 < args.Length) openListUser = args[++i];
-            else if (args[i] == "--openlist-pass" && i + 1 < args.Length) openListPass = args[++i];
-            else if (args[i] == "--openlist-music-dir" && i + 1 < args.Length) openListMusicDir = args[++i];
-            else if (args[i] == "--repo-root" && i + 1 < args.Length) repoRoot = args[++i];
+            switch (args[i])
+            {
+                case "--openlist-url":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine("Missing value for --openlist-url."); return 2; }
+                    openListUrl = args[++i];
+                    break;
+                case "--openlist-user":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine("Missing value for --openlist-user."); return 2; }
+                    openListUser = args[++i];
+                    break;
+                case "--openlist-pass":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine("Missing value for --openlist-pass."); return 2; }
+                    openListPass = args[++i];
+                    break;
+                case "--openlist-music-dir":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine("Missing value for --openlist-music-dir."); return 2; }
+                    openListMusicDir = args[++i];
+                    break;
+                case "--repo-root":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine("Missing value for --repo-root."); return 2; }
+                    repoRoot = args[++i];
+                    break;
+                case "--lx-catalog":
+                    Console.Error.WriteLine("Option --lx-catalog was retired when docs/SourcePluginSamples/lx-online moved to the standalone SincerusLX repository.");
+                    return 2;
+                case "--downloads":
+                case "--pinned-https":
+                case "--media-errors":
+                case "--service-lifetime":
+                case "--samples":
+                case "--matrix":
+                case "--logging":
+                case "--discover-data":
+                case "--packages":
+                    break;
+                default:
+                    Console.Error.WriteLine($"Unknown option: {args[i]}");
+                    return 2;
+            }
         }
 
         string tempRoot = Path.Combine(Path.GetTempPath(), "Sincerus-SourcePluginReg-" + Guid.NewGuid().ToString("N")[..8]);

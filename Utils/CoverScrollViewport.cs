@@ -21,6 +21,7 @@ internal sealed class CoverListenerList<T> where T : class
     private T[]? _snapshot;
 
     internal bool IsEmpty => _items.Count == 0;
+    internal int Count => _items.Count;
 
     internal void Add(T item)
     {
@@ -70,8 +71,9 @@ internal sealed class CoverScrollViewport
     private readonly TypedEventHandler<ScrollPresenter, object>? _onScrollPresenterChanged;
     private readonly CoverListenerList<Action> _scrollListeners = new();
     private readonly CoverListenerList<Action> _hostListeners = new();
-    private readonly List<Action> _pendingHostListeners = [];
-    private readonly List<Action> _queuedHostListeners = [];
+    private readonly HashSet<Action> _pendingHostListeners = [];
+    private readonly HashSet<Action> _queuedHostListeners = [];
+    private readonly List<Action> _publishBuffer = [];
     private readonly List<UIElement> _ancestorElements = new(16);
     private readonly List<CoverVisibilityObserver> _ancestorObservers = new(16);
     private UIElement? _ancestorRoot;
@@ -282,8 +284,15 @@ internal sealed class CoverScrollViewport
     internal void ObserveHostNextLayout(Action listener)
     {
         if (!HasAnyListeners) return;
-        if (!_pendingOneShotHostNotify && !_pendingHostListeners.Contains(listener))
+        if (!_pendingOneShotHostNotify)
+        {
             _pendingHostListeners.Add(listener);
+            if (_hostListeners.Count > 0 && _pendingHostListeners.Count >= _hostListeners.Count)
+            {
+                _pendingOneShotHostNotify = true;
+                _pendingHostListeners.Clear();
+            }
+        }
         if (_waitingForLayout) return;
         _waitingForLayout = true;
         _settleMode = false;
@@ -515,12 +524,10 @@ internal sealed class CoverScrollViewport
             bool includeHost = _pendingOneShotHostNotify;
             if (!includeHost && !_hostQueued && _pendingHostListeners.Count > 0)
             {
-                for (int i = 0; i < _pendingHostListeners.Count; i++)
-                {
-                    var listener = _pendingHostListeners[i];
-                    if (!_queuedHostListeners.Contains(listener))
-                        _queuedHostListeners.Add(listener);
-                }
+                foreach (var listener in _pendingHostListeners)
+                    _queuedHostListeners.Add(listener);
+                if (_hostListeners.Count > 0 && _queuedHostListeners.Count >= _hostListeners.Count)
+                    includeHost = true;
             }
             StopObservingLayout();
             Invalidate(includeHostListeners: includeHost);
@@ -575,11 +582,19 @@ internal sealed class CoverScrollViewport
     {
         bool includeHost = _hostQueued;
         Action? singleTarget = null;
-        Action[]? targeted = null;
+        int targetedCount = 0;
         if (!includeHost && _queuedHostListeners.Count > 0)
         {
-            if (_queuedHostListeners.Count == 1) singleTarget = _queuedHostListeners[0];
-            else targeted = _queuedHostListeners.ToArray();
+            if (_queuedHostListeners.Count == 1)
+            {
+                foreach (var listener in _queuedHostListeners) singleTarget = listener;
+            }
+            else
+            {
+                _publishBuffer.Clear();
+                foreach (var listener in _queuedHostListeners) _publishBuffer.Add(listener);
+                targetedCount = _publishBuffer.Count;
+            }
             _queuedHostListeners.Clear();
         }
         _queued = false;
@@ -599,14 +614,15 @@ internal sealed class CoverScrollViewport
             {
                 singleTarget();
             }
-            else if (targeted is not null)
+            else if (targetedCount > 0)
             {
-                foreach (var listener in targeted)
-                    listener();
+                for (int i = 0; i < targetedCount; i++)
+                    _publishBuffer[i]();
             }
         }
         finally
         {
+            if (targetedCount > 0) _publishBuffer.Clear();
             _currentPublishId = previousId;
         }
     }

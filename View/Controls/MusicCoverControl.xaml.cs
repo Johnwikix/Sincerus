@@ -80,15 +80,16 @@ public sealed partial class MusicCoverControl : UserControl
     internal void ShowPreviewThumbnail(MusicCoverControl source)
     {
         // 刷新推荐时旧位图会保留到新图就绪，不能只看控件当前绑定的 Music。
-        if (source._displayedVersion is not { } version || !ReferenceEquals(version.Music, Music) ||
+        if (ReferenceEquals(source, this) || source._displayedVersion is not { } version || !ReferenceEquals(version.Music, Music) ||
             !version.IsCurrent() || source.CoverImage.Source is not WriteableBitmap bitmap) return;
 
         // 队列发布后不再修改 WriteableBitmap。首帧只借用同一 UI 线程上的位图，不复制像素。
+        // 先切换源，让旧借用源释放时仍匹配旧 _borrowedSource，避免把上次借用的位图误还进对象池。
         _displayedVersion = version;
         _displayedFallback = source._displayedFallback;
-        _borrowedSource = bitmap;
         _coverLoader.PreferCurrentSource ??= PreferCurrentSource;
         SetSource(bitmap);
+        _borrowedSource = bitmap;
         UpdateArtworkColor(source.ArtworkColor);
     }
 

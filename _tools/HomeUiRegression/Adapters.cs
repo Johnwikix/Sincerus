@@ -59,7 +59,18 @@ namespace WinUIMusicPlayer.Model
         public static bool IsJapanesePronunciationEnabled => true;
         public static bool IsKoreanPronunciationEnabled => true;
         public static string[] ArtistSplitters { get; } = [";", "/"];
-        public static string MusicCoverCache { get; set; } = Path.Combine(AppContext.BaseDirectory, "covers");
+        private static long _cacheRevision;
+        internal static long CacheRevision => System.Threading.Interlocked.Read(ref _cacheRevision);
+        public static string MusicCoverCache
+        {
+            get => field;
+            set
+            {
+                if (string.Equals(field, value, StringComparison.OrdinalIgnoreCase)) return;
+                field = value;
+                System.Threading.Interlocked.Increment(ref _cacheRevision);
+            }
+        } = Path.Combine(AppContext.BaseDirectory, "covers");
     }
 }
 namespace WinUIMusicPlayer.Utils
@@ -145,7 +156,7 @@ namespace WinUIMusicPlayer.Utils
         internal static Task<string?> ValidateOnlineCoverKeyAsync(CoverRequest request, CancellationToken token) =>
             Task.FromResult<string?>(null);
 
-        internal static Task<CoverData?> ReadOnlineCoverAsync(CoverRequest request, int decodeSize, CancellationToken token) =>
+        internal static Task<CoverData?> ReadOnlineCoverAsync(CoverRequest request, int decodeSize, string cacheRoot, long cacheRevision, CancellationToken token) =>
             ReadCoverAsync(request, token);
 
         internal static async Task<CoverData?> ReadCoverAsync(CoverRequest request, CancellationToken token)

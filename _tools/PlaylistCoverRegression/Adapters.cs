@@ -163,7 +163,18 @@ namespace WinUIMusicPlayer.Utils
 {
     public static class AppSettings
     {
-        public static string MusicCoverCache { get; set; } = "";
+        private static long _cacheRevision;
+        internal static long CacheRevision => Interlocked.Read(ref _cacheRevision);
+        public static string MusicCoverCache
+        {
+            get => field;
+            set
+            {
+                if (string.Equals(field, value, StringComparison.OrdinalIgnoreCase)) return;
+                field = value;
+                Interlocked.Increment(ref _cacheRevision);
+            }
+        } = "";
     }
 
     public static class ToolUtils
@@ -174,7 +185,7 @@ namespace WinUIMusicPlayer.Utils
         internal static Task<string?> ValidateOnlineCoverKeyAsync(CoverRequest request, CancellationToken token) =>
             Task.FromResult<string?>(null);
 
-        internal static Task<CoverData?> ReadOnlineCoverAsync(CoverRequest request, int decodeSize, CancellationToken token) =>
+        internal static Task<CoverData?> ReadOnlineCoverAsync(CoverRequest request, int decodeSize, string cacheRoot, long cacheRevision, CancellationToken token) =>
             ReadCoverAsync(request, token);
 
         internal static async Task<CoverData?> ReadCoverAsync(CoverRequest request, CancellationToken token)

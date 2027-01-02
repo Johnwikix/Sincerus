@@ -32,6 +32,7 @@ public sealed partial class DownloadBadge : UserControl
     private bool _hasReceipt;
     private int _revision;
     private int _checkingReceipt = -1;
+    private CancellationTokenSource? _refreshCts;
 
     public DownloadBadge()
     {
@@ -42,9 +43,20 @@ public sealed partial class DownloadBadge : UserControl
         Unloaded += (_, _) => { if (!IsLoaded) Detach(); };
     }
 
+    private void CancelRefresh()
+    {
+        var cts = _refreshCts;
+        _refreshCts = null;
+        if (cts is null) return;
+        try { cts.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
     private void Detach()
     {
         _revision++;
+        _checkingReceipt = -1;
+        CancelRefresh();
         if (_library != null)
         {
             if (_sources != null) _sources.SourcesReloaded -= BindTrack;
@@ -85,6 +97,7 @@ public sealed partial class DownloadBadge : UserControl
         if (music.IsFavoriteUnknown)
         {
             ++_revision;
+            CancelRefresh();
             SetDownloaded(false);
         }
         else _ = RefreshAsync(_library, music, ++_revision);
@@ -104,9 +117,12 @@ public sealed partial class DownloadBadge : UserControl
 
     private async Task RefreshAsync(WebDavLibraryService library, Music music, int revision)
     {
+        CancelRefresh();
+        using var refreshCts = CancellationTokenSource.CreateLinkedTokenSource(library.StoppingToken);
+        _refreshCts = refreshCts;
+        var token = refreshCts.Token;
         try
         {
-            var token = library.StoppingToken;
             // Repeater recycling can rebind the control before either asynchronous check completes.
             _checkingReceipt = revision;
             var existingStore = _store;
@@ -138,23 +154,28 @@ public sealed partial class DownloadBadge : UserControl
                     if (local.IsPlayable && !string.IsNullOrEmpty(local.Path))
                         candidates[count++] = (local, local.Path);
                 }
-                if (count > 0)
+                int startIndex = 0;
+                while (startIndex < count)
                 {
-                    var matched = await Task.Run(() =>
+                    int scanStart = startIndex;
+                    int foundIndex = await Task.Run(() =>
                     {
-                        for (int i = 0; i < count; i++)
+                        for (int i = scanStart; i < count; i++)
                         {
                             token.ThrowIfCancellationRequested();
-                            if (File.Exists(candidates[i].Path)) return candidates[i];
+                            if (File.Exists(candidates[i].Path)) return i;
                         }
-                        return default((Music? Local, string? Path));
+                        return -1;
                     }, token);
                     if (revision != _revision || token.IsCancellationRequested) return;
-                    if (matched.Local is { IsPlayable: true } found && found.Path == matched.Path)
+                    if (foundIndex < 0) break;
+                    var candidate = candidates[foundIndex];
+                    if (candidate.Local.IsPlayable && string.Equals(candidate.Local.Path, candidate.Path, StringComparison.Ordinal))
                     {
-                        SetDownloaded(true, found);
+                        SetDownloaded(true, candidate.Local);
                         return;
                     }
+                    startIndex = foundIndex + 1;
                 }
             }
             SetDownloaded(false);
@@ -167,6 +188,10 @@ public sealed partial class DownloadBadge : UserControl
             SetDownloaded(false);
             if (ex is not OperationCanceledException)
                 System.Diagnostics.Trace.TraceWarning("Download status unavailable ({0}).", ex.GetType().Name);
+        }
+        finally
+        {
+            if (ReferenceEquals(_refreshCts, refreshCts)) _refreshCts = null;
         }
     }
 

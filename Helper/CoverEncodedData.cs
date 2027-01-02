@@ -11,7 +11,9 @@ namespace WinUIMusicPlayer.Helper;
 
 internal static class CoverEncodedData
 {
-    internal static async Task<byte[]?> ReadFileAsync(string path, CancellationToken token, bool allowEmpty = false)
+    internal const int OnlineCatalogCoverLimit = 8 * 1024 * 1024;
+
+    internal static async Task<byte[]?> ReadFileAsync(string path, CancellationToken token, bool allowEmpty = false, int maxBytes = 0)
     {
         if (string.IsNullOrEmpty(path)) return null;
         try
@@ -20,7 +22,7 @@ internal static class CoverEncodedData
                 1, FileOptions.Asynchronous);
             long size = file.Length;
             if (size == 0 && allowEmpty) return [];
-            if (!CoverImageLimits.IsEncodedSizeSupported(size)) return null;
+            if (!CoverImageLimits.IsEncodedSizeSupported(size) || (maxBytes > 0 && size > maxBytes)) return null;
             var bytes = GC.AllocateUninitializedArray<byte>((int)size);
             await file.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
             return bytes;

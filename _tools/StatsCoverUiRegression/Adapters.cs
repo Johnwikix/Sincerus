@@ -74,7 +74,7 @@ namespace WinUIMusicPlayer.Services
     {
         public readonly System.Collections.Concurrent.ConcurrentDictionary<int, (byte[] Bytes, bool CanMatch)> Covers = new();
         internal Func<CoverRequest, CancellationToken, Task<string?>>? TestValidateOnlineKey;
-        internal Func<CoverRequest, int, CancellationToken, Task<CoverData?>>? TestOnlineRead;
+        internal Func<CoverRequest, int, string, long, CancellationToken, Task<CoverData?>>? TestOnlineRead;
 
         internal Task<byte[]> ReadCachedOnlineCoverAsync(CoverRequest request, CancellationToken token) =>
             Task.FromResult(Array.Empty<byte>());
@@ -82,8 +82,8 @@ namespace WinUIMusicPlayer.Services
         internal Task<string?> ValidateOnlineCoverKeyAsync(CoverRequest request, CancellationToken token) =>
             TestValidateOnlineKey is { } validate ? validate(request, token) : Task.FromResult<string?>(null);
 
-        internal Task<CoverData?> ReadOnlineCoverForQueueAsync(CoverRequest request, int decodeSize, CancellationToken token) =>
-            TestOnlineRead is { } read ? read(request, decodeSize, token) : Utils.ToolUtils.ReadCoverAsync(request, token);
+        internal Task<CoverData?> ReadOnlineCoverForQueueAsync(CoverRequest request, int decodeSize, string cacheRoot, long cacheRevision, CancellationToken token) =>
+            TestOnlineRead is { } read ? read(request, decodeSize, cacheRoot, cacheRevision, token) : Utils.ToolUtils.ReadCoverAsync(request, token);
 
         internal async Task<(byte[] Bytes, bool CanMatch)> ReadCoverResultAsync(CoverRequest music, CancellationToken token)
         {
@@ -125,7 +125,18 @@ namespace WinUIMusicPlayer.Utils
 {
     public static class AppSettings
     {
-        public static string MusicCoverCache { get; set; } = "";
+        private static long _cacheRevision;
+        internal static long CacheRevision => Interlocked.Read(ref _cacheRevision);
+        public static string MusicCoverCache
+        {
+            get => field;
+            set
+            {
+                if (string.Equals(field, value, StringComparison.OrdinalIgnoreCase)) return;
+                field = value;
+                Interlocked.Increment(ref _cacheRevision);
+            }
+        } = "";
         public static bool IsAutoCoverEnabled { get; set; }
     }
     public static class CjkStringComparer

@@ -45,12 +45,14 @@ internal static class PlaybackCoverCache
         }
     }
 
-    internal static bool TryPublish(string temporary, string path, int generation, CancellationToken token = default)
+    internal static bool TryPublish(string temporary, string path, int generation, CancellationToken token = default,
+        Func<bool>? canPublish = null)
     {
         lock (Publication)
         {
             token.ThrowIfCancellationRequested();
-            if (_clearing != 0 || generation != _generation) return false;
+            if (_clearing != 0 || generation != _generation || !IsSafeDestination(path) || canPublish?.Invoke() == false)
+                return false;
             var listener = Published;
             // Read the complete temporary file's metadata before moving it to the final path.
             var file = listener is not null ? new FileInfo(temporary) : null;
@@ -58,6 +60,20 @@ internal static class PlaybackCoverCache
             DateTime written = file?.LastWriteTimeUtc ?? default;
             File.Move(temporary, path, overwrite: true);
             listener?.Invoke(new(path, length, written, generation));
+        }
+        return true;
+    }
+
+    private static bool IsSafeDestination(string path)
+    {
+        var existing = new FileInfo(path);
+        if (existing.Exists && (existing.Attributes & FileAttributes.ReparsePoint) != 0)
+            return false;
+        if (Path.GetDirectoryName(path) is { } directory)
+        {
+            var leaf = new DirectoryInfo(directory);
+            if (leaf.Exists && (leaf.Attributes & FileAttributes.ReparsePoint) != 0)
+                return false;
         }
         return true;
     }
@@ -124,30 +140,34 @@ internal static class PlaybackCoverCache
     }
 
     public static async Task StoreAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken token,
-        int? generation = null)
+        int? generation = null, Func<bool>? canPublish = null)
     {
         token.ThrowIfCancellationRequested();
         int expectedGeneration = generation ?? Generation;
-        if (path.Length == 0 || IsClearing || expectedGeneration != Generation) return;
+        if (path.Length == 0 || IsClearing || expectedGeneration != Generation || canPublish?.Invoke() == false) return;
         path = Path.GetFullPath(path);
+        if (!IsSafeDestination(path)) return;
         var writer = WriterFor(path);
         await writer.WaitAsync(token).ConfigureAwait(false);
         try
         {
             // 释放分片可能先于异步取消完成，旧代返回前仍需检查取消。
             token.ThrowIfCancellationRequested();
-            if (IsClearing || expectedGeneration != Generation) return;
+            if (IsClearing || expectedGeneration != Generation || !IsSafeDestination(path) || canPublish?.Invoke() == false) return;
             bool unchanged = await HasSameContentAsync(path, bytes, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (unchanged || IsClearing || expectedGeneration != Generation) return;
-            await WriteAndPublishAsync(path, bytes, expectedGeneration, token).ConfigureAwait(false);
+            if (unchanged || IsClearing || expectedGeneration != Generation || !IsSafeDestination(path) || canPublish?.Invoke() == false) return;
+            await WriteAndPublishAsync(path, bytes, expectedGeneration, canPublish, token).ConfigureAwait(false);
         }
         finally { writer.Release(); }
     }
 
-    private static async Task WriteAndPublishAsync(string path, ReadOnlyMemory<byte> bytes, int expectedGeneration, CancellationToken token)
+    private static async Task WriteAndPublishAsync(string path, ReadOnlyMemory<byte> bytes, int expectedGeneration,
+        Func<bool>? canPublish, CancellationToken token)
     {
+        if (!IsSafeDestination(path) || canPublish?.Invoke() == false) return;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (!IsSafeDestination(path) || canPublish?.Invoke() == false) return;
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".part";
         try
         {
@@ -157,7 +177,7 @@ internal static class PlaybackCoverCache
             {
                 await file.WriteAsync(bytes, token).ConfigureAwait(false);
             }
-            TryPublish(temporary, path, expectedGeneration, token);
+            TryPublish(temporary, path, expectedGeneration, token, canPublish);
         }
         finally
         {
