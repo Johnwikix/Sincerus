@@ -91,7 +91,7 @@ Microsoft Store 版提供全功能免费试用，时长与价格以商店页面�
 
 - **在线发现与音乐来源插件**
   - 支持单一来源定制首页、搜索与详情，默认使用播放器布局。可从发现页的四格按钮启用，右键可关闭所有来源布局。
-  - [安装、布局协议与兼容说明](docs/MusicSourcePluginGuide.md) · [塞壬唱片（Monster Siren）播放源](https://github.com/Johnwikix/SincerusSiren) · [LX · 酷我音乐播放源](https://github.com/Johnwikix/SincerusLX) · [OpenList 曲库示例](docs/SourcePluginSamples/openlist/)
+  - [安装、布局协议与兼容说明](docs/MusicSourcePluginGuide.md) · [塞壬唱片（Monster Siren）播放源](https://github.com/Johnwikix/SincerusSiren) · [LX音乐播放源](https://github.com/Johnwikix/SincerusLX) · [OpenList 曲库示例](docs/SourcePluginSamples/openlist/)
 
 - 💿 **CUE 整轨专辑**
   - 本地 CUE 专辑按轨序入库，支持分轨播放、定位、标签与歌词管理，并读取同目录封面
