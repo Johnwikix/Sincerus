@@ -9,7 +9,7 @@ Sincerus 支持以「文件夹即插件」的方式扩展网络音乐来源，�
 3. 官方参考示例与独立社区来源仓库见：
    - 网盘/目录树（`tree`）：[`docs/SourcePluginSamples/openlist/`](./SourcePluginSamples/openlist/)
    - [塞壬唱片（SincerusSiren）](https://github.com/Johnwikix/SincerusSiren)（`ondemand`，包 v3 + UI v1）：官方公开曲库浏览、搜索、联想、无损 WAV / MP3 播放、同步歌词、原文件下载与本地曲库时长匹配。
-   - [LX · 酷我音乐（SincerusLX）](https://github.com/Johnwikix/SincerusLX)（`ondemand`，包 v3 + UI v1）：六个首页分区、排行榜、四类检索与联想、分页、三类集合详情与 `ui.json` 自定义布局。普通 LX 脚本单独导入时没有这些目录和布局能力。
+   - [LX音乐（SincerusLX）](https://github.com/Johnwikix/SincerusLX)（`ondemand`，包 v3 + UI v1）：六个首页分区、排行榜、四类检索与联想、分页、三类集合详情与 `ui.json` 自定义布局。普通 LX 脚本单独导入时没有这些目录和布局能力。
 
 升级时请在 `文档\OriginalSoundPlayer\Plugins\Sources` 安装当前清单格式的完整插件。播放器只监听这个目录。旧清单需按来源类型重新核对必需导出、权限和最低宿主版本。
 
