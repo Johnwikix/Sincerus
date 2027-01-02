@@ -2,6 +2,7 @@ using AnimatedWin2dControls.Impressionist;
 using System;
 using System.Buffers;
 using System.IO;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Graphics.Imaging;
@@ -71,6 +72,40 @@ internal static class CoverEncodedData
             ((uint)ex.HResult & 0xffffff00u) == 0x88982f00u)
         {
             return false;
+        }
+    }
+
+    internal static async Task<(int Width, int Height, byte[] Bytes)?> DecodeAsync(byte[] bytes, int size, CancellationToken token)
+    {
+        if (!CoverImageLimits.IsEncodedSizeSupported(bytes.Length)) return null;
+        try
+        {
+            using var input = new MemoryStream(bytes, writable: false);
+            using var stream = input.AsRandomAccessStream();
+            var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(token).ConfigureAwait(false);
+            uint width = decoder.PixelWidth;
+            uint height = decoder.PixelHeight;
+            if (!CoverImageLimits.IsSourceSizeSupported(width, height)) return null;
+            var (scaledWidth, scaledHeight) = CoverImageLimits.LimitSize(width, height, (uint)size, (uint)size);
+            using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+                new BitmapTransform
+                {
+                    ScaledWidth = scaledWidth,
+                    ScaledHeight = scaledHeight,
+                    InterpolationMode = BitmapInterpolationMode.Fant
+                },
+                ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb).AsTask(token).ConfigureAwait(false);
+            width = (uint)bitmap.PixelWidth;
+            height = (uint)bitmap.PixelHeight;
+            if (width == 0 || height == 0 || width > size || height > size) return null;
+            var pixels = GC.AllocateUninitializedArray<byte>(checked((int)(width * height * 4)));
+            bitmap.CopyToBuffer(pixels.AsBuffer());
+            return ((int)width, (int)height, pixels);
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException ||
+            ((uint)ex.HResult & 0xffffff00u) == 0x88982f00u)
+        {
+            return null;
         }
     }
 }

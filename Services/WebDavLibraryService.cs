@@ -417,6 +417,104 @@ public sealed partial class WebDavLibraryService
     internal async Task<byte[]> ReadCachedOnlineCoverAsync(CoverRequest request, CancellationToken token) =>
         (await ReadCoverCoreAsync(request, token, cachedOnlineOnly: true).ConfigureAwait(false)).Bytes;
 
+    // Returns the authorized canonical online cover key, "" when an online track is unauthorized/disabled,
+    // or null when the request does not belong to an ephemeral online track.
+    internal async Task<string?> ValidateOnlineCoverKeyAsync(CoverRequest request, CancellationToken token)
+    {
+        if (request.Id > 0 || request.Music.OnlineTrack is not { } onlineTrack) return null;
+        if (!request.IsCurrent() || onlineTrack.SourceId <= 0 || onlineTrack.SourceId != request.SourceId ||
+            string.IsNullOrWhiteSpace(onlineTrack.CoverId) || string.IsNullOrWhiteSpace(request.ImageHash))
+            return "";
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, token);
+        try
+        {
+            var onlineSource = await database.GetRemoteSourceAsync(onlineTrack.SourceId).ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
+            if (onlineSource is not { Enabled: true } ||
+                !onlineTrack.ProviderId.Equals(onlineSource.EffectiveProviderId, StringComparison.OrdinalIgnoreCase))
+                return "";
+            var descriptor = GetProviderDescriptor(onlineSource);
+            string key = OnlineCoverIdentity.Capture(onlineSource, descriptor, onlineTrack.CoverId);
+            if (descriptor?.Capabilities.Covers != true || !OnlineCoverIdentity.Matches(request.ImageHash, key) ||
+                !OnlineTrackAuthorization.Matches(request.Music, onlineSource, descriptor))
+                return "";
+            return request.IsCurrent() ? key : "";
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested && !token.IsCancellationRequested)
+        {
+            return "";
+        }
+    }
+
+    internal async Task<CoverData?> ReadOnlineCoverForQueueAsync(CoverRequest request, int decodeSize, CancellationToken token)
+    {
+        int generation = PlaybackCoverCache.Generation;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, token);
+        await _coverSlot.WaitAsync(linked.Token).ConfigureAwait(false);
+        try
+        {
+            if (!request.IsCurrent()) return null;
+            if (request.Id > 0 || request.Music.OnlineTrack is not { } onlineTrack)
+            {
+                var fallback = await ReadCoverCoreAfterLockAsync(request, linked, cachedOnlineOnly: false, generation).ConfigureAwait(false);
+                return request.IsCurrent() ? new CoverData(fallback.Bytes, request) : null;
+            }
+            if (onlineTrack.SourceId <= 0 || onlineTrack.SourceId != request.SourceId ||
+                string.IsNullOrWhiteSpace(onlineTrack.CoverId) || string.IsNullOrWhiteSpace(request.ImageHash))
+                return request.IsCurrent() ? new CoverData([], request) : null;
+
+            var onlineSource = await database.GetRemoteSourceAsync(onlineTrack.SourceId).ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
+            if (onlineSource is not { Enabled: true } ||
+                !onlineTrack.ProviderId.Equals(onlineSource.EffectiveProviderId, StringComparison.OrdinalIgnoreCase))
+                return request.IsCurrent() ? new CoverData([], request) : null;
+            var descriptor = GetProviderDescriptor(onlineSource);
+            string key = OnlineCoverIdentity.Capture(onlineSource, descriptor, onlineTrack.CoverId);
+            if (descriptor?.Capabilities.Covers != true || !OnlineCoverIdentity.Matches(request.ImageHash, key) ||
+                !OnlineTrackAuthorization.Matches(request.Music, onlineSource, descriptor))
+                return request.IsCurrent() ? new CoverData([], request) : null;
+
+            string onlineFile = WebDavCachePaths.Cover(AppSettings.MusicCoverCache, key);
+            if (onlineFile.Length > 0 &&
+                await CoverEncodedData.ReadFileAsync(onlineFile, linked.Token).ConfigureAwait(false) is
+                    { Length: > 0 and <= CatalogCoverLimit } cachedOnline)
+            {
+                return await StillCurrentAsync().ConfigureAwait(false)
+                    ? new CoverData(cachedOnline, request) { OnlineCoverKey = key }
+                    : request.IsCurrent() ? new CoverData([], request) : null;
+            }
+            if (IsSourceOffline(onlineSource.Id))
+                return request.IsCurrent() ? new CoverData([], request) : null;
+
+            var (onlineBytes, decoded) = await ReadOnDemandCoverAsync(onlineSource, onlineTrack.CoverId,
+                onlineTrack.ExternalId, decodeSize, linked.Token).ConfigureAwait(false);
+            if (onlineBytes.Length == 0 || !await StillCurrentAsync().ConfigureAwait(false))
+                return request.IsCurrent() ? new CoverData([], request) : null;
+            if (onlineFile.Length != 0)
+            {
+                try { await PlaybackCoverCache.StoreAsync(onlineFile, onlineBytes, linked.Token, generation).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { logger.LogWarning(ex, "写入在线封面缓存失败"); }
+            }
+            return await StillCurrentAsync().ConfigureAwait(false)
+                ? new CoverData(onlineBytes, request) { DecodedPixels = decoded, OnlineCoverKey = key }
+                : request.IsCurrent() ? new CoverData([], request) : null;
+
+            async Task<bool> StillCurrentAsync()
+            {
+                var current = await database.GetRemoteSourceAsync(onlineSource.Id).ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
+                return current is { Enabled: true } && request.IsCurrent() &&
+                    SamePluginAccount(onlineSource, current) && ReferenceEquals(descriptor, GetProviderDescriptor(current));
+            }
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested && !token.IsCancellationRequested)
+        { return request.IsCurrent() ? new CoverData([], request) : null; }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException)
+        { return request.IsCurrent() ? new CoverData([], request) : null; }
+        finally { _coverSlot.Release(); }
+    }
+
     private async Task<(byte[] Bytes, bool CanMatch)> ReadCoverCoreAsync(CoverRequest request, CancellationToken token,
         bool cachedOnlineOnly)
     {
@@ -425,6 +523,18 @@ public sealed partial class WebDavLibraryService
         var slot = cachedOnlineOnly ? _cachedOnlineCoverSlot : _coverSlot;
         await slot.WaitAsync(linked.Token).ConfigureAwait(false);
         try
+        {
+            return await ReadCoverCoreAfterLockAsync(request, linked, cachedOnlineOnly, generation).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested && !token.IsCancellationRequested)
+        { return ([], false); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException) { return ([], false); }
+        finally { slot.Release(); }
+    }
+
+    private async Task<(byte[] Bytes, bool CanMatch)> ReadCoverCoreAfterLockAsync(CoverRequest request,
+        CancellationTokenSource linked, bool cachedOnlineOnly, int generation)
+    {
         {
             if (!request.IsCurrent()) return ([], false);
             if (request.Id <= 0 && request.Music.OnlineTrack is { } onlineTrack)
@@ -508,10 +618,6 @@ public sealed partial class WebDavLibraryService
             { logger.LogWarning(ex, "写入 WebDAV 封面缓存失败"); }
             return (bytes, false);
         }
-        catch (OperationCanceledException) when (_stop.IsCancellationRequested && !token.IsCancellationRequested)
-        { return ([], false); }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException) { return ([], false); }
-        finally { slot.Release(); }
     }
 
     private static bool IsOwnedCoverDirectory(DirectoryInfo folder) =>
@@ -526,6 +632,17 @@ public sealed partial class WebDavLibraryService
         IsDisplayCoverCacheFile(path) || path.EndsWith("_raw.bin", StringComparison.OrdinalIgnoreCase) &&
         WebDavCachePaths.IsCoverKey(path[..^"_raw.bin".Length]);
 
+    private static bool IsOnlineThumbnailCacheFile(string name)
+    {
+        if (!name.EndsWith(".bmp", StringComparison.OrdinalIgnoreCase)) return false;
+        var stem = name.AsSpan(0, name.Length - ".bmp".Length);
+        int separator = stem.LastIndexOf('_');
+        return separator > 0 && stem[(separator + 1)..].Length is >= 1 and <= 4 &&
+            int.TryParse(stem[(separator + 1)..], System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out _) &&
+            WebDavCachePaths.IsCoverKey(stem[..separator].ToString());
+    }
+
     /// <summary>与原图读写互斥，只清封面，不影响音频租约。</summary>
     public async Task ClearCoverCacheAsync(string cacheRoot)
     {
@@ -537,14 +654,28 @@ public sealed partial class WebDavLibraryService
             await Task.Run(() =>
             {
                 string folder = WebDavCachePaths.Covers(cacheRoot);
-                if (!IsOwnedCoverDirectory(new DirectoryInfo(folder))) return;
-                foreach (string file in Directory.EnumerateFiles(folder))
+                if (IsOwnedCoverDirectory(new DirectoryInfo(folder)))
                 {
-                    if (!IsCoverCacheFile(Path.GetFileName(file))) continue;
-                    _stop.Token.ThrowIfCancellationRequested();
-                    try { File.Delete(file); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    { logger.LogWarning(ex, "清理 WebDAV 封面缓存失败"); }
+                    foreach (string file in Directory.EnumerateFiles(folder))
+                    {
+                        if (!IsCoverCacheFile(Path.GetFileName(file))) continue;
+                        _stop.Token.ThrowIfCancellationRequested();
+                        try { File.Delete(file); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        { logger.LogWarning(ex, "清理 WebDAV 封面缓存失败"); }
+                    }
+                }
+                string onlineThumbnails = WebDavCachePaths.OnlineThumbnails(cacheRoot);
+                if (IsOwnedCoverDirectory(new DirectoryInfo(onlineThumbnails)))
+                {
+                    foreach (string file in Directory.EnumerateFiles(onlineThumbnails))
+                    {
+                        if (!IsOnlineThumbnailCacheFile(Path.GetFileName(file))) continue;
+                        _stop.Token.ThrowIfCancellationRequested();
+                        try { File.Delete(file); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        { logger.LogWarning(ex, "清理在线封面缩略图缓存失败"); }
+                    }
                 }
             }, _stop.Token).ConfigureAwait(false);
         }

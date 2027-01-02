@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Linq;
 using Windows.Foundation;
 using WinUIMusicPlayer.Services.SourcePlugins;
+using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View.Controls;
 using WinUIMusicPlayer.ViewModel.Pages;
 using LayoutSearch = WinUIMusicPlayer.Services.SourcePlugins.DiscoverSearchBox;
@@ -146,6 +147,7 @@ public sealed partial class DiscoverPage
         SetInlineSearch(false);
         ReleaseHost(CustomLayout);
         ReleaseHost(CustomDetailLayout);
+        LibraryCoverScope.Find(this)?.ClearBitmaps();
         if (_active) RestorePins();
         _layoutView = null;
         _layoutSource = null;

@@ -142,6 +142,12 @@ namespace WinUIMusicPlayer.Utils
         internal static Task<byte[]> ReadCachedOnlineCoverAsync(CoverRequest request, CancellationToken token) =>
             Task.FromResult(Array.Empty<byte>());
 
+        internal static Task<string?> ValidateOnlineCoverKeyAsync(CoverRequest request, CancellationToken token) =>
+            Task.FromResult<string?>(null);
+
+        internal static Task<CoverData?> ReadOnlineCoverAsync(CoverRequest request, int decodeSize, CancellationToken token) =>
+            ReadCoverAsync(request, token);
+
         internal static async Task<CoverData?> ReadCoverAsync(CoverRequest request, CancellationToken token)
         {
             var bytes = await GetRawImage(request.Music, cancellationToken: token);

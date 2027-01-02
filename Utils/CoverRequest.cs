@@ -55,4 +55,8 @@ internal readonly record struct CoverRequest(
         nameof(Music.Extension) or nameof(Music.Title) or nameof(Music.Author) or nameof(Music.Album);
 }
 
-internal readonly record struct CoverData(byte[] Bytes, CoverRequest Version);
+internal readonly record struct CoverData(byte[] Bytes, CoverRequest Version)
+{
+    internal (int Width, int Height, byte[] Bytes)? DecodedPixels { get; init; }
+    internal string? OnlineCoverKey { get; init; }
+}

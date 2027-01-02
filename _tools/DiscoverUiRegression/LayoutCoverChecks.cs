@@ -58,6 +58,17 @@ internal sealed partial class TestApp
         return result.Bytes;
     }
 
+    private static async Task<string?> ValidateGalleryKeyAsync(Music music)
+    {
+        Type library = typeof(WebDavLibraryService);
+        var requestType = library.Assembly.GetType("WinUIMusicPlayer.Utils.CoverRequest", true)!;
+        object request = requestType.GetMethod("Capture", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [music])!;
+        var validate = library.GetMethod("ValidateOnlineCoverKeyAsync", BindingFlags.Instance | BindingFlags.NonPublic,
+            null, [requestType, typeof(CancellationToken)], null)!;
+        return await (Task<string?>)validate.Invoke(Host.GetService(library), [request, CancellationToken.None])!;
+    }
+
     private static async Task CheckGalleryCoversAsync()
     {
         Music a = GalleryMusic(SourceA, 0), b = GalleryMusic(SourceB, 0);
@@ -65,15 +76,20 @@ internal sealed partial class TestApp
         byte[] second = await ReadGalleryCoverAsync(b);
         Check(a.ImageHash != b.ImageHash && first.Length > 0 && second.Length > 0 && !first.SequenceEqual(second),
             "D03 identical cover IDs on two accounts read distinct cached PNGs");
+        Check(await ValidateGalleryKeyAsync(a) == a.ImageHash && await ValidateGalleryKeyAsync(b) == b.ImageHash,
+            "D03 authorized online keys validate for both accounts");
         int misses = Calls.Count("miss");
         await Store.ExecuteAsync("UPDATE WebDavSource SET ApprovedPermissionsHash='' WHERE Id=?", SourceB.Id);
-        Check((await ReadGalleryCoverAsync(b)).Length == 0, "D03 unapproved v3 rejects warm raw bytes");
+        Check((await ReadGalleryCoverAsync(b)).Length == 0 && await ValidateGalleryKeyAsync(b) == "",
+            "D03 unapproved v3 rejects warm raw bytes and cached online thumbnails");
         await Store.ExecuteAsync("UPDATE WebDavSource SET ApprovedPermissionsHash=?, UserName='changed' WHERE Id=?",
             SourceB.ApprovedPermissionsHash, SourceB.Id);
-        Check((await ReadGalleryCoverAsync(b)).Length == 0, "D03 changed account rejects prior image even at same revision");
+        Check((await ReadGalleryCoverAsync(b)).Length == 0 && await ValidateGalleryKeyAsync(b) == "",
+            "D03 changed account rejects prior image even at same revision");
         await Store.ExecuteAsync("UPDATE WebDavSource SET UserName=?, ConfigurationRevision=ConfigurationRevision+1 WHERE Id=?",
             SourceB.UserName, SourceB.Id);
-        Check((await ReadGalleryCoverAsync(b)).Length == 0 && Calls.Count("miss") == misses &&
-            (await ReadGalleryCoverAsync(a)).SequenceEqual(first), "D03 changed revision rejects stale image before JS, sibling stays readable");
+        Check((await ReadGalleryCoverAsync(b)).Length == 0 && await ValidateGalleryKeyAsync(b) == "" && Calls.Count("miss") == misses &&
+            (await ReadGalleryCoverAsync(a)).SequenceEqual(first) && await ValidateGalleryKeyAsync(a) == a.ImageHash,
+            "D03 changed revision rejects stale image before JS, sibling stays readable");
     }
 }

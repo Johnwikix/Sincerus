@@ -109,17 +109,13 @@ public sealed partial class DownloadBadge : UserControl
             var token = library.StoppingToken;
             // Repeater recycling can rebind the control before either asynchronous check completes.
             _checkingReceipt = revision;
-            var store = _store;
-            if (store == null && MusicDownloadService.IsCandidate(music))
-                store = await library.FindDownloadAsync(music, token);
+            var existingStore = _store;
+            bool isCandidate = existingStore == null && MusicDownloadService.IsCandidate(music);
+            var (store, exists) = existingStore != null || isCandidate
+                ? await CheckReceiptAsync(library, music, existingStore, isCandidate, token)
+                : (null, false);
             if (revision != _revision || token.IsCancellationRequested) return;
             _store = store;
-            bool exists = store != null && await Task.Run(() =>
-            {
-                using var file = store.TryOpen();
-                return file != null;
-            }, token);
-            if (revision != _revision || token.IsCancellationRequested) return;
             if (exists && !_hasReceipt && store?.Origin != null)
                 App.Services?.GetService<DownloadLinkService>()?.Observe(store);
             _hasReceipt = exists;
@@ -132,16 +128,33 @@ public sealed partial class DownloadBadge : UserControl
 
             var versions = await resolver.FindAsync(music, forPlayback: false, token);
             if (revision != _revision || token.IsCancellationRequested) return;
-            if (versions != null)
+            if (versions is { Count: > 0 })
             {
-                foreach (var local in versions)
+                var candidates = new (Music Local, string Path)[versions.Count];
+                int count = 0;
+                for (int i = 0; i < versions.Count; i++)
                 {
-                    string path = local.Path;
-                    bool available = await Task.Run(() => File.Exists(path), token);
+                    var local = versions[i];
+                    if (local.IsPlayable && !string.IsNullOrEmpty(local.Path))
+                        candidates[count++] = (local, local.Path);
+                }
+                if (count > 0)
+                {
+                    var matched = await Task.Run(() =>
+                    {
+                        for (int i = 0; i < count; i++)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            if (File.Exists(candidates[i].Path)) return candidates[i];
+                        }
+                        return default((Music? Local, string? Path));
+                    }, token);
                     if (revision != _revision || token.IsCancellationRequested) return;
-                    if (!available || !local.IsPlayable || local.Path != path) continue;
-                    SetDownloaded(true, local);
-                    return;
+                    if (matched.Local is { IsPlayable: true } found && found.Path == matched.Path)
+                    {
+                        SetDownloaded(true, found);
+                        return;
+                    }
                 }
             }
             SetDownloaded(false);
@@ -157,13 +170,25 @@ public sealed partial class DownloadBadge : UserControl
         }
     }
 
+    private static Task<(PluginDownloadStore? Store, bool Exists)> CheckReceiptAsync(
+        WebDavLibraryService library, Music music, PluginDownloadStore? existing, bool isCandidate, CancellationToken token) =>
+        Task.Run(async () =>
+        {
+            var store = existing;
+            if (store == null && isCandidate)
+                store = await library.FindDownloadAsync(music, token).ConfigureAwait(false);
+            if (store == null || token.IsCancellationRequested) return (store, false);
+            using var file = store.TryOpen();
+            return (store, file != null);
+        }, token);
+
     private void SetDownloaded(bool downloaded, Music? local = null)
     {
         if (!downloaded)
         {
             if (_window != null) _window.Activated -= Activated;
             _window = null;
-            Visibility = Visibility.Collapsed;
+            if (Visibility != Visibility.Collapsed) Visibility = Visibility.Collapsed;
             return;
         }
         string label = ToolUtils.GetString("MusicDownloaded");

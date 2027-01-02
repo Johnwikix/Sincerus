@@ -9,6 +9,7 @@ using WinUIMusicPlayer.Services;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.Foundation;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Utils;
@@ -102,24 +103,42 @@ namespace WinUIMusicPlayer.View.SubView
             }
 
             Refresh(errorKey);
-            PlaylistDestinationBox.SelectionChanged += (_, _) => Refresh();
-            NameTextBox.TextChanged += (_, _) => Refresh();
-            Opened += (_, _) =>
+            SelectionChangedEventHandler onSelectionChanged = (_, _) => Refresh();
+            TextChangedEventHandler onTextChanged = (_, _) => Refresh();
+            TypedEventHandler<ContentDialog, ContentDialogOpenedEventArgs> onOpened = (_, _) =>
             {
                 Control initial = !writable ? CancelButton : choices.Lists.Count == 0 ? NameTextBox : PlaylistDestinationBox;
                 initial.Focus(FocusState.Keyboard);
             };
+            PlaylistDestinationBox.SelectionChanged += onSelectionChanged;
+            NameTextBox.TextChanged += onTextChanged;
+            Opened += onOpened;
             KeyDown += OnPickerKeyDown;
-            token.ThrowIfCancellationRequested();
-            var dispatcher = DispatcherQueue;
-            var operation = this.ShowThemedAsync(root);
-            using var cancellation = token.Register(() => dispatcher.TryEnqueue(Hide));
-            await operation;
-            token.ThrowIfCancellationRequested();
-            if (!_confirmed) return null;
-            return PlaylistDestinationBox.SelectedIndex == 0
-                ? new(NewName: NameTextBox.Text.Trim())
-                : new(choices.Lists[PlaylistDestinationBox.SelectedIndex - 1].Id);
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                var dispatcher = DispatcherQueue;
+                var operation = this.ShowThemedAsync(root);
+                using var cancellation = token.Register(() => dispatcher.TryEnqueue(Hide));
+                await operation;
+                token.ThrowIfCancellationRequested();
+                if (!_confirmed) return null;
+                return PlaylistDestinationBox.SelectedIndex == 0
+                    ? new(NewName: NameTextBox.Text.Trim())
+                    : new(choices.Lists[PlaylistDestinationBox.SelectedIndex - 1].Id);
+            }
+            finally
+            {
+                // Detach picker delegates so short-lived dialogs do not wait for multi-pass WinRT cycle GC.
+                PlaylistDestinationBox.SelectionChanged -= onSelectionChanged;
+                NameTextBox.TextChanged -= onTextChanged;
+                Opened -= onOpened;
+                KeyDown -= OnPickerKeyDown;
+                ImportM3u8Button.Click -= ImportM3u8Button_Click;
+                OnlinePlaylistButton.Click -= OnlinePlaylistButton_Click;
+                ConfirmButton.Click -= ConfirmButton_Click;
+                CancelButton.Click -= CancelButton_Click;
+            }
         }
 
         private void OnPickerKeyDown(object sender, KeyRoutedEventArgs e)

@@ -70,6 +70,8 @@ internal sealed class CoverScrollViewport
     private readonly TypedEventHandler<ScrollPresenter, object>? _onScrollPresenterChanged;
     private readonly CoverListenerList<Action> _scrollListeners = new();
     private readonly CoverListenerList<Action> _hostListeners = new();
+    private readonly List<Action> _pendingHostListeners = [];
+    private readonly List<Action> _queuedHostListeners = [];
     private readonly List<UIElement> _ancestorElements = new(16);
     private readonly List<CoverVisibilityObserver> _ancestorObservers = new(16);
     private UIElement? _ancestorRoot;
@@ -206,12 +208,14 @@ internal sealed class CoverScrollViewport
         _hostListeners.Add(changed);
         if (wasEmpty) StartHostMonitoring();
         EnsureAncestors(rootContent);
-        ObserveNextLayout(includeHostListeners: true);
+        ObserveHostNextLayout(changed);
     }
 
     internal void ForgetHost(Action changed)
     {
         _hostListeners.Remove(changed);
+        _pendingHostListeners.Remove(changed);
+        _queuedHostListeners.Remove(changed);
         if (!HasAnyListeners) StopAllMonitoring();
     }
 
@@ -247,16 +251,39 @@ internal sealed class CoverScrollViewport
 
     internal void Invalidate(bool includeHostListeners = false)
     {
-        if (includeHostListeners) _hostQueued = true;
+        if (includeHostListeners)
+        {
+            _hostQueued = true;
+            _queuedHostListeners.Clear();
+        }
         if (_queued) return;
         _queued = ClipElement.DispatcherQueue.TryEnqueue(_publish);
-        if (!_queued) _hostQueued = false;
+        if (!_queued)
+        {
+            _hostQueued = false;
+            _queuedHostListeners.Clear();
+        }
     }
 
     internal void ObserveNextLayout(bool includeHostListeners = false)
     {
         if (!HasAnyListeners) return;
-        if (includeHostListeners) _pendingOneShotHostNotify = true;
+        if (includeHostListeners)
+        {
+            _pendingOneShotHostNotify = true;
+            _pendingHostListeners.Clear();
+        }
+        if (_waitingForLayout) return;
+        _waitingForLayout = true;
+        _settleMode = false;
+        ClipElement.LayoutUpdated += _onLayoutUpdated;
+    }
+
+    internal void ObserveHostNextLayout(Action listener)
+    {
+        if (!HasAnyListeners) return;
+        if (!_pendingOneShotHostNotify && !_pendingHostListeners.Contains(listener))
+            _pendingHostListeners.Add(listener);
         if (_waitingForLayout) return;
         _waitingForLayout = true;
         _settleMode = false;
@@ -358,6 +385,7 @@ internal sealed class CoverScrollViewport
         ClearAncestors();
         StopObservingLayout();
         StopSettleTimer();
+        _queuedHostListeners.Clear();
         _lastSettleGeneration = 0;
     }
 
@@ -388,6 +416,7 @@ internal sealed class CoverScrollViewport
     {
         _settleMode = false;
         _pendingOneShotHostNotify = false;
+        _pendingHostListeners.Clear();
         if (!_waitingForLayout) return;
         _waitingForLayout = false;
         ClipElement.LayoutUpdated -= _onLayoutUpdated;
@@ -484,6 +513,15 @@ internal sealed class CoverScrollViewport
         if (!_settleMode)
         {
             bool includeHost = _pendingOneShotHostNotify;
+            if (!includeHost && !_hostQueued && _pendingHostListeners.Count > 0)
+            {
+                for (int i = 0; i < _pendingHostListeners.Count; i++)
+                {
+                    var listener = _pendingHostListeners[i];
+                    if (!_queuedHostListeners.Contains(listener))
+                        _queuedHostListeners.Add(listener);
+                }
+            }
             StopObservingLayout();
             Invalidate(includeHostListeners: includeHost);
             return;
@@ -536,6 +574,14 @@ internal sealed class CoverScrollViewport
     private void Publish()
     {
         bool includeHost = _hostQueued;
+        Action? singleTarget = null;
+        Action[]? targeted = null;
+        if (!includeHost && _queuedHostListeners.Count > 0)
+        {
+            if (_queuedHostListeners.Count == 1) singleTarget = _queuedHostListeners[0];
+            else targeted = _queuedHostListeners.ToArray();
+            _queuedHostListeners.Clear();
+        }
         _queued = false;
         _hostQueued = false;
         long previousId = _currentPublishId;
@@ -547,6 +593,15 @@ internal sealed class CoverScrollViewport
             if (includeHost)
             {
                 foreach (var listener in _hostListeners.Snapshot())
+                    listener();
+            }
+            else if (singleTarget is not null)
+            {
+                singleTarget();
+            }
+            else if (targeted is not null)
+            {
+                foreach (var listener in targeted)
                     listener();
             }
         }

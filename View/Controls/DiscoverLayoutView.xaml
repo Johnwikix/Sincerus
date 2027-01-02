@@ -16,7 +16,7 @@
                         Style="{x:Bind controls:DiscoverItemInput.CoverStyle(Item.IsPlayable)}"
                         IsEnabled="False" CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}">
                         <controls:MusicCoverControl Width="44" Height="44" CornerRadius="4"
-                            Music="{x:Bind Item.PreviewMusic}" />
+                            EnableFadeTransition="True" Music="{x:Bind Item.PreviewMusic}" />
                     </Button>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="LayoutItemTitle" FontWeight="SemiBold" Text="{x:Bind Item.Title}" TextTrimming="CharacterEllipsis" />
@@ -46,7 +46,7 @@
                     Style="{x:Bind controls:DiscoverItemInput.CoverStyle(Item.IsPlayable)}"
                     IsEnabled="False" CommandParameter="{x:Bind Item}" AutomationProperties.Name="{x:Bind Item.ActionLabel}">
                     <controls:MusicCoverControl Width="{x:Bind Size}" Height="{x:Bind Size}"
-                        CornerRadius="8" Music="{x:Bind Item.PreviewMusic}" />
+                        CornerRadius="8" EnableFadeTransition="True" Music="{x:Bind Item.PreviewMusic}" />
                 </Button>
                 <TextBlock x:Name="LayoutItemTitle" FontWeight="SemiBold" Text="{x:Bind Item.Title}" ToolTipService.ToolTip="{x:Bind Item.Title}"
                     MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />

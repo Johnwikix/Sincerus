@@ -1,3 +1,15 @@
+## 2027-01-02 修复首页与发现页封面首次淡入动画，新增在线封面独立缩略图缓存并优化发现页滚动卡顿
+
+- `Helper/FadingCoverPresenter.cs`、`View/Controls/MusicCoverControl.xaml.cs` 在首次加载（`Image.Source == null` 且采用居中裁切）时回退检查父容器有效尺寸，恢复首页卡片/侧边图与发现页封面的首次淡入过渡；`DiscoverLayoutView.xaml`、`DiscoverPage.xaml`、`DiscoverDetailBar.xaml`、`DiscoverPage.Video.cs` 补全 `EnableFadeTransition="True"`，默认模板回收时同步 `SetRealized` 并保留圆角裁切对象至真正卸载。
+- `Services/WebDav/WebDavCachePaths.cs`、`Helper/CoverDiskMaintenance.cs`、`Helper/CoverEncodedData.cs`、`Services/WebDavLibraryService*.cs`、`Utils/CoverRequest.cs`、`Utils/ToolUtils.RemoteCovers.cs`、`Utils/CoverLoadQueue.cs`、`Services/StartupCoordinator.cs` 为在线发现页封面新增独立缩略图缓存目录 `<MusicCoverCache>\WebDav\OnlineThumbnails`、带来源权限校验的独立内存像素缓存与首下即解单次 WIC 解码路径，纳入配额淘汰与手动清空管理，并在音源变更/重载时清理在线内存缓存。
+- `Utils/CoverScrollViewport.cs`、`Utils/LibraryCoverScope.cs`、`Utils/VisibleCoverLoader.cs`、`View/DiscoverPage.xaml.cs`、`View/DiscoverPage.Layout.cs` 将新挂载卡片的宿主可见性检查改为定向单播，启用发现页快速滚动节流、低优先级位图派发、按需边缘色计算与受限 `WriteableBitmap` 复用池（切源/卸布局时立即清空）。
+- `View/Controls/DownloadBadge.cs`、`View/Controls/DiscoverLayoutView.xaml.cs`、`View/SubView/AddPlayListDialog.xaml.cs` 合并下载徽章后台检查并复用自定义布局操作槽按钮，同时在歌单选择弹窗关闭后解绑事件委托避免多轮 WinRT 引用环延迟回收；补充 `HomeUiRegression`、`StatsCoverUiRegression`、`SmtcCoverRegression`、`DiscoverUiRegression` 对应回归用例。
+
+## 2027-01-02 内置 FFmpeg 启用 Matroska/WebM 解封装支持
+
+- `build/ffmpeg-network.sh`、`Libraries/FFmpeg/build-audio-net.sh`、`Libraries/FFmpeg/build-audio.sh` 在 `--enable-demuxer` 中启用 `matroska`（`matroska,webm`）。
+- 使用 FFmpeg `n9.0.1` 源码重新构建并更新 `Libraries/FFmpeg/x64/avformat-63.dll`（同步更新 `BUILD.md`、`BUILD_INFO.txt`），使音频内核、频谱/MIR 分析及 FFmpeg 元数据探测能够按容器魔数识别并解码 Matroska/WebM 音频（含扩展名误标为 `.mp3` 的 WebM/Opus 文件）。
+
 ## 2027-01-02 移除仓库内置 LX 示例并更新外部来源插件指引
 
 - 删除 `docs/SourcePluginSamples/lx-online/`（已迁出为独立仓库 `SincerusLX`），`docs/SourcePluginSamples/` 仅保留 `openlist` 示例。

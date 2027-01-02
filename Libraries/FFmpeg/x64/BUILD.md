@@ -1,4 +1,11 @@
-# FFmpeg 构建记录（2026-12-03）
+# FFmpeg 构建记录（2027-01-02）
+
+2027-01-02 使用 n9.0.1 源码、UCRT64 GCC 16.2.0 和独立构建目录，重新构建
+`avformat-63.dll`，在解封装器列表中启用 `matroska`（`matroska,webm`），以按文件头魔数
+识别并解封装 Matroska / WebM 容器（含被重命名为 `.mp3` 等扩展名的 WebM/Opus 音频）。
+保留既有 DSF 随机定位补丁与 DTS Core 补丁；`opus`/`vorbis` 等音频解码器及
+`avformat-63.dll` 导入符号已存在于既有 `avcodec-63.dll`、`avutil-61.dll`、
+`swresample-7.dll`，其余三个 DLL 保持不变。
 
 2026-12-03 使用 n9.0.1 源码、UCRT64 GCC 16.2.0 和独立构建目录，重新构建
 `avcodec-63.dll`、`avformat-63.dll`。DTS 解封装器及其选择的 DCA 解析器继续识别
@@ -45,6 +52,6 @@ bf1b838f2ab88b4f8fd83443325c782ea0e0f7fa
 ## SHA-256
 
 - `avcodec-63.dll`：`d371d6b18fc9dc48e7b766a13cdad86de8364c36ee87fe9f8dd752a1d41c55c6`
-- `avformat-63.dll`：`f0381e9bd94ec891e556f7b5c58f400826d2f1f29847a6de3ceb2d373e92387a`
+- `avformat-63.dll`：`2a7239c1132136e6579518c88eb975fdc0417a3656a60553a2e73b41b1564830`
 - `avutil-61.dll`：`7e831891ab03fb20eddd8ff57a1967bb8c694c35d974369ba22be570f4473169`
 - `swresample-7.dll`：`44b35ea4483c3efa517c827ceee3bf8fe65fe514690a1d3aa6e55eb113e8d940`

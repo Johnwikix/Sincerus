@@ -143,6 +143,8 @@ internal static class CoverDiskMaintenance
     {
         foreach (var file in Enumerate(root))
             TryDelete(file);
+        foreach (var file in EnumerateOnlineThumbnails(root))
+            TryDelete(file);
         if (string.IsNullOrWhiteSpace(root)) return;
         var cache = new DirectoryInfo(Path.Combine(root, "Cache"));
         if (!cache.Exists) cache.Create();
@@ -201,6 +203,15 @@ internal static class CoverDiskMaintenance
         if (string.IsNullOrWhiteSpace(root) || !IsOwnedDirectory(new DirectoryInfo(WebDavCachePaths.Root(root)))) yield break;
         foreach (var file in EnumerateOwned(WebDavCachePaths.Covers(root), IsRemoteCover))
             yield return file;
+        foreach (var file in EnumerateOnlineThumbnails(root))
+            yield return file;
+    }
+
+    private static IEnumerable<FileInfo> EnumerateOnlineThumbnails(string root)
+    {
+        if (string.IsNullOrWhiteSpace(root) || !IsOwnedDirectory(new DirectoryInfo(WebDavCachePaths.Root(root)))) yield break;
+        foreach (var file in EnumerateOwned(WebDavCachePaths.OnlineThumbnails(root), IsThumbnail))
+            yield return file;
     }
 
     internal static bool TracksPublication(string root, string path, bool limited)
@@ -214,6 +225,8 @@ internal static class CoverDiskMaintenance
             return IsLocalCover(name);
         if (string.Equals(directory, WebDavCachePaths.Covers(root), StringComparison.OrdinalIgnoreCase))
             return IsRemoteCover(name);
+        if (string.Equals(directory, WebDavCachePaths.OnlineThumbnails(root), StringComparison.OrdinalIgnoreCase))
+            return IsThumbnail(name);
         if (string.Equals(directory, Path.Combine(cache, "Thumbnails"), StringComparison.OrdinalIgnoreCase))
             return IsThumbnail(name);
         if (string.Equals(directory, Path.Combine(cache, "Display"), StringComparison.OrdinalIgnoreCase))

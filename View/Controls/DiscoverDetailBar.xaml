@@ -6,7 +6,7 @@
     xmlns:controls="using:WinUIMusicPlayer.View.Controls">
     <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" SizeChanged="HeaderSizeChanged">
         <controls:MusicCoverControl x:Name="EntityCover" Grid.RowSpan="2" Width="120" Height="120"
-            Margin="0,0,20,0" VerticalAlignment="Center" CornerRadius="8" Visibility="Collapsed" />
+            Margin="0,0,20,0" VerticalAlignment="Center" CornerRadius="8" EnableFadeTransition="True" Visibility="Collapsed" />
         <StackPanel x:Name="Identity" Grid.Column="1" VerticalAlignment="Center" Spacing="4">
             <TextBlock x:Name="EntityTitle" FontSize="28" FontWeight="SemiBold"
                 AutomationProperties.HeadingLevel="Level2" IsTextSelectionEnabled="True"

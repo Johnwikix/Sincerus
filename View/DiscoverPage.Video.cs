@@ -15,7 +15,13 @@ public sealed partial class DiscoverPage
     {
         if (!_active || XamlRoot == null || !ViewModel.IsCurrentItem(row)) return;
         var body = new StackPanel { Spacing = 10, MaxWidth = 360 };
-        var cover = new MusicCoverControl { Music = row.PreviewMusic, Height = 200, CornerRadius = new CornerRadius(8) };
+        var cover = new MusicCoverControl
+        {
+            Music = row.PreviewMusic,
+            Height = 200,
+            CornerRadius = new CornerRadius(8),
+            EnableFadeTransition = true
+        };
         if (row.Item.CoverId.Length > 0) body.Children.Add(cover);
         body.Children.Add(new TextBlock { Text = row.Title, IsTextSelectionEnabled = true,
             TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });

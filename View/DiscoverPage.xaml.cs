@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using Windows.UI.ViewManagement;
+using WinUIMusicPlayer.Utils;
 using WinUIMusicPlayer.View.Controls;
 using WinUIMusicPlayer.ViewModel.Pages;
 
@@ -78,6 +79,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     {
         if (!_isCurrent || _active) return;
         _active = true;
+        LibraryCoverScope.SetDiscoverActive(this, true);
         Bindings.Initialize();
         Bindings.Update();
         ViewModel.PropertyChanged += OnViewModelChanged;
@@ -101,6 +103,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     {
         if (!_active) return;
         _active = false;
+        LibraryCoverScope.SetDiscoverActive(this, false);
         _cardMotion.Unload();
         StopPaging();
         ++_restoreVersion;
@@ -156,6 +159,7 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
             ReferenceEquals(current.Item, item) && ReferenceEquals(current.Group, group)) return;
         RecycleItem(element);
         _realized[element] = new(rows, group, item);
+        FindDefaultCover(element)?.SetRealized(true);
         _cardMotion.Attach(element);
         if (_active) ViewModel.Realize(element, item);
     }
@@ -271,8 +275,22 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     private void RecycleItem(UIElement element)
     {
         if (!_realized.Remove(element)) return;
+        FindDefaultCover(element)?.SetRealized(false);
         _cardMotion.Detach(element);
         ViewModel.Recycle(element);
+    }
+
+    private static MusicCoverControl? FindDefaultCover(UIElement element)
+    {
+        if (element is not FrameworkElement root) return null;
+        if (root.FindName("ItemCover") is MusicCoverControl cover) return cover;
+        if (root.FindName("ItemPrimary") is Button primary)
+        {
+            if (primary.Content is MusicCoverControl direct) return direct;
+            if (primary.Content is Grid grid && grid.Children.Count > 0 && grid.Children[0] is MusicCoverControl nested)
+                return nested;
+        }
+        return null;
     }
 
     public static double WorkspaceWidth(bool start) => start ? 720 : double.PositiveInfinity;
@@ -283,8 +301,11 @@ public sealed partial class DiscoverPage : Page, IBrowsePage
     {
         if (_returningHome != null && !ReferenceEquals(_returningHome, ViewModel.CurrentFrame))
             EndHomeReturn();
+        if (args.PropertyName == nameof(ViewModel.SelectedSource))
+            LibraryCoverScope.Find(this)?.ClearBitmaps();
         if (args.PropertyName == nameof(ViewModel.IsLoading) && ViewModel.IsLoading)
         {
+            LibraryCoverScope.Find(this)?.ClearBitmaps();
             StopPaging();
             EndHomeReturn();
             if (ViewModel.CurrentFrame is { IsDetail: false, Viewport.Offset: 0 })

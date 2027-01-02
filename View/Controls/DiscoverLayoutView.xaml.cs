@@ -299,6 +299,12 @@ public sealed partial class DiscoverLayoutView : UserControl
             root.FindName("LayoutFavorite") is not Button favorite) return;
 
         ResetActions(actions, favorite);
+        var slots = actions.Tag as ActionSlots;
+        if (slots == null)
+        {
+            slots = new ActionSlots();
+            actions.Tag = slots;
+        }
         var item = row.Item;
         foreach (var (id, slot) in row.Actions())
         {
@@ -306,13 +312,20 @@ public sealed partial class DiscoverLayoutView : UserControl
             {
                 // Avoid constructing hidden menu items (and their command bindings) for
                 // every realized row. Re-evaluate the labels when the user opens the menu.
-                var more = IconButton(ToolUtils.GetString("PlaybackMoreActions"), "\uE712");
+                if (slots.Overflow is not { } more || slots.OverflowMenu is not { } menu)
+                {
+                    more = IconButton(ToolUtils.GetString("PlaybackMoreActions"), "\uE712");
+                    menu = new MenuFlyout();
+                    Grid.SetColumn(more, 2);
+                    actions.Children.Add(more);
+                    slots.Overflow = more;
+                    slots.OverflowMenu = menu;
+                }
                 more.Tag = row;
                 more.IsEnabled = true;
-                more.Flyout = new MenuFlyout();
-                more.Flyout.Opening += PrepareOverflow;
-                Grid.SetColumn(more, 2);
-                actions.Children.Add(more);
+                menu.Opening += PrepareOverflow;
+                more.Flyout = menu;
+                more.Visibility = Visibility.Visible;
                 break;
             }
 
@@ -320,19 +333,54 @@ public sealed partial class DiscoverLayoutView : UserControl
             if (id == "favorite") favorite.Visibility = Visibility.Visible;
             else
             {
-                button = IconButton(ActionText(item, id), id switch
+                string label = ActionText(item, id);
+                string glyph = id switch
                 {
                     "queueNext" => "\uE710",
                     "openAlbum" => "\uE93C",
                     _ => "\uE8F1"
-                });
+                };
+                button = GetOrCreateSlotButton(actions, slots, slot, label, glyph);
                 button.CommandParameter = item;
-                actions.Children.Insert(slot, button);
+                button.Visibility = Visibility.Visible;
             }
             Grid.SetColumn(button, slot);
             button.IsEnabled = _model != null;
             button.Command = ActionCommand(item, id);
         }
+    }
+
+    private sealed class ActionSlots
+    {
+        internal Button? Slot0;
+        internal Button? Slot1;
+        internal Button? Overflow;
+        internal MenuFlyout? OverflowMenu;
+    }
+
+    private Button GetOrCreateSlotButton(Grid actions, ActionSlots slots, int slot, string label, string glyph)
+    {
+        var existing = slot == 0 ? slots.Slot0 : slots.Slot1;
+        if (existing is null)
+        {
+            existing = IconButton(label, glyph);
+            if (slot == 0)
+            {
+                actions.Children.Insert(0, existing);
+                slots.Slot0 = existing;
+            }
+            else
+            {
+                int index = slots.Overflow is null ? actions.Children.Count : actions.Children.Count - 1;
+                actions.Children.Insert(index, existing);
+                slots.Slot1 = existing;
+            }
+            return existing;
+        }
+        if (existing.Content is FontIcon icon && icon.Glyph != glyph) icon.Glyph = glyph;
+        AutomationProperties.SetName(existing, label);
+        ToolTipService.SetToolTip(existing, label);
+        return existing;
     }
 
     private static string ActionText(DiscoverItemViewModel item, string id) => id switch
@@ -390,20 +438,34 @@ public sealed partial class DiscoverLayoutView : UserControl
 
     private void ResetActions(Grid actions, Button favorite)
     {
-        for (int i = actions.Children.Count - 1; i >= 0; --i)
+        if (actions.Tag is ActionSlots slots)
         {
-            if (actions.Children[i] == favorite) continue;
-            if (actions.Children[i] is Button { Flyout: MenuFlyout menu } button)
+            HideSlot(slots.Slot0);
+            HideSlot(slots.Slot1);
+            if (slots.Overflow is { } more)
             {
-                menu.Opening -= PrepareOverflow;
-                menu.Hide();
-                menu.Items.Clear();
-                button.Tag = null;
+                if (slots.OverflowMenu is { } menu)
+                {
+                    menu.Opening -= PrepareOverflow;
+                    menu.Hide();
+                    menu.Items.Clear();
+                }
+                more.Flyout = null;
+                more.Tag = null;
+                more.Visibility = Visibility.Collapsed;
             }
-            actions.Children.RemoveAt(i);
         }
         favorite.Command = null;
         favorite.Visibility = Visibility.Collapsed;
+
+        static void HideSlot(Button? button)
+        {
+            if (button is null) return;
+            button.Command = null;
+            button.CommandParameter = null;
+            button.IsEnabled = false;
+            button.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void Recycle(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)

@@ -250,11 +250,81 @@ internal sealed partial class RegressionApplication
         await Wait(() => VisibleCovers().Any() && VisibleCovers().All(Ready));
         Check(ReferenceEquals(((MusicCoverControl)((HomeSongItem)items.TryGetElement(0)).FindName("ShelfCover")).Music, home.Songs[0].Music),
             "Re-preparing the shelf uses the newest cover binding");
+
         var detaching = VisibleCovers().First();
         detaching.Music = home.Songs.First(song => !ReferenceEquals(song.Music, detaching.Music)).Music;
         window.Content = new Grid();
         await Wait(() => !detaching.IsLoaded && Cleared(detaching));
         Check(true, "Unloading with a pending request releases both images");
+
+        await CheckFirstLoadFadeInAsync(window, home.Songs[0].Music, animationsEnabled);
+    }
+
+    private async Task CheckFirstLoadFadeInAsync(Window window, Music song, bool animationsEnabled)
+    {
+        var cover = new MusicCoverControl
+        {
+            Width = 160,
+            Height = 160,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            EnableFadeTransition = true
+        };
+        var image = (Image)cover.FindName("CoverImage");
+        var placeholder = (FontIcon)cover.FindName("CoverPlaceholder");
+        var host = new Grid();
+        var originalContent = window.Content;
+        var cache = AppSettings.MusicCoverCache;
+        var gate = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool sawFadeAnimation = false;
+        long token = image.RegisterPropertyChangedCallback(Image.SourceProperty, (_, _) =>
+        {
+            if (image.Source is null) return;
+            // FadingCoverPresenter starts the composition batch immediately after assigning image.Source.
+            cover.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
+            {
+                var fade = typeof(MusicCoverControl).GetField("_fade", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(cover);
+                var motion = fade?.GetType().GetField("_motion", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(fade);
+                var batch = motion?.GetType().GetField("_batch", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(motion);
+                if (batch is not null && placeholder.Visibility == Visibility.Visible)
+                    sawFadeAnimation = true;
+            });
+        });
+        try
+        {
+            var raw = await ToolUtils.GetRawImage(song);
+            AppSettings.MusicCoverCache = Path.Combine(cache, "first-fade-" + Guid.NewGuid().ToString("N"));
+            ToolUtils.EditorCoverTarget = song;
+            ToolUtils.EditorCoverRead = ct => gate.Task.WaitAsync(ct);
+            host.Children.Add(cover);
+            window.Content = host;
+            await Wait(() => cover.IsLoaded && cover.ActualWidth >= 159 && cover.ActualHeight >= 159);
+            Check(image.Source is null && placeholder.Visibility == Visibility.Visible,
+                "Empty MusicCoverControl shows placeholder with non-zero parent bounds before first image load");
+            cover.Music = song;
+            await Task.Delay(50);
+            gate.SetResult(raw);
+            await Wait(() => image.Source is WriteableBitmap);
+            if (animationsEnabled)
+            {
+                Check(sawFadeAnimation, "First cover load starts a composition fade-in from placeholder");
+                await Wait(() => placeholder.Visibility == Visibility.Collapsed);
+            }
+            else
+            {
+                Check(!sawFadeAnimation && placeholder.Visibility == Visibility.Collapsed,
+                    "First cover load respects disabled system animations");
+            }
+        }
+        finally
+        {
+            gate.TrySetCanceled();
+            image.UnregisterPropertyChangedCallback(Image.SourceProperty, token);
+            ToolUtils.EditorCoverTarget = null;
+            ToolUtils.EditorCoverRead = null;
+            AppSettings.MusicCoverCache = cache;
+            window.Content = originalContent;
+        }
     }
 
     private async Task CheckPreviewArtworkAsync(HomeSongPreview preview, HomeSongItem source,

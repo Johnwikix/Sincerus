@@ -16,8 +16,13 @@ public static class WebDavCachePaths
 
     public static string Audio(string cacheRoot) => Path.Combine(Root(cacheRoot), "Audio");
     public static string Covers(string cacheRoot) => Path.Combine(Root(cacheRoot), "Covers");
+    public static string OnlineThumbnails(string cacheRoot) => Path.Combine(Root(cacheRoot), "OnlineThumbnails");
     public static string Cover(string cacheRoot, string imageHash) =>
         CoverPath(cacheRoot, GetServerCoverKey(imageHash), "_raw.bin");
+    internal static string OnlineThumbnail(string cacheRoot, string imageHash, int size) =>
+        string.IsNullOrWhiteSpace(cacheRoot) || !IsCoverKey(imageHash)
+            ? ""
+            : Path.Combine(OnlineThumbnails(cacheRoot), FormattableString.Invariant($"{imageHash}_{size}.bmp"));
     internal static string MatchedCover(string cacheRoot, string imageHash) =>
         CoverPath(cacheRoot, imageHash, "_matched_raw.bin");
     internal static string MissingCover(string cacheRoot, string imageHash) =>

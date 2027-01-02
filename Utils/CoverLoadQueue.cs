@@ -12,7 +12,6 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Graphics.Imaging;
 using Windows.UI;
 using WinUIMusicPlayer.Helper;
 using WinUIMusicPlayer.Model;
@@ -47,6 +46,7 @@ internal static class CoverLoadQueue
     private static bool _stopped;
     private static int _cachedBytes;
     private static long _cacheEpoch;
+    private static long _onlineCacheEpoch;
     private static string? _cacheRoot;
     private static int _coverSize = DefaultCoverSize;
     private static int _previousCoverSize = DefaultCoverSize;
@@ -67,8 +67,8 @@ internal static class CoverLoadQueue
 
     internal static event Action? CoverSizeChanged;
 
-    private readonly record struct RequestKey(CoverRequest Version, int Size, long Epoch);
-    private readonly record struct PixelKey(string Hash, int Size);
+    private readonly record struct RequestKey(CoverRequest Version, int Size, long Epoch, long OnlineEpoch = 0);
+    private readonly record struct PixelKey(string Hash, int Size, bool IsOnline = false);
     private readonly record struct CacheEntry(PixelKey Key, CoverThumbnail.Pixels Pixels, bool FromDisk);
 
     // Protect the complete read, including coalesced waiters, fallback sizes and the final
@@ -79,13 +79,13 @@ internal static class CoverLoadQueue
     {
         private PixelKey? _key;
 
-        internal void Select(string hash, int size)
+        internal void Select(string hash, int size, bool isOnline = false)
         {
             if (hash.Length == 0) return;
             lock (Gate)
             {
                 Release();
-                var key = new PixelKey(hash, size);
+                var key = new PixelKey(hash, size, isOnline);
                 Readers[key] = Readers.GetValueOrDefault(key) + 1;
                 _key = key;
             }
@@ -197,6 +197,7 @@ internal static class CoverLoadQueue
         internal readonly int DiskGeneration = diskGeneration;
         internal readonly WorkList Admission = lane.ForPriority(priority);
         internal WorkPriority Priority = priority;
+        internal string? OnlineCoverKey;
         internal Pending? OriginRequest;
         internal Task? Canceling;
         internal LinkedListNode<Pending>? Node;
@@ -241,8 +242,8 @@ internal static class CoverLoadQueue
         PixelRead? reservation = new();
         try
         {
-            reservation.Select(version.ImageHash, size);
-            var decoded = await EnqueuePixelsAsync(version, size, priority, token, thumbnailOnly).ConfigureAwait(false);
+            if (!version.HasOnlineCover) reservation.Select(version.ImageHash, size);
+            var decoded = await EnqueuePixelsAsync(version, size, priority, token, reservation, thumbnailOnly).ConfigureAwait(false);
             bool isFallback = false;
             if (!thumbnailOnly && version.ArtistImagePath is null && decoded?.Pixels is null && version.IsCurrent() && CanUseThumbnail(version))
             {
@@ -267,7 +268,7 @@ internal static class CoverLoadQueue
                     for (int i = 0; i < sizes.Count; i++)
                     {
                         reservation!.Select(version.ImageHash, sizes[i]);
-                        var alternative = await EnqueuePixelsAsync(version, sizes[i], priority, token, thumbnailOnly: true)
+                        var alternative = await EnqueuePixelsAsync(version, sizes[i], priority, token, reservation, thumbnailOnly: true)
                             .ConfigureAwait(false);
                         if (alternative is not null) return alternative;
                     }
@@ -282,11 +283,14 @@ internal static class CoverLoadQueue
             if (dispatcher.HasThreadAccess) return CreateArtwork(result.Version, pixels, color, isFallback, token, bitmapPool);
             // WaitAsync can finish while the dispatcher is copying. Exactly one side owns
             // the reservation, even when cancellation races the callback or dispatch fails.
+            var dispatchPriority = prioritize ? DispatcherQueuePriority.High
+                : bitmapPool is { IsDiscover: true } ? DispatcherQueuePriority.Low
+                : DispatcherQueuePriority.Normal;
             return await dispatcher.EnqueueAsync(() =>
             {
                 using var copy = Interlocked.Exchange(ref reservation, null);
                 return copy is null ? default : CreateArtwork(result.Version, pixels, color, isFallback, token, bitmapPool);
-            }, prioritize ? DispatcherQueuePriority.High : DispatcherQueuePriority.Normal)
+            }, dispatchPriority)
                 .WaitAsync(token).ConfigureAwait(false);
         }
         finally { Interlocked.Exchange(ref reservation, null)?.Dispose(); }
@@ -306,85 +310,125 @@ internal static class CoverLoadQueue
     }
 
     private static async Task<DecodedCover?> EnqueuePixelsAsync(CoverRequest version, int size, WorkPriority priority, CancellationToken token,
-        bool thumbnailOnly = false)
+        PixelRead reservation, bool thumbnailOnly = false)
     {
         var origin = version.IsRemote ? Remote : Local;
         bool probeCache = CanUseThumbnail(version) || !thumbnailOnly && version.HasOnlineCover;
+        string? onlineKey = null;
+        long validatedOnlineEpoch = 0;
+        bool onlineValidated = false;
         Pending? probeMiss = null;
         while (true)
         {
             token.ThrowIfCancellationRequested();
+            if (!thumbnailOnly && version.HasOnlineCover &&
+                (!onlineValidated || validatedOnlineEpoch != Volatile.Read(ref _onlineCacheEpoch)))
+            {
+                validatedOnlineEpoch = Volatile.Read(ref _onlineCacheEpoch);
+                onlineKey = await ToolUtils.ValidateOnlineCoverKeyAsync(version, token).ConfigureAwait(false);
+                onlineValidated = true;
+                token.ThrowIfCancellationRequested();
+                if (!version.IsCurrent()) return null;
+                if (onlineKey is { Length: 0 }) return new(version, null);
+                if (onlineKey is not null) reservation.Select(onlineKey, size, isOnline: true);
+            }
             Pending? request = null;
             Waiter? waiter = null;
             CancellationTokenRegistration registration = default;
             Task? space = null;
+            bool revalidateOnline = false;
             lock (Gate)
             {
                 if (_stopped || !version.IsCurrent()) return null;
-                RefreshCacheRoot();
-                var key = new RequestKey(version, size, _cacheEpoch);
-                if (probeCache && string.IsNullOrWhiteSpace(_cacheRoot)) probeCache = false;
-                if (thumbnailOnly && (!probeCache || PlaybackCoverCache.IsClearing)) return null;
-                if (probeCache && !PlaybackCoverCache.IsClearing &&
-                    PixelCache.TryGetValue(new(version.ImageHash, size), out var cached) &&
-                    version.IsKnownLocalCacheCurrent())
+                if (onlineValidated && validatedOnlineEpoch != _onlineCacheEpoch)
                 {
-                    Recency.Remove(cached);
-                    Recency.AddFirst(cached);
-                    return new(version, cached.Value.Pixels);
-                }
-
-                var lane = origin;
-                // Share one origin attempt with all the waiters of this probe, even if it has
-                // completed before a later waiter resumes (for example, an empty result).
-                if (probeMiss?.OriginRequest is { } forwarded && forwarded.Key == key && !forwarded.Result.Task.IsCanceled)
-                    request = forwarded;
-                else if ((thumbnailOnly || !origin.Pending.TryGetValue(key, out request)) && probeCache)
-                {
-                    lane = Thumbnails;
-                    lane.Pending.TryGetValue(key, out request);
-                }
-                else probeCache = false;
-
-                if (request is not null)
-                {
-                    if (priority > request.Priority && request.Node is { } node)
-                    {
-                        request.Priority = priority;
-                        node.List!.Remove(node);
-                        lane.ForPriority(priority).Requests.AddLast(node);
-                    }
+                    revalidateOnline = true;
                 }
                 else
                 {
-                    var admission = lane.ForPriority(priority);
-                    if (admission.Admissions < admission.Capacity)
+                    RefreshCacheRoot();
+                    var key = new RequestKey(version, size, _cacheEpoch, version.HasOnlineCover ? _onlineCacheEpoch : 0);
+                    if (probeCache && string.IsNullOrWhiteSpace(_cacheRoot)) probeCache = false;
+                    if (thumbnailOnly && (!probeCache || PlaybackCoverCache.IsClearing)) return null;
+                    if (probeCache && !PlaybackCoverCache.IsClearing)
                     {
-                        request = new Pending(lane, key, _cacheRoot!, PlaybackCoverCache.Generation, priority);
-                        lane.Pending.Add(key, request);
-                        request.Node = admission.Requests.AddLast(request);
-                        admission.Admissions++;
-                        StartWorkers();
-                        lane.SignalWork();
+                        if (onlineKey is not null)
+                        {
+                            if (PixelCache.TryGetValue(new(onlineKey, size, IsOnline: true), out var cachedOnline))
+                            {
+                                Recency.Remove(cachedOnline);
+                                Recency.AddFirst(cachedOnline);
+                                return new(version, cachedOnline.Value.Pixels);
+                            }
+                        }
+                        else if (!version.HasOnlineCover &&
+                            PixelCache.TryGetValue(new(version.ImageHash, size), out var cached) &&
+                            version.IsKnownLocalCacheCurrent())
+                        {
+                            Recency.Remove(cached);
+                            Recency.AddFirst(cached);
+                            return new(version, cached.Value.Pixels);
+                        }
+                    }
+
+                    var lane = origin;
+                    // Share one origin attempt with all the waiters of this probe, even if it has
+                    // completed before a later waiter resumes (for example, an empty result).
+                    if (probeMiss?.OriginRequest is { } forwarded && forwarded.Key == key && !forwarded.Result.Task.IsCanceled)
+                        request = forwarded;
+                    else if ((thumbnailOnly || !origin.Pending.TryGetValue(key, out request)) && probeCache)
+                    {
+                        lane = Thumbnails;
+                        lane.Pending.TryGetValue(key, out request);
+                    }
+                    else probeCache = false;
+
+                    if (request is not null)
+                    {
+                        if (request.OnlineCoverKey is null && onlineKey is not null) request.OnlineCoverKey = onlineKey;
+                        if (priority > request.Priority && request.Node is { } node)
+                        {
+                            request.Priority = priority;
+                            node.List!.Remove(node);
+                            lane.ForPriority(priority).Requests.AddLast(node);
+                        }
                     }
                     else
                     {
-                        // Waiting producers have no queue entry or work CTS until a slot opens.
-                        space = (lane.SpaceAvailable ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+                        var admission = lane.ForPriority(priority);
+                        if (admission.Admissions < admission.Capacity)
+                        {
+                            request = new Pending(lane, key, _cacheRoot!, PlaybackCoverCache.Generation, priority)
+                            {
+                                OnlineCoverKey = onlineKey
+                            };
+                            lane.Pending.Add(key, request);
+                            request.Node = admission.Requests.AddLast(request);
+                            admission.Admissions++;
+                            StartWorkers();
+                            lane.SignalWork();
+                        }
+                        else
+                        {
+                            // Waiting producers have no queue entry or work CTS until a slot opens.
+                            space = (lane.SpaceAvailable ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+                        }
                     }
-                }
 
-                if (request is not null)
-                {
-                    if (probeMiss is not null) probeMiss.OriginRequest = request;
-                    request.Waiters++;
-                    if (token.CanBeCanceled)
+                    if (request is not null)
                     {
-                        waiter = new Waiter(request);
-                        registration = token.UnsafeRegister(static state => ((Waiter)state!).Release(), waiter);
+                        if (probeMiss is not null) probeMiss.OriginRequest = request;
+                        request.Waiters++;
+                        if (token.CanBeCanceled)
+                        {
+                            waiter = new Waiter(request);
+                            registration = token.UnsafeRegister(static state => ((Waiter)state!).Release(), waiter);
+                        }
                     }
                 }
             }
+
+            if (revalidateOnline) continue;
 
             if (space is not null)
             {
@@ -589,16 +633,60 @@ internal static class CoverLoadQueue
         int size = request.Key.Size;
         token.ThrowIfCancellationRequested();
         if (!version.IsCurrent()) return null;
-        // Discovery entries never trust the pixel cache or an unvalidated thumbnail. Let the
-        // library check the current account and permissions before decoding a cached original.
+        // Discovery entries always validate current account and source permissions before trusting
+        // either the isolated online thumbnail directory or the in-memory pixel cache.
         if (version.HasOnlineCover)
         {
-            if (!File.Exists(WebDavCachePaths.Cover(request.CacheRoot, version.ImageHash))) return null;
-            var bytes = await ToolUtils.ReadCachedOnlineCoverAsync(version, token).ConfigureAwait(false);
+            string? onlineKey = request.OnlineCoverKey;
+            if (onlineKey is null)
+            {
+                // Test adapters without OnlineTrack return null; keep the legacy cached-original path.
+                if (!File.Exists(WebDavCachePaths.Cover(request.CacheRoot, version.ImageHash))) return null;
+                var bytes = await ToolUtils.ReadCachedOnlineCoverAsync(version, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (!CanPublish(version, request, token) || !CoverImageLimits.IsEncodedSizeSupported(bytes.Length)) return null;
+                var onlinePixels = await DecodeAsync(bytes, size, token).ConfigureAwait(false);
+                return onlinePixels is not null && CanPublish(version, request, token) ? new(version, onlinePixels) : null;
+            }
+            if (onlineKey.Length == 0 || size > CoverImageLimits.MaxOutputDimension) return null;
+
+            var onlinePixelKey = new PixelKey(onlineKey, size, IsOnline: true);
+            if (GetCachedPixels(onlinePixelKey, request.Key.Epoch, request.Key.OnlineEpoch) is { } cachedOnlinePixels)
+                return CanPublish(version, request, token) ? new(version, cachedOnlinePixels) : null;
+
+            string thumbPath = WebDavCachePaths.OnlineThumbnail(request.CacheRoot, onlineKey, size);
+            if (CanReadOnlineFile(request.CacheRoot, thumbPath))
+            {
+                var thumbPixels = await CoverThumbnail.TryReadAsync(thumbPath, size, token, TakeEvictedBuffer).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (thumbPixels is not null)
+                {
+                    if (!CanPublish(version, request, token)) return null;
+                    string? stillValid = await ToolUtils.ValidateOnlineCoverKeyAsync(version, token).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    if (stillValid is { Length: 0 }) return new(version, null);
+                    if (stillValid != onlineKey || !CanPublish(version, request, token)) return null;
+                    RememberPixels(onlinePixelKey, thumbPixels, request.Key.Epoch, request.Key.OnlineEpoch, fromDisk: true);
+                    return new(version, thumbPixels);
+                }
+            }
+
+            string rawPath = WebDavCachePaths.Cover(request.CacheRoot, onlineKey);
+            if (!CanReadOnlineFile(request.CacheRoot, rawPath)) return null;
+            var rawBytes = await CoverEncodedData.ReadFileAsync(rawPath, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (!CanPublish(version, request, token) || !CoverImageLimits.IsEncodedSizeSupported(bytes.Length)) return null;
-            var onlinePixels = await DecodeAsync(bytes, size, token).ConfigureAwait(false);
-            return onlinePixels is not null && CanPublish(version, request, token) ? new(version, onlinePixels) : null;
+            if (rawBytes is null || !CanPublish(version, request, token)) return null;
+            var decodedOnline = await DecodeAsync(rawBytes, size, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (decodedOnline is null || !CanPublish(version, request, token)) return null;
+            string? confirmed = await ToolUtils.ValidateOnlineCoverKeyAsync(version, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (confirmed is { Length: 0 }) return new(version, null);
+            if (confirmed != onlineKey || !CanPublish(version, request, token)) return null;
+            await TryWriteOnlineThumbnailAsync(request, version, onlineKey, size, decodedOnline, token).ConfigureAwait(false);
+            if (CanPublish(version, request, token))
+                RememberPixels(onlinePixelKey, decodedOnline, request.Key.Epoch, request.Key.OnlineEpoch);
+            return CanPublish(version, request, token) ? new(version, decodedOnline) : null;
         }
         if (size > CoverImageLimits.MaxOutputDimension)
         {
@@ -642,6 +730,10 @@ internal static class CoverLoadQueue
             if (bytes is null || version.ImageHash != Convert.ToHexString(SHA256.HashData(bytes))) return null;
             raw = new CoverData(bytes, version);
         }
+        else if (version.HasOnlineCover)
+        {
+            raw = await ToolUtils.ReadOnlineCoverAsync(version, size, token).ConfigureAwait(false);
+        }
         else
         {
             raw = await ToolUtils.ReadCoverAsync(version, token).ConfigureAwait(false);
@@ -650,10 +742,19 @@ internal static class CoverLoadQueue
         if (raw is not { } data || !data.Version.IsCurrent()) return null;
         if (!CoverImageLimits.IsEncodedSizeSupported(data.Bytes.Length)) return new(data.Version, null);
 
-        var pixels = await DecodeAsync(data.Bytes, size, token).ConfigureAwait(false);
+        var pixels = data.DecodedPixels is { } decoded
+            ? new CoverThumbnail.Pixels(decoded.Width, decoded.Height, decoded.Bytes)
+            : await DecodeAsync(data.Bytes, size, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (!data.Version.IsCurrent()) return null;
-        if (pixels is not null && TryGetThumbCachePath(request.CacheRoot, data.Version, size) is { } destination &&
+        if (pixels is not null && data.Version.HasOnlineCover && data.OnlineCoverKey is { Length: > 0 } onlineKey &&
+            CanPublish(data.Version, request, token))
+        {
+            await TryWriteOnlineThumbnailAsync(request, data.Version, onlineKey, size, pixels, token).ConfigureAwait(false);
+            if (CanPublish(data.Version, request, token))
+                RememberPixels(new(onlineKey, size, IsOnline: true), pixels, request.Key.Epoch, request.Key.OnlineEpoch);
+        }
+        else if (pixels is not null && TryGetThumbCachePath(request.CacheRoot, data.Version, size) is { } destination &&
             CanPublish(data.Version, request, token))
         {
             try
@@ -676,38 +777,59 @@ internal static class CoverLoadQueue
         return data.Version.IsCurrent() ? new(data.Version, pixels) : null;
     }
 
+    private static bool CanUseOnlineDirectory(string root, string directory)
+    {
+        if (string.IsNullOrWhiteSpace(root)) return false;
+        var webDav = new DirectoryInfo(WebDavCachePaths.Root(root));
+        if (webDav.Exists && (webDav.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+        var leaf = new DirectoryInfo(directory);
+        return !leaf.Exists || (leaf.Attributes & FileAttributes.ReparsePoint) == 0;
+    }
+
+    private static bool CanReadOnlineFile(string root, string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath) || Path.GetDirectoryName(filePath) is not { } directory ||
+            !CanUseOnlineDirectory(root, directory)) return false;
+        var file = new FileInfo(filePath);
+        return file.Exists && (file.Attributes & FileAttributes.ReparsePoint) == 0;
+    }
+
+    private static async Task TryWriteOnlineThumbnailAsync(Pending request, CoverRequest version, string onlineKey,
+        int size, CoverThumbnail.Pixels pixels, CancellationToken token)
+    {
+        if (size > CoverImageLimits.MaxOutputDimension ||
+            !CanUseOnlineDirectory(request.CacheRoot, WebDavCachePaths.OnlineThumbnails(request.CacheRoot))) return;
+        string destination = WebDavCachePaths.OnlineThumbnail(request.CacheRoot, onlineKey, size);
+        if (destination.Length == 0 || !CanPublish(version, request, token)) return;
+        try
+        {
+            await CoverThumbnail.WriteAsync(destination, pixels, (temporary, path) =>
+            {
+                if (CanPublish(version, request, token) &&
+                    CanUseOnlineDirectory(request.CacheRoot, WebDavCachePaths.OnlineThumbnails(request.CacheRoot)))
+                    PlaybackCoverCache.TryPublish(temporary, path, request.DiskGeneration);
+            }, token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "无法写入在线缩略图缓存 {Path}", destination);
+        }
+    }
+
     private static bool CanPublish(CoverRequest version, Pending request, CancellationToken token)
     {
         if (token.IsCancellationRequested || !version.IsCurrent() || PlaybackCoverCache.IsClearing ||
             request.DiskGeneration != PlaybackCoverCache.Generation) return false;
         lock (Gate)
-            return !_stopped && request.Key.Epoch == _cacheEpoch && request.CacheRoot == AppSettings.MusicCoverCache;
+            return !_stopped && request.Key.Epoch == _cacheEpoch &&
+                (!version.HasOnlineCover || request.Key.OnlineEpoch == _onlineCacheEpoch) &&
+                request.CacheRoot == AppSettings.MusicCoverCache;
     }
 
-    private static async Task<CoverThumbnail.Pixels?> DecodeAsync(byte[] bytes, int size, CancellationToken token)
-    {
-        using var input = new MemoryStream(bytes, writable: false);
-        using var stream = input.AsRandomAccessStream();
-        var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(token).ConfigureAwait(false);
-        uint width = decoder.PixelWidth;
-        uint height = decoder.PixelHeight;
-        if (!CoverImageLimits.IsSourceSizeSupported(width, height)) return null;
-        var (scaledWidth, scaledHeight) = CoverImageLimits.LimitSize(width, height, (uint)size, (uint)size);
-        using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
-            new BitmapTransform
-            {
-                ScaledWidth = scaledWidth,
-                ScaledHeight = scaledHeight,
-                InterpolationMode = BitmapInterpolationMode.Fant
-            },
-            ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb).AsTask(token).ConfigureAwait(false);
-        width = (uint)bitmap.PixelWidth;
-        height = (uint)bitmap.PixelHeight;
-        if (width == 0 || height == 0 || width > size || height > size) return null;
-        var pixels = GC.AllocateUninitializedArray<byte>(checked((int)(width * height * 4)));
-        bitmap.CopyToBuffer(pixels.AsBuffer());
-        return new((int)width, (int)height, pixels);
-    }
+    private static async Task<CoverThumbnail.Pixels?> DecodeAsync(byte[] bytes, int size, CancellationToken token) =>
+        await CoverEncodedData.DecodeAsync(bytes, size, token).ConfigureAwait(false) is { } decoded
+            ? new CoverThumbnail.Pixels(decoded.Width, decoded.Height, decoded.Bytes)
+            : null;
 
     private static Color ReadEdgeColor(CoverThumbnail.Pixels cover)
     {
@@ -731,11 +853,12 @@ internal static class CoverLoadQueue
             : Color.FromArgb(255, (byte)(red / count), (byte)(green / count), (byte)(blue / count));
     }
 
-    private static CoverThumbnail.Pixels? GetCachedPixels(PixelKey key, long epoch)
+    private static CoverThumbnail.Pixels? GetCachedPixels(PixelKey key, long epoch, long onlineEpoch = 0)
     {
         lock (Gate)
         {
-            if (epoch != _cacheEpoch || !PixelCache.TryGetValue(key, out var node)) return null;
+            if (epoch != _cacheEpoch || (key.IsOnline && onlineEpoch != _onlineCacheEpoch) ||
+                !PixelCache.TryGetValue(key, out var node)) return null;
             Recency.Remove(node);
             Recency.AddFirst(node);
             return node.Value.Pixels;
@@ -764,13 +887,14 @@ internal static class CoverLoadQueue
         }
     }
 
-    private static void RememberPixels(PixelKey key, CoverThumbnail.Pixels pixels, long epoch, bool fromDisk = false)
+    private static void RememberPixels(PixelKey key, CoverThumbnail.Pixels pixels, long epoch, long onlineEpoch = 0, bool fromDisk = false)
     {
         int bytes = pixels.Bytes.Length;
         if (bytes > MaxCachedCoverBytes) return;
         lock (Gate)
         {
-            if (_stopped || epoch != _cacheEpoch || PixelCache.ContainsKey(key)) return;
+            if (_stopped || epoch != _cacheEpoch || (key.IsOnline && onlineEpoch != _onlineCacheEpoch) ||
+                PixelCache.ContainsKey(key)) return;
             while (_cachedBytes + bytes > PixelCacheBudget || PixelCache.Count >= MaxCachedCovers)
             {
                 var last = Recency.Last!;
@@ -792,6 +916,25 @@ internal static class CoverLoadQueue
         HistoricalSizes.Invalidate(root);
     }
 
+    internal static void ClearOnlineMemoryCache()
+    {
+        lock (Gate)
+        {
+            _onlineCacheEpoch++;
+            for (var node = Recency.First; node is not null;)
+            {
+                var next = node.Next;
+                if (node.Value.Key.IsOnline)
+                {
+                    PixelCache.Remove(node.Value.Key);
+                    _cachedBytes -= node.Value.Pixels.Bytes.Length;
+                    Recency.Remove(node);
+                }
+                node = next;
+            }
+        }
+    }
+
     internal static void ClearMemoryCache()
     {
         lock (Gate)
@@ -804,6 +947,7 @@ internal static class CoverLoadQueue
     private static void ClearPixelCache()
     {
         _cacheEpoch++;
+        _onlineCacheEpoch++;
         PixelCache.Clear();
         Recency.Clear();
         _cachedBytes = 0;

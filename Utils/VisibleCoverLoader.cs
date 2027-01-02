@@ -29,7 +29,7 @@ internal sealed class VisibleCoverLoader
     private readonly Action _ancestorVisibilityChanged;
     private readonly Action<bool, long, bool> _rootChanged;
     private readonly Action _scopeChanged;
-    private readonly bool _readColor;
+    private readonly Func<bool>? _readColor;
     private readonly bool _usesCoverSize;
     private FrameworkElement? _frame;
     private XamlRoot? _root;
@@ -43,10 +43,11 @@ internal sealed class VisibleCoverLoader
     private UIElement? _fixedAncestorRoot;
     private LibraryCoverScope? _scope;
     internal static IArtistImageSource? ArtistImages { get; set; }
-    // AlbumCoverBehavior is the sole owner of its image. MusicCoverControl can
-    // lend its source to a transition or preview and must never recycle that bitmap.
-    internal LibraryCoverScope? BitmapPool => _usesCoverSize && (_scope is { IsPlaylist: true } ||
-        (!_prioritize && _artistName is not null && _scrollViewport?.Viewer is not null)) ? _scope : null;
+    // AlbumCoverBehavior is the sole owner of its image. MusicCoverControl only pools
+    // exclusively owned Discover bitmaps after detaching them from any transition layer.
+    internal LibraryCoverScope? BitmapPool => _scope is { IsDiscover: true } ||
+        (_usesCoverSize && (_scope is { IsPlaylist: true } ||
+        (!_prioritize && _artistName is not null && _scrollViewport?.Viewer is not null))) ? _scope : null;
     private IArtistImageSource? _artistSource;
     private Action<string?, string?>? _artistChanged;
     private string? _artistName;
@@ -70,6 +71,12 @@ internal sealed class VisibleCoverLoader
 
     internal VisibleCoverLoader(FrameworkElement owner, Action<CoverLoadQueue.CoverArtwork> show, Action clear,
         bool readColor = false, bool usesCoverSize = false)
+        : this(owner, show, clear, readColor ? static () => true : null, usesCoverSize)
+    {
+    }
+
+    internal VisibleCoverLoader(FrameworkElement owner, Action<CoverLoadQueue.CoverArtwork> show, Action clear,
+        Func<bool>? readColor, bool usesCoverSize = false)
     {
         _dispatcher = owner.DispatcherQueue;
         _show = show;
@@ -111,7 +118,7 @@ internal sealed class VisibleCoverLoader
                 if (_usesEffectiveViewport)
                 {
                     _forceLiveClipCheck = true;
-                    _scrollViewport.ObserveNextLayout(includeHostListeners: true);
+                    _scrollViewport.ObserveHostNextLayout(_hostChanged);
                 }
                 else
                 {
@@ -410,7 +417,10 @@ internal sealed class VisibleCoverLoader
                 // Artist settings may change while this cached page has no subscriptions.
                 Cancel(preserveCompletedAttempt: _artistName is null);
                 if (_scope is not { IsActive: false })
-                    _scrollViewport?.ObserveNextLayout(includeHostListeners: _usesEffectiveViewport);
+                {
+                    if (_usesEffectiveViewport) _scrollViewport?.ObserveHostNextLayout(_hostChanged);
+                    else _scrollViewport?.ObserveNextLayout();
+                }
             }
             else
             {
@@ -714,12 +724,23 @@ internal sealed class VisibleCoverLoader
                 })) return;
         }
         Cancel();
-        if (_usesCoverSize && !_prioritize && _scope is { IsPlaylist: false } scope && _scrollViewport?.Viewer is { } viewer &&
+        if (!_prioritize && _scope is { IsPlaylist: false } scope && (_usesCoverSize || scope.IsDiscover) &&
+            FindVerticalScrollViewer() is { } viewer &&
             scope.DeferDuringFastScroll(viewer, _scheduleRefresh)) return;
         _attempted = version;
         _attemptedSize = size;
         if (PreferCurrentSource?.Invoke(size, false) == true) return;
         _ = LoadAsync(version, size);
+    }
+
+    private ScrollViewer? FindVerticalScrollViewer()
+    {
+        if (_outerViewports is { Count: > 0 })
+        {
+            for (int i = _outerViewports.Count - 1; i >= 0; i--)
+                if (_outerViewports[i].Viewer is { } outer) return outer;
+        }
+        return _scrollViewport?.Viewer;
     }
 
     private async Task LoadAsync(CoverRequest version, int size)
@@ -735,11 +756,12 @@ internal sealed class VisibleCoverLoader
                 if (await TryShowArtistAsync(source, name, version, size, token)) return;
                 token.ThrowIfCancellationRequested();
             }
+            bool readColor = _readColor?.Invoke() == true;
             const int maxAttempts = 2;
             for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
-                var artwork = await CoverLoadQueue.EnqueueVisibleAsync(version, _dispatcher, token, size, _prioritize, _readColor,
-                    foreground: _scope is { IsPlaylist: false }, bitmapPool: BitmapPool);
+                var artwork = await CoverLoadQueue.EnqueueVisibleAsync(version, _dispatcher, token, size, _prioritize, readColor,
+                    foreground: _scope is { IsPlaylist: false, IsDiscover: false }, bitmapPool: BitmapPool);
                 ownedSource = artwork.Source;
                 if (!ReferenceEquals(_load, request) || !_intersects) return;
                 var resultVersion = artwork.Version ?? version;
@@ -843,7 +865,7 @@ internal sealed class VisibleCoverLoader
         async Task<bool> ShowAsync(CoverRequest version, bool thumbnailOnly)
         {
             var artwork = await CoverLoadQueue.EnqueueVisibleAsync(version, _dispatcher, token, size,
-                _prioritize, readColor: false, foreground: _scope is { IsPlaylist: false }, thumbnailOnly: thumbnailOnly, bitmapPool: BitmapPool);
+                _prioritize, readColor: false, foreground: _scope is { IsPlaylist: false, IsDiscover: false }, thumbnailOnly: thumbnailOnly, bitmapPool: BitmapPool);
             if (artwork.Source is null) return false;
             if (token.IsCancellationRequested || !_intersects || !song.IsCurrent())
             {

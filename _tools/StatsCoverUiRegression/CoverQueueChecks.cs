@@ -1,5 +1,6 @@
 using CommunityToolkit.WinUI;
 using AnimatedWin2dControls.Impressionist;
+using Microsoft.Extensions.DependencyInjection;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -77,6 +78,9 @@ public sealed partial class App
             await CheckFixedArtworkAsync(frame, png);
             await CheckWindowResizeRetryAfterFailureAsync(frame, png);
             await CheckOnlineCoverRetryAsync(frame, png);
+            await CheckOnlineThumbnailCacheAsync(png, otherPng);
+            await CheckViewportTargetedHostNotifyAsync(frame);
+            await CheckDiscoverBitmapPoolAsync();
             await CheckQueueAllocationAsync(png);
             await CheckQueueShutdownAsync(png);
         }
@@ -778,6 +782,146 @@ public sealed partial class App
             Check(Volatile.Read(ref reads) == 5, "recycling cancels a pending online retry");
         }
         finally { frame.Content = null; }
+    }
+
+    private async Task CheckOnlineThumbnailCacheAsync(byte[] png, byte[] otherPng)
+    {
+        var webDav = Services.GetRequiredService<WinUIMusicPlayer.Services.WebDavLibraryService>();
+        var local = QueuedCover(7050, "local-kept");
+        var online = QueuedCover(0, "od2_online_cache_fixture");
+        string? allowedKey = online.ImageHash;
+        int onlineReads = 0;
+        int validations = 0;
+        int localReads = 0;
+        ToolUtils.TestRead = (request, _) =>
+        {
+            Interlocked.Increment(ref localReads);
+            return Task.FromResult<CoverData?>(new CoverData(otherPng, request));
+        };
+        webDav.TestValidateOnlineKey = (request, _) =>
+        {
+            Interlocked.Increment(ref validations);
+            return Task.FromResult<string?>(request.ImageHash == online.ImageHash ? allowedKey : null);
+        };
+        webDav.TestOnlineRead = async (request, decodeSize, token) =>
+        {
+            Interlocked.Increment(ref onlineReads);
+            var decoded = await CoverEncodedData.DecodeAsync(png, decodeSize, token);
+            return new CoverData(png, request) { DecodedPixels = decoded, OnlineCoverKey = allowedKey };
+        };
+        try
+        {
+            Check(await CoverLoadQueue.EnqueueAsync(local, default) is WriteableBitmap localBmp && ReadGreen(localBmp) == 64 && localReads == 1,
+                "local cover warmed before online thumbnail checks");
+
+            var first = (WriteableBitmap?)await CoverLoadQueue.EnqueueAsync(online, default);
+            string isolatedThumb = WinUIMusicPlayer.Services.WebDav.WebDavCachePaths.OnlineThumbnail(AppSettings.MusicCoverCache, online.ImageHash, 150);
+            string localThumb = CoverLoadQueue.GetThumbCachePath(online.ImageHash, 150);
+            Check(first is { PixelWidth: 150, PixelHeight: 150 } && ReadGreen(first) == 128 &&
+                onlineReads == 1 && File.Exists(isolatedThumb) && !File.Exists(localThumb),
+                "online cover publishes an isolated thumbnail under WebDav\\OnlineThumbnails");
+
+            var memHit = (WriteableBitmap?)await CoverLoadQueue.EnqueueAsync(online, default);
+            Check(memHit is not null && !ReferenceEquals(memHit, first) && ReadGreen(memHit) == 128 &&
+                onlineReads == 1 && validations >= 2,
+                "authorized online cover reuses in-memory pixels after re-validating");
+
+            CoverLoadQueue.ClearOnlineMemoryCache();
+            File.Delete(CoverLoadQueue.GetThumbCachePath(local.ImageHash, 150));
+            Check(await CoverLoadQueue.EnqueueAsync(local, default) is WriteableBitmap && localReads == 1,
+                "ClearOnlineMemoryCache preserves local library entries in PixelCache");
+
+            var diskHit = (WriteableBitmap?)await CoverLoadQueue.EnqueueAsync(online, default);
+            Check(diskHit is not null && ReadGreen(diskHit) == 128 && onlineReads == 1,
+                "after memory clear, authorized online cover loads from isolated disk thumbnail without origin read");
+
+            allowedKey = "";
+            Check(await CoverLoadQueue.EnqueueAsync(online, default) is null && onlineReads == 1,
+                "revoked online cover rejects both memory and disk thumbnail caches without touching origin");
+        }
+        finally
+        {
+            webDav.TestValidateOnlineKey = null;
+            webDav.TestOnlineRead = null;
+            ToolUtils.TestRead = null;
+        }
+    }
+
+    private async Task CheckViewportTargetedHostNotifyAsync(ContentControl frame)
+    {
+        var content = new StackPanel { Height = 600 };
+        var scroll = new ScrollViewer { Width = 240, Height = 160, Content = content };
+        frame.Content = scroll;
+        try
+        {
+            await Until(() => scroll.IsLoaded && scroll.ActualHeight > 0, "viewport host scroll loaded");
+            ScrollContentPresenter? presenter = null;
+            var queue = new Queue<DependencyObject>();
+            queue.Enqueue(scroll);
+            while (queue.Count > 0 && presenter is null)
+            {
+                var node = queue.Dequeue();
+                if (node is ScrollContentPresenter found) { presenter = found; break; }
+                for (int i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+                    queue.Enqueue(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, i));
+            }
+            Check(presenter is not null, "found ScrollContentPresenter for host notification test");
+            var viewport = CoverScrollViewport.Get(presenter!, scroll);
+            int firstCalls = 0, secondCalls = 0;
+            Action first = () => Interlocked.Increment(ref firstCalls);
+            Action second = () => Interlocked.Increment(ref secondCalls);
+            try
+            {
+                viewport.ObserveHost(first, scroll.XamlRoot?.Content);
+                content.Children.Add(new Border { Height = 40 });
+                await Until(() => Volatile.Read(ref firstCalls) >= 1, "first host listener notified once");
+                await Task.Delay(50);
+                int settledFirst = Volatile.Read(ref firstCalls);
+
+                viewport.ObserveHost(second, scroll.XamlRoot?.Content);
+                content.Children.Add(new Border { Height = 40 });
+                await Until(() => Volatile.Read(ref secondCalls) >= 1, "second host listener notified once");
+                await Task.Delay(50);
+                Check(Volatile.Read(ref firstCalls) == settledFirst && Volatile.Read(ref secondCalls) == 1,
+                    $"attaching a sibling cover notifies only the new listener (first={Volatile.Read(ref firstCalls)} vs {settledFirst}, second={Volatile.Read(ref secondCalls)})");
+
+                viewport.Invalidate(includeHostListeners: true);
+                await Until(() => Volatile.Read(ref firstCalls) > settledFirst && Volatile.Read(ref secondCalls) >= 2,
+                    "explicit host invalidation still broadcasts to every listener");
+            }
+            finally
+            {
+                viewport.ForgetHost(first);
+                viewport.ForgetHost(second);
+            }
+        }
+        finally
+        {
+            frame.Content = null;
+        }
+    }
+
+    private Task CheckDiscoverBitmapPoolAsync()
+    {
+        var page = new Page();
+        LibraryCoverScope.SetDiscoverActive(page, true);
+        var scope = LibraryCoverScope.Find(page)!;
+        try
+        {
+            Check(scope.IsDiscover && scope.IsActive, "SetDiscoverActive marks the page scope as Discover");
+            var card = new WriteableBitmap(320, 320);
+            var oversize = new WriteableBitmap(513, 513);
+            scope.ReturnBitmap(card);
+            scope.ReturnBitmap(oversize);
+            Check(ReferenceEquals(scope.TakeBitmap(320, 320), card) && scope.TakeBitmap(513, 513) is null,
+                "Discover bitmap pool reuses 320px card bitmaps and rejects oversize ones");
+            scope.ReturnBitmap(card);
+            LibraryCoverScope.SetDiscoverActive(page, false);
+            LibraryCoverScope.SetDiscoverActive(page, true);
+            Check(scope.TakeBitmap(320, 320) is null, "leaving Discover clears pooled bitmaps");
+        }
+        finally { LibraryCoverScope.SetDiscoverActive(page, false); }
+        return Task.CompletedTask;
     }
 
     private async Task CheckQueueAllocationAsync(byte[] artwork)

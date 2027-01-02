@@ -400,13 +400,23 @@ static async Task CheckDiskCacheAsync(string fixtures)
         File.WriteAllBytes(artistFile, [1]);
         File.WriteAllBytes(artistIndex, [2]);
         File.WriteAllBytes(customPhoto, [3]);
+        string onlineThumbs = Directory.CreateDirectory(WebDavCachePaths.OnlineThumbnails(root)).FullName;
+        string onlineThumb = WebDavCachePaths.OnlineThumbnail(root, "od2_fixture_key", 160);
+        string unrelatedOnlineThumb = Path.Combine(onlineThumbs, "keep.txt");
+        await CoverThumbnail.WriteAsync(onlineThumb, thumb, static (temporary, destination) => File.Move(temporary, destination, true), default);
+        File.WriteAllText(unrelatedOnlineThumb, "keep");
         Check(CoverDiskMaintenance.TracksPublication(root, artistFile, true) &&
             CoverDiskMaintenance.TracksPublication(root, artistIndex, true) &&
-            !CoverDiskMaintenance.TracksPublication(root, customPhoto, true), "Wrong artist cache ownership.");
+            !CoverDiskMaintenance.TracksPublication(root, customPhoto, true) &&
+            CoverDiskMaintenance.TracksPublication(root, onlineThumb, true) &&
+            !CoverDiskMaintenance.TracksPublication(root, unrelatedOnlineThumb, true),
+            "Wrong artist or online thumbnail cache ownership.");
         using (PlaybackCoverCache.BeginClear()) CoverDiskMaintenance.Clear(root);
-        Check(!File.Exists(artistFile) && !File.Exists(artistIndex) && File.Exists(customPhoto),
-            "Manual clear must remove only managed artist files.");
+        Check(!File.Exists(artistFile) && !File.Exists(artistIndex) && File.Exists(customPhoto) &&
+            !File.Exists(onlineThumb) && File.Exists(unrelatedOnlineThumb),
+            "Manual clear must remove only managed artist and online thumbnail files.");
         File.Delete(customPhoto);
+        File.Delete(unrelatedOnlineThumb);
         Check(File.Exists(legacyMatch) && !CoverDiskMaintenance.CanReadLegacyMatches(root) && !File.Exists(recentRaw) &&
             !File.Exists(raw) && !File.Exists(valid) && File.Exists(version) && File.Exists(marker),
             "Manual clearing left managed covers or removed unrelated files.");

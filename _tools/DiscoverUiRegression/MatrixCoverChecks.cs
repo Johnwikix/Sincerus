@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml.Controls;
+using WinUIMusicPlayer.Model;
 using WinUIMusicPlayer.Services;
+using WinUIMusicPlayer.Services.WebDav;
 
 internal sealed partial class TestApp
 {
@@ -12,6 +14,9 @@ internal sealed partial class TestApp
         var original = await ReadRowCoversAsync(GridRows(), 0);
         await CheckCardMotionAsync();
         Check(original.Distinct().Count() == 8, "D05 album grid starts with eight distinct decoded images");
+        string onlineThumbDir = WinUIMusicPlayer.Services.WebDav.WebDavCachePaths.OnlineThumbnails(AppSettings.MusicCoverCache);
+        Check(Directory.Exists(onlineThumbDir) && Directory.EnumerateFiles(onlineThumbDir, "*.bmp").Any(),
+            "D05 album grid caches decoded thumbnails under WebDav\\OnlineThumbnails");
 
         var library = Host.GetService(typeof(WebDavLibraryService))!;
         var remote = (SemaphoreSlim)library.GetType().GetField("_coverSlot", InstanceMembers)!.GetValue(library)!;

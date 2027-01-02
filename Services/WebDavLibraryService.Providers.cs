@@ -90,13 +90,17 @@ public sealed partial class WebDavLibraryService
 
     internal void ForgetPluginSession(WebDavSource source) => _catalog.Forget(source);
 
-    internal async Task<byte[]> ReadOnDemandCoverBytesAsync(WebDavSource source, string coverId, string? trackId, CancellationToken token)
+    internal async Task<byte[]> ReadOnDemandCoverBytesAsync(WebDavSource source, string coverId, string? trackId, CancellationToken token) =>
+        (await ReadOnDemandCoverAsync(source, coverId, trackId, decodeSize: 0, token).ConfigureAwait(false)).Bytes;
+
+    internal async Task<(byte[] Bytes, (int Width, int Height, byte[] Bytes)? Decoded)> ReadOnDemandCoverAsync(
+        WebDavSource source, string coverId, string? trackId, int decodeSize, CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(coverId) || !source.Enabled) return [];
-        if (source.Kind != RemoteSourceKind.Plugin || GetSourceHealth(source) != SourcePluginHealthState.Ready) return [];
+        if (string.IsNullOrWhiteSpace(coverId) || !source.Enabled) return ([], null);
+        if (source.Kind != RemoteSourceKind.Plugin || GetSourceHealth(source) != SourcePluginHealthState.Ready) return ([], null);
         var provider = ResolvePluginProvider(source);
         if (provider is not IRemoteCoverProvider coverProvider || !provider.Descriptor.Capabilities.Covers)
-            return [];
+            return ([], null);
         var session = await ConnectPluginAsync(source, provider, token).ConfigureAwait(false);
         try
         {
@@ -106,18 +110,24 @@ public sealed partial class WebDavLibraryService
             const int OnlineCoverLimit = 5 * 1024 * 1024;
             byte[] bytes = await CoverEncodedData.ReadStreamAsync(response.Stream, response.Message.Content.Headers.ContentLength,
                 OnlineCoverLimit, deadline.Token).ConfigureAwait(false);
-            if (bytes.Length == 0 || !await CoverEncodedData.IsDecodableAsync(bytes, deadline.Token).ConfigureAwait(false))
-                return [];
-            return bytes;
+            if (bytes.Length == 0) return ([], null);
+            if (decodeSize > 0)
+            {
+                var decoded = await CoverEncodedData.DecodeAsync(bytes, decodeSize, deadline.Token).ConfigureAwait(false);
+                return decoded is null ? ([], null) : (bytes, decoded);
+            }
+            if (!await CoverEncodedData.IsDecodableAsync(bytes, deadline.Token).ConfigureAwait(false))
+                return ([], null);
+            return (bytes, null);
         }
         catch (WebDavException ex) when (ex.Code == "AuthenticationFailed")
         {
             _catalog.Forget(source);
-            return [];
+            return ([], null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
         {
-            return [];
+            return ([], null);
         }
     }
 

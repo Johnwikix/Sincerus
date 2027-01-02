@@ -22,7 +22,11 @@ internal sealed class LibraryCoverScope
     internal static void SetPlaylistActive(Page page, bool active) =>
         Scopes.GetValue(page, static _ => new LibraryCoverScope { IsPlaylist = true }).SetActive(active);
 
+    internal static void SetDiscoverActive(Page page, bool active) =>
+        Scopes.GetValue(page, static _ => new LibraryCoverScope { IsDiscover = true }).SetActive(active);
+
     internal bool IsPlaylist { get; private init; }
+    internal bool IsDiscover { get; private init; }
 
     private void SetActive(bool active)
     {
@@ -112,11 +116,11 @@ internal sealed class LibraryCoverScope
         if (!IsActive) return;
         int width = bitmap.PixelWidth;
         int height = bitmap.PixelHeight;
-        // One row of artist cards, or a playlist viewport across grid/list sizes.
-        int maxDimension = IsPlaylist ? 512 : 256;
+        // One row of artist cards, a Discover viewport across card/row sizes, or a playlist viewport across grid/list sizes.
+        int maxDimension = IsPlaylist || IsDiscover ? 512 : 256;
         if (width > maxDimension || height > maxDimension) return;
-        int maxCount = IsPlaylist ? 48 : 8;
-        int maxBytes = (IsPlaylist ? 8 : 2) * 1024 * 1024;
+        int maxCount = IsPlaylist ? 48 : IsDiscover ? 12 : 8;
+        int maxBytes = (IsPlaylist ? 8 : IsDiscover ? 4 : 2) * 1024 * 1024;
         var spare = new Spare(bitmap, width, height);
         var spares = _spares ??= new(maxCount);
         while (spares.Count >= maxCount || _spareBytes + spare.Bytes > maxBytes)
@@ -144,10 +148,15 @@ internal sealed class LibraryCoverScope
         return null;
     }
 
-    private void StopDeferring()
+    internal void ClearBitmaps()
     {
         _spares?.Clear();
         _spareBytes = 0;
+    }
+
+    private void StopDeferring()
+    {
+        ClearBitmaps();
         _viewer = null;
         _deferred.Clear();
         if (_resume is null) return;

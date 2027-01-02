@@ -73,9 +73,17 @@ namespace WinUIMusicPlayer.Services
     public sealed class WebDavLibraryService
     {
         public readonly System.Collections.Concurrent.ConcurrentDictionary<int, (byte[] Bytes, bool CanMatch)> Covers = new();
+        internal Func<CoverRequest, CancellationToken, Task<string?>>? TestValidateOnlineKey;
+        internal Func<CoverRequest, int, CancellationToken, Task<CoverData?>>? TestOnlineRead;
 
         internal Task<byte[]> ReadCachedOnlineCoverAsync(CoverRequest request, CancellationToken token) =>
             Task.FromResult(Array.Empty<byte>());
+
+        internal Task<string?> ValidateOnlineCoverKeyAsync(CoverRequest request, CancellationToken token) =>
+            TestValidateOnlineKey is { } validate ? validate(request, token) : Task.FromResult<string?>(null);
+
+        internal Task<CoverData?> ReadOnlineCoverForQueueAsync(CoverRequest request, int decodeSize, CancellationToken token) =>
+            TestOnlineRead is { } read ? read(request, decodeSize, token) : Utils.ToolUtils.ReadCoverAsync(request, token);
 
         internal async Task<(byte[] Bytes, bool CanMatch)> ReadCoverResultAsync(CoverRequest music, CancellationToken token)
         {
