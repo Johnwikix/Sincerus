@@ -61,7 +61,7 @@
 
 - `Services/RemoteSources/MusicSourceModels.cs`、`Services/SourcePlugins/SourcePluginManifest.cs`、`JintMusicSourceProvider.cs`、`OnlineTrackProjection.cs`、`MusicDatabaseService.OnDemand.cs` 扩展点播条目与 `resolveDownload.tags` 的可选标签字段（专辑艺术家、流派、音轨号、碟号、年份、封面与歌词）。
 - `Services/MusicDownloadTagWriter.cs`、`MusicDownloadTransfer.cs`、`MusicDownloadBackend.cs` 在提交 `ondemand`（或显式提供 `tags`）下载前，自动合并曲目/`getTrack`/专辑详情、封面与歌词并通过 ATL 原子写入音频标签，保留 `tree` 来源（如 OpenList）原始文件不变，并由 `PluginDownloadStore` 记录写标后的文件大小与时间戳。
-- `docs/SourcePluginSamples/lx-online/kuwo.js` 补全 `trackNumber`、`year` 与专辑 `albumArtist` 提取；更新 `docs/MusicSourcePluginGuide.md` 与 `_tools/SourcePluginRegression` 回归用例。
+- `docs/SourcePluginSamples/lx-online/` 补全 `trackNumber`、`year` 与专辑 `albumArtist` 提取；更新 `docs/MusicSourcePluginGuide.md` 与 `_tools/SourcePluginRegression` 回归用例。
 
 ## 2027-01-01 修复发现页插件插画显示为占位图
 
@@ -223,9 +223,9 @@
 - `View/Controls/DiscoverShelf.xaml` 为默认和来源布局提供左右翻页按钮，隐藏横排滚动条。
 - `View/DiscoverPage.Restoration.cs`、`ViewModel/Pages/DiscoverViewModel.Navigation.cs` 复用标题栏返回入口，移除重复的详情返回按钮及命令。
 
-## 2026-12-29 洛雪酷我自定义发现页
+## 2026-12-29 LX音乐自定义发现页
 
-- `docs/SourcePluginSamples/` 保留 OpenList 和 LX · 酷我音乐，后者沿用原 ID 升级至 v3，新增四个浏览分区、歌单搜索与详情，修正歌手详情，并提供六页自定义布局。已有来源仍需主动启用布局。
+- `docs/SourcePluginSamples/` 保留 OpenList 和 LX音乐，后者沿用原 ID 升级至 v3，新增四个浏览分区、歌单搜索与详情，修正歌手详情，并提供六页自定义布局。已有来源仍需主动启用布局。
 - `View/DiscoverPage.Layout.cs` 对齐行内搜索框和来源选择器，`View/Controls/MusicCoverControl.xaml.cs` 让歌手封面按布局要求显示为圆形。
 - `_tools/SourcePluginRegression/` 覆盖分区降级、翻页、同 ID 升降级，增加可选的在线目录检查。
 
@@ -268,7 +268,7 @@
 
 ## 2026-12-29 在线搜索联想与 LX 点播
 
-- `docs/SourcePluginSamples/lx-online/` 和 `archive-audio/` 分别接入酷我与互联网档案馆的在线检索，可从歌手、专辑详情进入曲目列表。酷我插件采用 pdone 收录的杰翔脚本的酷我分支。
+- `docs/SourcePluginSamples/lx-online/` 和 `archive-audio/` 分别接入 LX音乐与互联网档案馆的在线检索，可从歌手、专辑详情进入曲目列表。
 - `Services/SourcePlugins/`、`Services/RemoteSources/`、`Services/Online/OnlineDiscoveryService.cs` 和 `docs/MusicSourcePluginGuide.md` 新增可选的 `suggest` 接口，旧插件默认关闭。
 - `View/`、`ViewModel/Pages/` 和 `Strings/` 在发现页的两个搜索框按来源与类别提供联想，区分输入草稿与已提交的分页查询，增加无结果提示。其他页面输入时不发送在线联想请求。
 
